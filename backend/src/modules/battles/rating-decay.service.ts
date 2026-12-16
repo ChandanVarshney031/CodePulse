@@ -8,6 +8,56 @@ import {
   nextDecayRunFromWarning,
 } from './rating-decay';
 
+interface RatingDecayTxAdapter {
+  battleRating: {
+    updateMany(args: {
+      where: Record<string, unknown>;
+      data: Partial<{
+        elo: number;
+        decayPeriodsApplied: number;
+        decayWarnedFor: Date;
+      }>;
+    }): Promise<{ count: number }>;
+  };
+  xpTransaction: {
+    create(args: {
+      data: {
+        userId: string;
+        source: string;
+        amount: number;
+        description: string;
+      };
+    }): Promise<unknown>;
+  };
+  notification: {
+    create(args: {
+      data: {
+        userId: string;
+        type: NotificationType;
+        title: string;
+        message: string;
+        metadata: { scheduledFor: string; deduction: number };
+      };
+    }): Promise<unknown>;
+  };
+}
+
+interface RatingDecayPrismaAdapter {
+  battleRating: {
+    findMany(args: {
+      where: {
+        lastBattleAt: { lte: Date };
+        placementMatchesRemaining: number;
+      };
+      orderBy: { userId: 'asc' };
+      take: number;
+      cursor?: { userId: string };
+      skip?: number;
+    }): Promise<BattleRating[]>;
+  };
+  $transaction<T>(fn: (tx: RatingDecayTxAdapter) => Promise<T>): Promise<T>;
+}
+
 const PAGE_SIZE = 100;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -27,10 +77,14 @@ export class RatingDecayService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  private get db(): RatingDecayPrismaAdapter {
+    return this.prisma as unknown as RatingDecayPrismaAdapter;
+  }
+
   private async *eligibleRatings(cutoff: Date): AsyncGenerator<BattleRating> {
     let cursor: string | undefined;
     while (true) {
-      const page = await this.prisma.battleRating.findMany({
+      const page = await this.db.battleRating.findMany({
         where: {
           lastBattleAt: { lte: cutoff },
           placementMatchesRemaining: 0,
@@ -62,32 +116,34 @@ export class RatingDecayService {
       if (deduction <= 0) continue;
 
       // The conditional update prevents retries or parallel workers from double-charging.
-      const changed = await this.prisma.$transaction(async (tx) => {
-        const updated = await tx.battleRating.updateMany({
-          where: {
-            userId: rating.userId,
-            lastBattleAt: rating.lastBattleAt,
-            decayPeriodsApplied: rating.decayPeriodsApplied,
-            elo: rating.elo,
-          },
-          data: {
-            elo: Math.max(floor, rating.elo - deduction),
-            decayPeriodsApplied: periods,
-          },
-        });
-        if (updated.count !== 1) return false;
-        // Elo is separate from XP. A zero-amount ledger record logs the Elo change
-        // without debiting the player's XP balance.
-        await tx.xpTransaction.create({
-          data: {
-            userId: rating.userId,
-            source: 'RATING_DECAY',
-            amount: 0,
-            description: `Competitive Elo decreased by ${deduction} after ${periods} inactive week(s); floor ${floor}.`,
-          },
-        });
-        return true;
-      });
+      const changed = await this.db.$transaction(
+        async (tx: RatingDecayTxAdapter) => {
+          const updated = await tx.battleRating.updateMany({
+            where: {
+              userId: rating.userId,
+              lastBattleAt: rating.lastBattleAt,
+              decayPeriodsApplied: rating.decayPeriodsApplied,
+              elo: rating.elo,
+            },
+            data: {
+              elo: Math.max(floor, rating.elo - deduction),
+              decayPeriodsApplied: periods,
+            },
+          });
+          if (updated.count !== 1) return false;
+          // Elo is separate from XP. A zero-amount ledger record logs the Elo change
+          // without debiting the player's XP balance.
+          await tx.xpTransaction.create({
+            data: {
+              userId: rating.userId,
+              source: 'RATING_DECAY',
+              amount: 0,
+              description: `Competitive Elo decreased by ${deduction} after ${periods} inactive week(s); floor ${floor}.`,
+            },
+          });
+          return true;
+        },
+      );
       if (changed) affected++;
     }
     this.logger.log(`Weekly rating decay updated ${affected} player(s)`);
@@ -116,32 +172,34 @@ export class RatingDecayService {
       );
       if (deduction <= 0) continue;
 
-      const created = await this.prisma.$transaction(async (tx) => {
-        const updated = await tx.battleRating.updateMany({
-          where: {
-            userId: rating.userId,
-            lastBattleAt: rating.lastBattleAt,
-            decayPeriodsApplied: rating.decayPeriodsApplied,
-            elo: rating.elo,
-            OR: [
-              { decayWarnedFor: null },
-              { decayWarnedFor: { not: nextRun } },
-            ],
-          },
-          data: { decayWarnedFor: nextRun },
-        });
-        if (updated.count !== 1) return false;
-        await tx.notification.create({
-          data: {
-            userId: rating.userId,
-            type: NotificationType.SYSTEM,
-            title: 'Competitive rating decay in 48 hours',
-            message: `Play a ranked battle before Monday 00:00 UTC to avoid a ${deduction}-point Elo deduction.`,
-            metadata: { scheduledFor: nextRun.toISOString(), deduction },
-          },
-        });
-        return true;
-      });
+      const created = await this.db.$transaction(
+        async (tx: RatingDecayTxAdapter) => {
+          const updated = await tx.battleRating.updateMany({
+            where: {
+              userId: rating.userId,
+              lastBattleAt: rating.lastBattleAt,
+              decayPeriodsApplied: rating.decayPeriodsApplied,
+              elo: rating.elo,
+              OR: [
+                { decayWarnedFor: null },
+                { decayWarnedFor: { not: nextRun } },
+              ],
+            },
+            data: { decayWarnedFor: nextRun },
+          });
+          if (updated.count !== 1) return false;
+          await tx.notification.create({
+            data: {
+              userId: rating.userId,
+              type: NotificationType.SYSTEM,
+              title: 'Competitive rating decay in 48 hours',
+              message: `Play a ranked battle before Monday 00:00 UTC to avoid a ${deduction}-point Elo deduction.`,
+              metadata: { scheduledFor: nextRun.toISOString(), deduction },
+            },
+          });
+          return true;
+        },
+      );
       if (created) sent++;
     }
     this.logger.log(`Sent ${sent} rating decay warning(s)`);

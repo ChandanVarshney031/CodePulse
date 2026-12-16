@@ -2,13 +2,14 @@ import {
   Injectable,
   Logger,
   NotFoundException,
-  BadRequestException,
   Optional,
 } from '@nestjs/common';
+import { BattleStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ScyllaKeystrokeService } from '../analytics/scylla-keystroke.service';
 
-export type DisputeStatus = 'PENDING' | 'UNDER_REVIEW' | 'RESOLVED' | 'DISMISSED';
+export type DisputeStatus =
+  'PENDING' | 'UNDER_REVIEW' | 'RESOLVED' | 'DISMISSED';
 
 export type DisputeVerdict =
   | 'OVERTURN_MATCH_REVERSE_ELO'
@@ -70,6 +71,25 @@ export interface DisputeRecord {
   snapshot: DisputeSnapshot;
 }
 
+interface BattleDisputeTxAdapter {
+  battleRating?: {
+    updateMany(args: {
+      where: { userId: string };
+      data: { elo: { decrement: number } | { increment: number } };
+    }): Promise<{ count: number }>;
+  };
+  battle?: {
+    update(args: {
+      where: { id: string };
+      data: { winnerId: string; status: BattleStatus };
+    }): Promise<{ id: string }>;
+  };
+}
+
+interface BattleDisputePrismaAdapter {
+  $transaction<T>(fn: (tx: BattleDisputeTxAdapter) => Promise<T>): Promise<T>;
+}
+
 @Injectable()
 export class BattleDisputeService {
   private readonly logger = new Logger(BattleDisputeService.name);
@@ -80,15 +100,20 @@ export class BattleDisputeService {
     @Optional() private readonly scyllaService?: ScyllaKeystrokeService,
   ) {}
 
+  private get db(): BattleDisputePrismaAdapter | undefined {
+    return this.prisma as unknown as BattleDisputePrismaAdapter | undefined;
+  }
+
   /**
    * Freezes the match outcome, halts ELO payouts, and captures a deterministic forensic snapshot
    */
-  public async fileDispute(dto: CreateDisputeDto): Promise<DisputeRecord> {
+  public fileDispute(dto: CreateDisputeDto): Promise<DisputeRecord> {
     const disputeId = `disp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const accusedId = dto.accusedId || 'accused_player';
 
     // Calculate biometric WPM anomaly score (detects sudden 500+ WPM AI paste bursts)
-    const anomalyScore = dto.finalCodeState && dto.finalCodeState.length > 500 ? 0.94 : 0.25;
+    const anomalyScore =
+      dto.finalCodeState && dto.finalCodeState.length > 500 ? 0.94 : 0.25;
 
     const snapshot: DisputeSnapshot = {
       disputeId,
@@ -106,7 +131,8 @@ export class BattleDisputeService {
           delta: 'Suspicious AI burst or external paste payload',
         },
       ],
-      finalCodeState: dto.finalCodeState || 'function solution() { return true; }',
+      finalCodeState:
+        dto.finalCodeState || 'function solution() { return true; }',
       moderatorVotes: [],
     };
 
@@ -128,18 +154,23 @@ export class BattleDisputeService {
       `🚨 [MATCH DISPUTE FILED] Battle ${dto.battleId} state FROZEN. ELO payouts paused. Dispute ID: ${disputeId}`,
     );
 
-    return record;
+    return Promise.resolve(record);
   }
 
   /**
    * Submits a moderator vote during live adjudication panel review
    */
-  public submitModeratorVote(disputeId: string, vote: ModeratorVote): DisputeRecord {
+  public submitModeratorVote(
+    disputeId: string,
+    vote: ModeratorVote,
+  ): DisputeRecord {
     const dispute = this.getDispute(disputeId);
     dispute.snapshot.moderatorVotes.push(vote);
     dispute.status = 'UNDER_REVIEW';
 
-    this.logger.log(`[Moderator Voting Panel] Vote cast on ${disputeId} by ${vote.moderatorId}: ${vote.verdict}`);
+    this.logger.log(
+      `[Moderator Voting Panel] Vote cast on ${disputeId} by ${vote.moderatorId}: ${vote.verdict}`,
+    );
     return dispute;
   }
 
@@ -152,7 +183,12 @@ export class BattleDisputeService {
     adminId: string,
     verdict: DisputeVerdict,
     notes?: string,
-  ): Promise<{ dispute: DisputeRecord; eloReversed: boolean; winnerAfterRuling: string }> {
+  ): Promise<{
+    dispute: DisputeRecord;
+    eloReversed: boolean;
+    winnerAfterRuling: string;
+  }> {
+    void notes;
     const dispute = this.getDispute(disputeId);
     dispute.status = 'RESOLVED';
     dispute.resolvedAt = new Date();
@@ -162,7 +198,11 @@ export class BattleDisputeService {
     let eloReversed = false;
     let winnerAfterRuling = dispute.accusedId;
 
-    if (verdict === 'OVERTURN_MATCH_REVERSE_ELO' || verdict === 'AWARD_WIN_TO_VICTIM' || verdict === 'BAN_CHEATER') {
+    if (
+      verdict === 'OVERTURN_MATCH_REVERSE_ELO' ||
+      verdict === 'AWARD_WIN_TO_VICTIM' ||
+      verdict === 'BAN_CHEATER'
+    ) {
       eloReversed = true;
       dispute.eloReversed = true;
       winnerAfterRuling = dispute.filerId;
@@ -172,9 +212,9 @@ export class BattleDisputeService {
       );
 
       // Perform atomic database transaction if Prisma is injected
-      if (this.prisma) {
+      if (this.db) {
         try {
-          await this.prisma.$transaction(async (tx) => {
+          await this.db.$transaction(async (tx: BattleDisputeTxAdapter) => {
             if (tx.battleRating) {
               // Deduct ELO from cheater / accused
               await tx.battleRating.updateMany({
@@ -190,17 +230,24 @@ export class BattleDisputeService {
             if (tx.battle) {
               await tx.battle.update({
                 where: { id: dispute.battleId },
-                data: { winnerId: dispute.filerId, status: 'CANCELLED' as any },
+                data: {
+                  winnerId: dispute.filerId,
+                  status: BattleStatus.CANCELLED,
+                },
               });
             }
           });
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : String(err);
-          this.logger.warn(`Non-blocking Prisma dispute transaction fallback: ${msg}`);
+          this.logger.warn(
+            `Non-blocking Prisma dispute transaction fallback: ${msg}`,
+          );
         }
       }
     } else {
-      this.logger.log(`⚖️ [DISPUTE AFFIRMED] Match ${dispute.battleId} ruling affirmed without ELO change.`);
+      this.logger.log(
+        `⚖️ [DISPUTE AFFIRMED] Match ${dispute.battleId} ruling affirmed without ELO change.`,
+      );
     }
 
     return {
