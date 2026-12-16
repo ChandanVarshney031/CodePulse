@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { ShardedPubSubBackplaneService } from './sharded-pubsub-backplane.service';
 import {
   ShardedPubSubBackplaneConfig,
@@ -32,7 +35,9 @@ import {
   ShardedPubSubBackplaneSeverity,
 } from './sharded-pubsub-backplane.types';
 
-@Controller('api/v1/network/sharded-pubsub-backplane')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/sharded-pubsub-backplane')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class ShardedPubSubBackplaneController {
   constructor(private readonly service: ShardedPubSubBackplaneService) {}

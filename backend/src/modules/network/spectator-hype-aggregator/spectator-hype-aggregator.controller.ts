@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { SpectatorHypeAggregatorService } from './spectator-hype-aggregator.service';
 import {
   SpectatorHypeAggregatorConfig,
@@ -32,7 +35,9 @@ import {
   SpectatorHypeAggregatorSeverity,
 } from './spectator-hype-aggregator.types';
 
-@Controller('api/v1/network/spectator-hype-aggregator')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/spectator-hype-aggregator')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class SpectatorHypeAggregatorController {
   constructor(private readonly service: SpectatorHypeAggregatorService) {}

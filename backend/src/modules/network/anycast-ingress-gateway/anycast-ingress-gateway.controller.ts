@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { AnycastIngressGatewayService } from './anycast-ingress-gateway.service';
 import {
   AnycastIngressGatewayConfig,
@@ -32,7 +35,9 @@ import {
   AnycastIngressGatewaySeverity,
 } from './anycast-ingress-gateway.types';
 
-@Controller('api/v1/network/anycast-ingress-gateway')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/anycast-ingress-gateway')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class AnycastIngressGatewayController {
   constructor(private readonly service: AnycastIngressGatewayService) {}

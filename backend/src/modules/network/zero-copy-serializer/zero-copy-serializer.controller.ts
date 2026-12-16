@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { ZeroCopySerializerService } from './zero-copy-serializer.service';
 import {
   ZeroCopySerializerConfig,
@@ -32,7 +35,9 @@ import {
   ZeroCopySerializerSeverity,
 } from './zero-copy-serializer.types';
 
-@Controller('api/v1/network/zero-copy-serializer')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/zero-copy-serializer')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class ZeroCopySerializerController {
   constructor(private readonly service: ZeroCopySerializerService) {}

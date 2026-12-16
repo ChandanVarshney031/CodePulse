@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { WebSocketMigrationOrchestratorService } from './websocket-migration-orchestrator.service';
 import {
   WebSocketMigrationOrchestratorConfig,
@@ -32,7 +35,9 @@ import {
   WebSocketMigrationOrchestratorSeverity,
 } from './websocket-migration-orchestrator.types';
 
-@Controller('api/v1/network/websocket-migration-orchestrator')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/websocket-migration-orchestrator')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class WebSocketMigrationOrchestratorController {
   constructor(private readonly service: WebSocketMigrationOrchestratorService) {}

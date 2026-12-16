@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { DeltaCompressionScrubberService } from './delta-compression-scrubber.service';
 import {
   DeltaCompressionScrubberConfig,
@@ -32,7 +35,9 @@ import {
   DeltaCompressionScrubberSeverity,
 } from './delta-compression-scrubber.types';
 
-@Controller('api/v1/network/delta-compression-scrubber')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/delta-compression-scrubber')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class DeltaCompressionScrubberController {
   constructor(private readonly service: DeltaCompressionScrubberService) {}

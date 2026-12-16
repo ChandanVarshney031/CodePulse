@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { TurnServerPoolAllocatorService } from './turn-server-pool-allocator.service';
 import {
   TurnServerPoolAllocatorConfig,
@@ -32,7 +35,9 @@ import {
   TurnServerPoolAllocatorSeverity,
 } from './turn-server-pool-allocator.types';
 
-@Controller('api/v1/network/turn-server-pool-allocator')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/turn-server-pool-allocator')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class TurnServerPoolAllocatorController {
   constructor(private readonly service: TurnServerPoolAllocatorService) {}

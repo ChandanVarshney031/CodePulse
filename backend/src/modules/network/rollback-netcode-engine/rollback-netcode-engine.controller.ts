@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { RollbackNetcodeEngineService } from './rollback-netcode-engine.service';
 import {
   RollbackNetcodeEngineConfig,
@@ -32,7 +35,9 @@ import {
   RollbackNetcodeEngineSeverity,
 } from './rollback-netcode-engine.types';
 
-@Controller('api/v1/network/rollback-netcode-engine')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/rollback-netcode-engine')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class RollbackNetcodeEngineController {
   constructor(private readonly service: RollbackNetcodeEngineService) {}

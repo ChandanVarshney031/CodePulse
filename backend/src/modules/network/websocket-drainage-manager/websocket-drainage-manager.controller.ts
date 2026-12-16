@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { WebSocketDrainageManagerService } from './websocket-drainage-manager.service';
 import {
   WebSocketDrainageManagerConfig,
@@ -32,7 +35,9 @@ import {
   WebSocketDrainageManagerSeverity,
 } from './websocket-drainage-manager.types';
 
-@Controller('api/v1/network/websocket-drainage-manager')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/websocket-drainage-manager')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class WebSocketDrainageManagerController {
   constructor(private readonly service: WebSocketDrainageManagerService) {}

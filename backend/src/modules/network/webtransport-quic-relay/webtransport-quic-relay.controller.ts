@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { WebTransportQuicRelayService } from './webtransport-quic-relay.service';
 import {
   WebTransportQuicRelayConfig,
@@ -32,7 +35,9 @@ import {
   WebTransportQuicRelaySeverity,
 } from './webtransport-quic-relay.types';
 
-@Controller('api/v1/network/webtransport-quic-relay')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/webtransport-quic-relay')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class WebTransportQuicRelayController {
   constructor(private readonly service: WebTransportQuicRelayService) {}

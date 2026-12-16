@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { PacketDeduplicationLayerService } from './packet-deduplication-layer.service';
 import {
   PacketDeduplicationLayerConfig,
@@ -32,7 +35,9 @@ import {
   PacketDeduplicationLayerSeverity,
 } from './packet-deduplication-layer.types';
 
-@Controller('api/v1/network/packet-deduplication-layer')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/packet-deduplication-layer')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class PacketDeduplicationLayerController {
   constructor(private readonly service: PacketDeduplicationLayerService) {}

@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { BbrCongestionControllerService } from './bbr-congestion-controller.service';
 import {
   BbrCongestionControllerConfig,
@@ -32,7 +35,9 @@ import {
   BbrCongestionControllerSeverity,
 } from './bbr-congestion-controller.types';
 
-@Controller('api/v1/network/bbr-congestion-controller')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/bbr-congestion-controller')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class BbrCongestionControllerController {
   constructor(private readonly service: BbrCongestionControllerService) {}

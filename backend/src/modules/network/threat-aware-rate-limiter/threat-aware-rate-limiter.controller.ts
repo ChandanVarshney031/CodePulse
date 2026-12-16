@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { ThreatAwareRateLimiterService } from './threat-aware-rate-limiter.service';
 import {
   ThreatAwareRateLimiterConfig,
@@ -32,7 +35,9 @@ import {
   ThreatAwareRateLimiterSeverity,
 } from './threat-aware-rate-limiter.types';
 
-@Controller('api/v1/network/threat-aware-rate-limiter')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/threat-aware-rate-limiter')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class ThreatAwareRateLimiterController {
   constructor(private readonly service: ThreatAwareRateLimiterService) {}

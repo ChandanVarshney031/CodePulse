@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { SpatialAudioEngineService } from './spatial-audio-engine.service';
 import {
   SpatialAudioEngineConfig,
@@ -32,7 +35,9 @@ import {
   SpatialAudioEngineSeverity,
 } from './spatial-audio-engine.types';
 
-@Controller('api/v1/network/spatial-audio-engine')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/spatial-audio-engine')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class SpatialAudioEngineController {
   constructor(private readonly service: SpatialAudioEngineService) {}

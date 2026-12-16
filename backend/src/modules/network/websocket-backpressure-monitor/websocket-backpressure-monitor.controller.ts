@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { WebSocketBackpressureMonitorService } from './websocket-backpressure-monitor.service';
 import {
   WebSocketBackpressureMonitorConfig,
@@ -32,7 +35,9 @@ import {
   WebSocketBackpressureMonitorSeverity,
 } from './websocket-backpressure-monitor.types';
 
-@Controller('api/v1/network/websocket-backpressure-monitor')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/websocket-backpressure-monitor')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class WebSocketBackpressureMonitorController {
   constructor(private readonly service: WebSocketBackpressureMonitorService) {}

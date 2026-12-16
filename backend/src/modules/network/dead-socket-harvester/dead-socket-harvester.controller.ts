@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { DeadSocketHarvesterService } from './dead-socket-harvester.service';
 import {
   DeadSocketHarvesterConfig,
@@ -32,7 +35,9 @@ import {
   DeadSocketHarvesterSeverity,
 } from './dead-socket-harvester.types';
 
-@Controller('api/v1/network/dead-socket-harvester')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/dead-socket-harvester')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class DeadSocketHarvesterController {
   constructor(private readonly service: DeadSocketHarvesterService) {}

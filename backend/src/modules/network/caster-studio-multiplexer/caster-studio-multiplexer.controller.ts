@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { CasterStudioMultiplexerService } from './caster-studio-multiplexer.service';
 import {
   CasterStudioMultiplexerConfig,
@@ -32,7 +35,9 @@ import {
   CasterStudioMultiplexerSeverity,
 } from './caster-studio-multiplexer.types';
 
-@Controller('api/v1/network/caster-studio-multiplexer')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/caster-studio-multiplexer')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class CasterStudioMultiplexerController {
   constructor(private readonly service: CasterStudioMultiplexerService) {}

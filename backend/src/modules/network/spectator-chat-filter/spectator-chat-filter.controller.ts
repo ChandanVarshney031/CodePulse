@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { SpectatorChatFilterService } from './spectator-chat-filter.service';
 import {
   SpectatorChatFilterConfig,
@@ -32,7 +35,9 @@ import {
   SpectatorChatFilterSeverity,
 } from './spectator-chat-filter.types';
 
-@Controller('api/v1/network/spectator-chat-filter')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/spectator-chat-filter')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class SpectatorChatFilterController {
   constructor(private readonly service: SpectatorChatFilterService) {}

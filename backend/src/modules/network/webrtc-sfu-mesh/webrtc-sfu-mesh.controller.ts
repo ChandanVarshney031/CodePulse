@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { WebRtcSfuMeshService } from './webrtc-sfu-mesh.service';
 import {
   WebRtcSfuMeshConfig,
@@ -32,7 +35,9 @@ import {
   WebRtcSfuMeshSeverity,
 } from './webrtc-sfu-mesh.types';
 
-@Controller('api/v1/network/webrtc-sfu-mesh')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/webrtc-sfu-mesh')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class WebRtcSfuMeshController {
   constructor(private readonly service: WebRtcSfuMeshService) {}

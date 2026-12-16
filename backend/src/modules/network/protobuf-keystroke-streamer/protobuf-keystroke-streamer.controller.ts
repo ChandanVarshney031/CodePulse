@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { ProtobufKeystrokeStreamerService } from './protobuf-keystroke-streamer.service';
 import {
   ProtobufKeystrokeStreamerConfig,
@@ -32,7 +35,9 @@ import {
   ProtobufKeystrokeStreamerSeverity,
 } from './protobuf-keystroke-streamer.types';
 
-@Controller('api/v1/network/protobuf-keystroke-streamer')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('network/protobuf-keystroke-streamer')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class ProtobufKeystrokeStreamerController {
   constructor(private readonly service: ProtobufKeystrokeStreamerService) {}
