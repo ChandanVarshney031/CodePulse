@@ -1,39 +1,37 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { WebrtcVoiceService } from './webrtc-voice.service';
 
-class WebrtcVoiceService {
-  constructor() {
-    this.sessions = new Map();
-  }
+describe('WebrtcVoiceService', () => {
+  let voice: WebrtcVoiceService;
 
-  negotiatePeer(peerId, roomId, sdp) {
-    const session = { peerId, roomId, sdp, bitrateKbps: 32, codec: 'opus' };
-    this.sessions.set(peerId, session);
-    return session;
-  }
+  beforeEach(() => {
+    voice = new WebrtcVoiceService();
+  });
 
-  adaptBitrate(peerId, packetLossPercent) {
-    const session = this.sessions.get(peerId);
-    if (!session) return 32;
-    if (packetLossPercent > 10) session.bitrateKbps = 16;
-    else if (packetLossPercent < 2) session.bitrateKbps = 48;
-    return session.bitrateKbps;
-  }
+  it('negotiates Opus WebRTC sessions and adapts bitrate to packet loss', () => {
+    const session = voice.negotiatePeer(
+      'peer-99',
+      'battle-42',
+      'v=0\no=- 123 IN IP4 0.0.0.0',
+    );
+    expect(session).toMatchObject({
+      peerId: 'peer-99',
+      roomId: 'battle-42',
+      codec: 'opus',
+      bitrateKbps: 32,
+    });
 
-  terminateSession(peerId) {
-    return this.sessions.delete(peerId);
-  }
-}
+    expect(voice.adaptBitrate('peer-99', 15)).toBe(16);
+    expect(voice.adaptBitrate('peer-99', 5)).toBe(16);
+    expect(voice.adaptBitrate('peer-99', 1)).toBe(48);
+  });
 
-test('WebrtcVoiceService: negotiates WebRTC session and adapts Opus bitrate on network loss', () => {
-  const voice = new WebrtcVoiceService();
-  const session = voice.negotiatePeer('peer-99', 'battle-42', 'v=0\no=- 123 IN IP4 0.0.0.0');
-  assert.equal(session.codec, 'opus');
-  assert.equal(session.bitrateKbps, 32);
+  it('returns default 32kbps when adapting unknown peers', () => {
+    expect(voice.adaptBitrate('missing-peer', 25)).toBe(32);
+  });
 
-  const adaptedLow = voice.adaptBitrate('peer-99', 15);
-  assert.equal(adaptedLow, 16);
-
-  const adaptedHigh = voice.adaptBitrate('peer-99', 1);
-  assert.equal(adaptedHigh, 48);
+  it('terminates active sessions cleanly', () => {
+    voice.negotiatePeer('peer-1', 'battle-1', 'v=0');
+    expect(voice.terminateSession('peer-1')).toBe(true);
+    expect(voice.terminateSession('peer-1')).toBe(false);
+  });
 });
