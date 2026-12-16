@@ -7,7 +7,12 @@ import {
   HttpCode,
   HttpStatus,
   Optional,
+  UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../common/guards/roles.guard';
 import { WasmRuntimeService } from './wasm-runtime.service';
 import { WasmExecuteDto, WasmExecutionResult } from './dto/wasm-execute.dto';
 import {
@@ -17,6 +22,8 @@ import {
   BenchmarkResult,
 } from './grpc-execution.client';
 
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller('api/execution')
 export class ExecutionController {
   constructor(
@@ -34,6 +41,7 @@ export class ExecutionController {
    */
   @Post('wasm/run')
   @Post('run-wasm')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   async executeWasm(@Body() dto: WasmExecuteDto): Promise<WasmExecutionResult> {
     return this.wasmRuntimeService.execute(dto);
@@ -45,6 +53,9 @@ export class ExecutionController {
    */
   @Get('wasm/benchmark')
   @Get('benchmark-wasm')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async benchmarkColdStart(
     @Query('samples') samples?: string,
   ): Promise<{
@@ -81,6 +92,7 @@ export class ExecutionController {
    * Dispatches code execution to the gRPC microservice cluster with HTTP/2 multiplexing.
    */
   @Post('grpc/execute')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   async executeGrpc(@Body() request: ExecuteRequest): Promise<ExecuteResponse> {
     if (!this.grpcExecutionClient) {
@@ -93,6 +105,8 @@ export class ExecutionController {
    * Retrieves active gRPC runner nodes cluster health and connection pool status.
    */
   @Get('grpc/nodes')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   getGrpcNodesStatus() {
     if (!this.grpcExecutionClient) {
       return [];
@@ -105,6 +119,9 @@ export class ExecutionController {
    * Demonstrates >= 40% reduction in CPU serialization latency and >= 2x throughput.
    */
   @Get('grpc/benchmark')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   benchmarkGrpc(
     @Query('samples') samples?: string,
   ): BenchmarkResult {

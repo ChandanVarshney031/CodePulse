@@ -6,7 +6,12 @@ import {
   HttpStatus,
   Param,
   Post,
+  UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../common/guards/roles.guard';
 import { ZeroCopyIpcService } from '../../common/concurrency/zero-copy-ipc.service';
 import type {
   ChannelAllocationOptions,
@@ -14,6 +19,10 @@ import type {
   ZeroCopyIpcMetrics,
 } from '../../common/concurrency/zero-copy-ipc.types';
 
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Throttle({ default: { limit: 60, ttl: 60000 } })
 @Controller('execution/sandbox-ipc')
 export class SandboxIpcController {
   constructor(private readonly ipcService: ZeroCopyIpcService) {}
