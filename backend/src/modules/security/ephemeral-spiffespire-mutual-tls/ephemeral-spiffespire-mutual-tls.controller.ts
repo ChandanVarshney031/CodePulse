@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { EphemeralSpiffespireMutualTlsService } from './ephemeral-spiffespire-mutual-tls.service';
 import {
   EphemeralSpiffespireMutualTlsConfig,
@@ -32,7 +35,9 @@ import {
   EphemeralSpiffespireMutualTlsSeverity,
 } from './ephemeral-spiffespire-mutual-tls.types';
 
-@Controller('api/v1/security/ephemeral-spiffespire-mutual-tls')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/ephemeral-spiffespire-mutual-tls')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class EphemeralSpiffespireMutualTlsController {
   constructor(private readonly service: EphemeralSpiffespireMutualTlsService) {}

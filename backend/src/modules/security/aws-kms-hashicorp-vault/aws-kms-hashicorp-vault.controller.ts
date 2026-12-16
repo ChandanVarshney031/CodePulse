@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { AwsKmsHashicorpVaultService } from './aws-kms-hashicorp-vault.service';
 import {
   AwsKmsHashicorpVaultConfig,
@@ -32,7 +35,9 @@ import {
   AwsKmsHashicorpVaultSeverity,
 } from './aws-kms-hashicorp-vault.types';
 
-@Controller('api/v1/security/aws-kms-hashicorp-vault')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/aws-kms-hashicorp-vault')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class AwsKmsHashicorpVaultController {
   constructor(private readonly service: AwsKmsHashicorpVaultService) {}

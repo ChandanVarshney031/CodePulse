@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { AutomatedRighttobeforgottenCryptographicUserService } from './automated-righttobeforgotten-cryptographic-user.service';
 import {
   AutomatedRighttobeforgottenCryptographicUserConfig,
@@ -32,7 +35,9 @@ import {
   AutomatedRighttobeforgottenCryptographicUserSeverity,
 } from './automated-righttobeforgotten-cryptographic-user.types';
 
-@Controller('api/v1/security/automated-righttobeforgotten-cryptographic-user')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/automated-righttobeforgotten-cryptographic-user')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class AutomatedRighttobeforgottenCryptographicUserController {
   constructor(private readonly service: AutomatedRighttobeforgottenCryptographicUserService) {}

@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { FinegrainedAttributebasedAccessControlService } from './finegrained-attributebased-access-control.service';
 import {
   FinegrainedAttributebasedAccessControlConfig,
@@ -32,7 +35,9 @@ import {
   FinegrainedAttributebasedAccessControlSeverity,
 } from './finegrained-attributebased-access-control.types';
 
-@Controller('api/v1/security/finegrained-attributebased-access-control')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/finegrained-attributebased-access-control')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class FinegrainedAttributebasedAccessControlController {
   constructor(private readonly service: FinegrainedAttributebasedAccessControlService) {}

@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { ZerodowntimeDualkeySigningAutomatedService } from './zerodowntime-dualkey-signing-automated.service';
 import {
   ZerodowntimeDualkeySigningAutomatedConfig,
@@ -32,7 +35,9 @@ import {
   ZerodowntimeDualkeySigningAutomatedSeverity,
 } from './zerodowntime-dualkey-signing-automated.types';
 
-@Controller('api/v1/security/zerodowntime-dualkey-signing-automated')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/zerodowntime-dualkey-signing-automated')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class ZerodowntimeDualkeySigningAutomatedController {
   constructor(private readonly service: ZerodowntimeDualkeySigningAutomatedService) {}
