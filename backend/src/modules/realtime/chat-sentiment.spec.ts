@@ -1,41 +1,51 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { ChatSentimentService } from './chat-sentiment.service';
 
-class ChatSentimentService {
-  constructor() {
-    this.bannedKeywords = ['cheat', 'hack', 'toxic', 'idiot'];
-    this.userMessageTimestamps = new Map();
-  }
+describe('ChatSentimentService', () => {
+  let chat: ChatSentimentService;
 
-  filterMessage(roomId, userId, text) {
-    const now = Date.now();
-    let timestamps = this.userMessageTimestamps.get(userId) || [];
-    timestamps = timestamps.filter(t => now - t < 3000);
-    if (timestamps.length >= 5) return { allowed: false, reason: 'RATE_LIMIT_EXCEEDED' };
-    timestamps.push(now);
-    this.userMessageTimestamps.set(userId, timestamps);
+  beforeEach(() => {
+    chat = new ChatSentimentService();
+  });
 
-    const hasToxicity = this.bannedKeywords.some(w => text.toLowerCase().includes(w));
-    if (hasToxicity) return { allowed: false, reason: 'TOXICITY_DETECTED' };
+  afterEach(() => {
+    jest.useRealTimers();
+  });
 
-    return { allowed: true, message: { id: `msg-${now}`, roomId, userId, text } };
-  }
-}
+  it('allows clean messages and builds structured ChatMessage payloads', () => {
+    const res = chat.filterMessage('r1', 'u1', 'Good game!');
 
-test('ChatSentimentService: filters toxicity and rate-limits rapid chat bursts', () => {
-  const chat = new ChatSentimentService();
-  const clean = chat.filterMessage('r1', 'u1', 'Good game!');
-  assert.equal(clean.allowed, true);
+    expect(res.allowed).toBe(true);
+    expect(res.message).toMatchObject({
+      roomId: 'r1',
+      userId: 'u1',
+      text: 'Good game!',
+      flagged: false,
+    });
+  });
 
-  const toxic = chat.filterMessage('r1', 'u1', 'You are using a hack');
-  assert.equal(toxic.allowed, false);
-  assert.equal(toxic.reason, 'TOXICITY_DETECTED');
+  it('blocks toxic messages case-insensitively with TOXICITY_DETECTED', () => {
+    const toxic = chat.filterMessage('r1', 'u1', 'You are using a HACK');
 
-  // Spam 5 messages
-  for (let i = 0; i < 5; i++) {
-    chat.filterMessage('r1', 'u2', 'Hello');
-  }
-  const spam = chat.filterMessage('r1', 'u2', 'Hello again');
-  assert.equal(spam.allowed, false);
-  assert.equal(spam.reason, 'RATE_LIMIT_EXCEEDED');
+    expect(toxic).toEqual({
+      allowed: false,
+      reason: 'TOXICITY_DETECTED',
+    });
+  });
+
+  it('enforces a 5-messages-per-3s burst rate limit and recovers after window expiry', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-08T00:00:00.000Z'));
+
+    for (let i = 0; i < 5; i++) {
+      expect(chat.filterMessage('r1', 'u2', `Hello ${i}`).allowed).toBe(true);
+    }
+
+    expect(chat.filterMessage('r1', 'u2', 'Burst 6')).toEqual({
+      allowed: false,
+      reason: 'RATE_LIMIT_EXCEEDED',
+    });
+
+    jest.advanceTimersByTime(3100);
+    expect(chat.filterMessage('r1', 'u2', 'Recovered').allowed).toBe(true);
+  });
 });
