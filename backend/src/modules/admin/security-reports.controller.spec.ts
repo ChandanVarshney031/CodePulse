@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { ForbiddenException, type ExecutionContext } from '@nestjs/common';
-import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { GUARDS_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { SecurityReportsController } from './security-reports.controller';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -11,6 +11,14 @@ import {
 } from '../../common/guards/roles.guard';
 
 describe('SecurityReportsController Guards & RBAC', () => {
+  it('mounts under security without duplicate api/v1 prefix', () => {
+    const path: unknown = Reflect.getMetadata(
+      PATH_METADATA,
+      SecurityReportsController,
+    );
+    expect(path).toBe('security');
+  });
+
   it('enforces JwtAuthGuard and RolesGuard at controller class level with ADMIN/SUPER_ADMIN roles', () => {
     const guards = Reflect.getMetadata(GUARDS_METADATA, SecurityReportsController);
     expect(guards).toEqual(expect.arrayContaining([JwtAuthGuard, RolesGuard]));

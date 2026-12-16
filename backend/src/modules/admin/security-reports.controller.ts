@@ -56,7 +56,7 @@ export function detectXssProbing(payloadText: string): string[] {
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
-@Controller('api/v1/security')
+@Controller('security')
 export class SecurityReportsController {
   private readonly reports: ParsedCspViolation[] = [];
 
