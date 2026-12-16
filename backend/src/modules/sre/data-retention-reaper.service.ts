@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 
 // ============================================================================
@@ -787,7 +788,7 @@ export class DataRetentionReaperService {
    * Executes a full data retention reap cycle across all registered datasets.
    */
   public async executeReapCycle(now: number = Date.now()): Promise<ReapCycleReport> {
-    const cycleId = `cycle_${now}_${Math.random().toString(36).substring(2, 9)}`;
+    const cycleId = `cycle_${now}_${randomUUID()}`;
     const span = this.tracer.startSpan('data-retention.reap-cycle', {
       'data_retention.cycle_id': cycleId,
       'data_retention.policies_count': this.policies.size,

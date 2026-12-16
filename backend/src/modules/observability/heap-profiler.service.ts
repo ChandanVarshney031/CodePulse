@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { MemoryLeakDetectorService, LeakTrendAnalysis } from './memory-leak-detector.service';
 
@@ -107,7 +108,7 @@ export class HeapProfilerService implements OnModuleInit, OnModuleDestroy {
     const timestamp = new Date(now).toISOString().replace(/[:.]/g, '-');
     const pid = process.pid || 1;
     const filename = `heapsnapshot-${timestamp}-${pid}.heapsnapshot`;
-    const snapshotId = `snap_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    const snapshotId = `snap_${Date.now()}_${randomUUID()}`;
 
     const s3Bucket = process.env.S3_CORE_DUMP_BUCKET || 'codepulse-core-dumps';
     const s3Key = `prod/snapshots/${filename}`;

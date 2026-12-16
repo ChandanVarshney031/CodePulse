@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../../../prisma/prisma.service';
@@ -36,7 +37,7 @@ export class LeaderboardReconcilerService {
    */
   async reconcileLeaderboards(): Promise<ReconciliationAuditReport> {
     const startTime = performance.now();
-    const reconciliationId = `rec-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const reconciliationId = `rec-${Date.now()}-${randomUUID()}`;
     const startedAt = new Date().toISOString();
     const driftEntries: DriftEntry[] = [];
     let repairedCount = 0;

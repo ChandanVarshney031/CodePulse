@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { PerfHooksMonitorService, GcEventRecord } from './perf-hooks-monitor.service';
 
@@ -58,7 +59,7 @@ export class GcWatchdogService {
     const threshold = severity === 'CRITICAL' ? GcWatchdogService.CRITICAL_THRESHOLD_MS : GcWatchdogService.WARNING_THRESHOLD_MS;
 
     const alert: GcAlert = {
-      alertId: `gc-alert-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      alertId: `gc-alert-${Date.now()}-${randomUUID()}`,
       timestamp: new Date(),
       severity,
       gcType: event.type,
