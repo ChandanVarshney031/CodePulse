@@ -7,11 +7,15 @@ import {
   HttpStatus,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CodepulseMcpServer } from './codepulse-mcp.server';
 
 @ApiTags('mcp')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller('mcp')
 export class McpController {
   constructor(private readonly mcpServer: CodepulseMcpServer) {}

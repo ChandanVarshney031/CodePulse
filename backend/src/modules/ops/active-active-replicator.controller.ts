@@ -6,7 +6,11 @@ import {
   HttpStatus,
   Param,
   Post,
+  UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../common/guards/roles.guard';
 import { ActiveActiveReplicatorService } from './active-active-replicator.service';
 import type {
   CloudRegionId,
@@ -15,6 +19,9 @@ import type {
 } from './active-active-replicator.types';
 import { SyncJournalService } from './sync-journal.service';
 
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
 @Controller('ops/replication')
 export class ActiveActiveReplicatorController {
   constructor(
