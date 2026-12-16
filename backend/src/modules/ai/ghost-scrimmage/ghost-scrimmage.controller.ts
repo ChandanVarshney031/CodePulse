@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
-import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags, ApiOperation } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import {
   AiGhostQueueBackfillService,
   StartScrimmageRequestDto,
@@ -9,7 +10,9 @@ import { EloBracketTier, ELO_BRACKET_CONFIGS, GHOST_PERSONA_NAMES } from './ai-g
 import { PlayerMatchMetrics } from './ai-ghost-debrief.service';
 
 @ApiTags('ai-ghost-scrimmage')
-@Controller('api/v1/ai/ghost-scrimmage')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
+@Controller('ai/ghost-scrimmage')
 export class GhostScrimmageController {
   constructor(
     private readonly backfillService: AiGhostQueueBackfillService,

@@ -17,8 +17,10 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { VoiceCodingGatewayService } from './voice-coding-gateway.service';
 import {
   VoiceCodingGatewayConfig,
@@ -32,7 +34,8 @@ import {
   VoiceCodingGatewaySeverity,
 } from './voice-coding-gateway.types';
 
-@Controller('api/v1/ai/voice-coding-gateway')
+@UseGuards(JwtAuthGuard)
+@Controller('ai/voice-coding-gateway')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class VoiceCodingGatewayController {
   constructor(private readonly service: VoiceCodingGatewayService) {}

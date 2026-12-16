@@ -17,8 +17,10 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { LlmSecurityFirewallService } from './llm-security-firewall.service';
 import {
   LlmSecurityFirewallConfig,
@@ -32,7 +34,8 @@ import {
   LlmSecurityFirewallSeverity,
 } from './llm-security-firewall.types';
 
-@Controller('api/v1/ai/llm-security-firewall')
+@UseGuards(JwtAuthGuard)
+@Controller('ai/llm-security-firewall')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class LlmSecurityFirewallController {
   constructor(private readonly service: LlmSecurityFirewallService) {}
