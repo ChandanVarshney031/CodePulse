@@ -1,27 +1,21 @@
 import {
   Inject,
   Injectable,
-  Optional,
-  type OnModuleInit,
-  type OnModuleDestroy,
-} from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-  Injectable,
   Logger,
-  OnModuleInit,
-  OnModuleDestroy,
   Optional,
+  type OnModuleDestroy,
+  type OnModuleInit,
 } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type Prisma } from '@prisma/client';
 import { ReplicaBalancerService } from './replica-balancer.service';
 import { ShardingRouterService } from './sharding-router.service';
 import {
   TenantShardingService,
-  MapReduceQueryOptions,
-  MapReduceResult,
+  type MapReduceQueryOptions,
+  type MapReduceResult,
 } from './tenant-sharding.service';
 import { VaultService } from '../modules/security/vault.service';
-import { ReplicaRouter, RouteContext } from '../common/db/replica-router';
+import { ReplicaRouter, type RouteContext } from '../common/db/replica-router';
 import {
   DeadlockResolverService,
   type DeadlockRetryOptions,
@@ -40,9 +34,6 @@ import {
   QueryAnalyzerService,
   type ExplainExecutor,
   type QueryAnalysisResult,
-  ExplainExecutor,
-  QueryAnalysisResult,
-  QueryAnalyzerService,
 } from './query-analyzer.service';
 
 export interface FederatedReportFilter {
@@ -59,17 +50,21 @@ export interface FederatedJoinQueryPlan {
 }
 
 export interface RawSqlRunner {
-  queryRaw: (
-    sql: string,
-    params: Array<string | number>,
-  ) => Promise<unknown[]> | unknown[];
+  queryRaw: (sql: string, params: Array<string | number>) => Promise<unknown[]> | unknown[];
 }
 
-export interface QueryExtensionContext {
+export interface QueryExtensionContext<TResult = unknown> {
   model?: string;
   operation: string;
   args?: unknown;
-  query: (args?: unknown) => Promise<unknown>;
+  query: (args?: unknown) => Promise<TResult> | TResult;
+}
+
+export interface GuardrailedQueryParams<TResult = unknown> {
+  model: string;
+  operation: 'findMany' | 'rawQuery';
+  args?: unknown;
+  query: () => Promise<TResult> | TResult;
 }
 
 export function buildFederatedAdminReportQuery(
@@ -88,8 +83,7 @@ export function buildFederatedAdminReportQuery(
     predicates.push(`u.role = $${params.length}`);
   }
 
-  const whereClause =
-    predicates.length > 0 ? `WHERE ${predicates.join(' AND ')}` : '';
+  const whereClause = predicates.length > 0 ? `WHERE ${predicates.join(' AND ')}` : '';
   const safeLimit = Math.max(1, Math.min(500, filter.limit ?? 50));
   params.push(safeLimit);
 
@@ -117,25 +111,6 @@ export function buildFederatedAdminReportQuery(
   };
 }
 
-@Injectable()
-export class PrismaService
-  extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
-{
-  constructor(
-    @Optional()
-    @Inject('FEDERATED_REPORT_RUNNER')
-    private readonly rawRunner?: RawSqlRunner,
-  ) {
-    super();
-  }
-
-  async onModuleInit() {
-    await this.$connect();
-  }
-  async onModuleDestroy() {
-    await this.$disconnect();
-  }
 const DEFAULT_SLOW_QUERY_THRESHOLD_MS = 200;
 
 function slowQueryThresholdMs(value: string | undefined): number {
@@ -160,19 +135,51 @@ function constructDatabaseUrlWithCredentials(
   }
 }
 
+function isRawSqlRunner(value: unknown): value is RawSqlRunner {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'queryRaw' in value &&
+    typeof (value as RawSqlRunner).queryRaw === 'function'
+  );
+}
+
 @Injectable()
 export class PrismaService
   extends PrismaClient<{ log: [{ emit: 'event'; level: 'query' }] }>
-  implements OnModuleInit, OnModuleDestroy
-{
+  implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
   private readonly analyzer: QueryAnalyzerService;
+  private readonly resolvedRawRunner?: RawSqlRunner;
+  public readonly replicaBalancer?: ReplicaBalancerService;
+  public readonly vaultService?: VaultService;
 
+  constructor();
+  constructor(
+    runnerOrAnalyzer: RawSqlRunner | QueryAnalyzerService,
+    analyzer?: QueryAnalyzerService,
+  );
+  constructor(
+    replicaBalancer?: ReplicaBalancerService,
+    vaultService?: VaultService,
+    shardingRouter?: ShardingRouterService,
+    tenantSharding?: TenantShardingService,
+    replicaRouter?: ReplicaRouter,
+    deadlockResolver?: DeadlockResolverService,
+    queryAnalyzerService?: QueryAnalyzerService,
+    explainExecutor?: ExplainExecutor,
+    rawRunner?: RawSqlRunner,
+  );
   constructor(
     @Optional()
-    public readonly replicaBalancer?: ReplicaBalancerService,
+    @Inject(ReplicaBalancerService)
+    replicaBalancer?:
+      | ReplicaBalancerService
+      | RawSqlRunner
+      | QueryAnalyzerService,
     @Optional()
-    public readonly vaultService?: VaultService,
+    @Inject(VaultService)
+    vaultService?: VaultService | QueryAnalyzerService,
     @Optional()
     public readonly shardingRouter?: ShardingRouterService,
     @Optional()
@@ -186,18 +193,28 @@ export class PrismaService
     @Optional()
     private readonly explainExecutor?: ExplainExecutor,
     @Optional()
+    @Inject('FEDERATED_REPORT_RUNNER')
     private readonly rawRunner?: RawSqlRunner,
   ) {
-    const dynamicCreds = vaultService?.getCurrentDatabaseCredential();
+    const firstArg: unknown = replicaBalancer;
+    const secondArg: unknown = vaultService;
+    const isFirstAnalyzer = firstArg instanceof QueryAnalyzerService;
+    const isFirstRunner = !isFirstAnalyzer && isRawSqlRunner(firstArg);
+    const resolvedVault =
+      isFirstAnalyzer || isFirstRunner
+        ? undefined
+        : (vaultService as VaultService | undefined);
+
+    const dynamicCreds = resolvedVault?.getCurrentDatabaseCredential();
     const baseDbUrl = process.env.DATABASE_URL;
 
     const datasourceUrl =
       dynamicCreds && baseDbUrl
         ? constructDatabaseUrlWithCredentials(
-            baseDbUrl,
-            dynamicCreds.username,
-            dynamicCreds.password,
-          )
+          baseDbUrl,
+          dynamicCreds.username,
+          dynamicCreds.password,
+        )
         : undefined;
 
     super({
@@ -205,48 +222,65 @@ export class PrismaService
       ...(datasourceUrl ? { datasources: { db: { url: datasourceUrl } } } : {}),
     });
 
-    this.analyzer = queryAnalyzerService ?? new QueryAnalyzerService();
+    this.replicaBalancer =
+      isFirstAnalyzer || isFirstRunner
+        ? undefined
+        : (replicaBalancer as ReplicaBalancerService | undefined);
+    this.vaultService = resolvedVault;
+
+    this.analyzer = isFirstAnalyzer
+      ? firstArg
+      : secondArg instanceof QueryAnalyzerService
+        ? secondArg
+        : (queryAnalyzerService ?? new QueryAnalyzerService());
+    this.resolvedRawRunner = isFirstRunner ? firstArg : rawRunner;
 
     const thresholdMs = slowQueryThresholdMs(
       process.env.SLOW_QUERY_THRESHOLD_MS,
     );
-    this.$on('query', (event: { duration: number; query: string; params: string }) => {
-      if (event.duration <= thresholdMs) return;
+    this.$on(
+      'query',
+      (event: { duration: number; query: string; params: string }) => {
+        if (event.duration <= thresholdMs) return;
 
-      // Prisma parameters can contain credentials and personal data. Keep the
-      // SQL and count for diagnosis, but never write parameter values to logs.
-      let parameterCount: number | null = null;
-      try {
-        const parameters: unknown = JSON.parse(event.params);
-        if (Array.isArray(parameters)) parameterCount = parameters.length;
-      } catch {
-        // Some providers serialize parameters differently; timing still logs.
-      }
+        // Prisma parameters can contain credentials and personal data. Keep the
+        // SQL and count for diagnosis, but never write parameter values to logs.
+        let parameterCount: number | null = null;
+        try {
+          const parameters: unknown = JSON.parse(event.params);
+          if (Array.isArray(parameters)) parameterCount = parameters.length;
+        } catch {
+          // Some providers serialize parameters differently; timing still logs.
+        }
 
-      this.logger.warn(
-        JSON.stringify({
-          event: 'slow_prisma_query',
-          durationMs: event.duration,
-          thresholdMs,
-          query: event.query,
-          params: '[REDACTED]',
-          parameterCount,
-        }),
-      );
-    });
+        this.logger.warn(
+          JSON.stringify({
+            event: 'slow_prisma_query',
+            durationMs: event.duration,
+            thresholdMs,
+            query: event.query,
+            params: '[REDACTED]',
+            parameterCount,
+          }),
+        );
+      },
+    );
   }
 
   async onModuleInit() {
     if (process.env.SKIP_DB_CONNECT === 'true') {
-      this.logger.log('PrismaService: SKIP_DB_CONNECT active. Skipping database connection.');
+      this.logger.log(
+        'PrismaService: SKIP_DB_CONNECT active. Skipping database connection.',
+      );
       return;
     }
     try {
       await this.$connect();
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (process.env.NODE_ENV === 'test') {
+        const message = err instanceof Error ? err.message : String(err);
         this.logger.warn(
-          `PrismaService: Database connection deferred in test/smoke environment: ${err?.message || err}`,
+          `PrismaService: Database connection deferred in test/smoke environment: ${message}`,
         );
         return;
       }
@@ -262,8 +296,14 @@ export class PrismaService
     return this.analyzer;
   }
 
-  async executeWithGuardrail<TResult>(
-    ctx: QueryExtensionContext,
+  getFederatedReportPlan(
+    filter: FederatedReportFilter = {},
+  ): FederatedJoinQueryPlan {
+    return buildFederatedAdminReportQuery(filter);
+  }
+
+  async executeWithGuardrail<TResult = unknown>(
+    ctx: QueryExtensionContext<TResult> | GuardrailedQueryParams<TResult>,
     customExecutor?: ExplainExecutor,
   ): Promise<{ result: TResult; analysis?: QueryAnalysisResult }> {
     const isInterceptedOp =
@@ -279,66 +319,20 @@ export class PrismaService
       const targetName = ctx.model ?? 'RawSQL';
       const normalizedOp: 'findMany' | 'rawQuery' =
         ctx.operation === 'findMany' ? 'findMany' : 'rawQuery';
+      const descriptor = JSON.stringify({
+        model: targetName,
+        operation: normalizedOp,
+        args: ctx.args ?? {},
+      });
       analysis = await this.analyzer.analyzeQuery({
         modelOrTarget: targetName,
         operation: normalizedOp,
-        queryDescriptor: `${targetName}.${ctx.operation}(${JSON.stringify(ctx.args ?? {})})`,
+        queryDescriptor: `SELECT * FROM "${targetName}" /* ${descriptor} */`,
         explainExecutor: executor,
       });
     }
 
     const result = (await ctx.query(ctx.args)) as TResult;
-    return { result, analysis };
-export interface GuardrailedQueryParams<TResult = unknown> {
-  model: string;
-  operation: 'findMany' | 'rawQuery';
-  args?: unknown;
-  query: () => Promise<TResult> | TResult;
-}
-
-export class PrismaService {
-  private readonly rawRunner?: RawSqlRunner;
-  private readonly queryAnalyzer: QueryAnalyzerService;
-
-  constructor(
-    runnerOrAnalyzer?: RawSqlRunner | QueryAnalyzerService,
-    analyzer?: QueryAnalyzerService,
-  ) {
-    if (runnerOrAnalyzer instanceof QueryAnalyzerService) {
-      this.queryAnalyzer = runnerOrAnalyzer;
-    } else {
-      this.rawRunner = runnerOrAnalyzer;
-      this.queryAnalyzer = analyzer ?? new QueryAnalyzerService();
-    }
-  }
-
-  getFederatedReportPlan(
-    filter: FederatedReportFilter = {},
-  ): FederatedJoinQueryPlan {
-    return buildFederatedAdminReportQuery(filter);
-  }
-
-  async executeWithGuardrail<TResult = unknown>(
-    params: GuardrailedQueryParams<TResult>,
-    explainExecutor?: ExplainExecutor,
-  ): Promise<{ result: TResult; analysis?: QueryAnalysisResult }> {
-    let analysis: QueryAnalysisResult | undefined;
-
-    if (explainExecutor) {
-      const descriptor = JSON.stringify({
-        model: params.model,
-        operation: params.operation,
-        args: params.args ?? {},
-      });
-      analysis = await this.queryAnalyzer.analyzeQuery({
-        modelOrTarget: params.model,
-        operation: params.operation,
-        queryDescriptor: `SELECT * FROM "${params.model}" /* ${descriptor} */`,
-        explainExecutor,
-      });
-    }
-
-    const result = await params.query();
     return { result, analysis };
   }
 
@@ -347,7 +341,7 @@ export class PrismaService {
     runner?: RawSqlRunner,
   ): Promise<{ rows: TRow[]; plan: FederatedJoinQueryPlan }> {
     const plan = buildFederatedAdminReportQuery(filter);
-    const activeRunner = runner ?? this.rawRunner;
+    const activeRunner = runner ?? this.resolvedRawRunner;
 
     if (!activeRunner) {
       return { rows: [], plan };
@@ -421,7 +415,9 @@ export class PrismaService {
         reduceFn: (results: T[][]) => {
           const flat = results.flat();
           if (sortFn) flat.sort(sortFn);
-          return typeof limit === 'number' && limit > 0 ? flat.slice(0, limit) : flat;
+          return typeof limit === 'number' && limit > 0
+            ? flat.slice(0, limit)
+            : flat;
         },
       });
       return res.data;
@@ -465,10 +461,14 @@ export class PrismaService {
     txPlan: (shards: Map<string, PrismaClient>, txId: string) => Promise<T>,
   ): Promise<{ txId: string; result: T; status: 'COMMITTED' }> {
     if (this.tenantSharding) {
-      return this.tenantSharding.executeCrossShard2PC(participantOrgOrShardIds, txPlan);
+      return this.tenantSharding.executeCrossShard2PC(
+        participantOrgOrShardIds,
+        txPlan,
+      );
     }
-    const result = await txPlan(new Map([['default', this]]), `tx-local-${Date.now()}`);
-    return { txId: `tx-local-${Date.now()}`, result, status: 'COMMITTED' };
+    const txId = `tx-local-${Date.now()}`;
+    const result = await txPlan(new Map([['default', this]]), txId);
+    return { txId, result, status: 'COMMITTED' };
   }
 
   /**
@@ -477,10 +477,17 @@ export class PrismaService {
   async rebalanceTenantShard(
     tenantId: string,
     targetShardId: string,
-    syncCallback?: (source: PrismaClient, target: PrismaClient) => Promise<number>,
+    syncCallback?: (
+      source: PrismaClient,
+      target: PrismaClient,
+    ) => Promise<number>,
   ) {
     if (this.tenantSharding) {
-      return this.tenantSharding.migrateTenant(tenantId, targetShardId, syncCallback);
+      return this.tenantSharding.migrateTenant(
+        tenantId,
+        targetShardId,
+        syncCallback,
+      );
     }
     return {
       orgId: tenantId,
@@ -507,12 +514,17 @@ export class PrismaService {
    * deadlock recovery (40P01 / 40001 / 55P03).
    */
   async executeTransactionWithDeadlockRetry<T>(
-    fn: (tx: any) => Promise<T>,
+    fn: (tx: Prisma.TransactionClient) => Promise<T>,
     options?: DeadlockRetryOptions,
   ): Promise<T> {
-    const runTx = () => (this as any).$transaction((tx: any) => fn(tx));
+    const client = this as unknown as {
+      $transaction: (
+        cb: (tx: Prisma.TransactionClient) => Promise<T>,
+      ) => Promise<T>;
+    };
+    const runTx = (): Promise<T> => client.$transaction((tx) => fn(tx));
     if (this.deadlockResolver) {
-      return this.deadlockResolver.executeWithDeadlockRetry(() => runTx(), options);
+      return this.deadlockResolver.executeWithDeadlockRetry(runTx, options);
     }
     return runTx();
   }
