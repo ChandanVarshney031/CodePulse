@@ -54,8 +54,16 @@ export interface CodeArenaEditorProps {
   testCases?: Array<{ input: string; expected: string }>;
   onRunComplete?: (result: CodeExecutionResult) => void;
   executionApiUrl?: string;
+  /**
+   * How long to wait for the execution backend before falling back to the
+   * in-browser sandbox. Without a limit, a backend that never answers would
+   * keep the run in progress forever and the verdict would never render.
+   */
+  executionApiTimeoutMs?: number;
   className?: string;
 }
+
+const DEFAULT_EXECUTION_API_TIMEOUT_MS = 2000;
 
 const DEFAULT_TWO_SUM_TESTS: Array<{ input: string; expected: string }> = [
   { input: '[2,7,11,15], 9', expected: '[0,1]' },
@@ -74,6 +82,7 @@ export const CodeArenaEditor: React.FC<CodeArenaEditorProps> = ({
   testCases: userTestCases,
   onRunComplete,
   executionApiUrl = '/api/execution/wasm/run',
+  executionApiTimeoutMs = DEFAULT_EXECUTION_API_TIMEOUT_MS,
   className,
 }) => {
   const [code, setCode] = useState(initialCode);
@@ -141,29 +150,29 @@ export const CodeArenaEditor: React.FC<CodeArenaEditorProps> = ({
     []
   );
 
-  const handleRunAndBenchmark = async () => {
-    if (isRunning) return;
-    setIsRunning(true);
-    setExecutionResult(null);
+  /**
+   * Asks the execution backend to verify the submission, giving up after
+   * `executionApiTimeoutMs`. Races the request against a timer as well as
+   * aborting it, so a backend (or fetch shim) that ignores the abort signal
+   * still cannot hold the run open.
+   */
+  const probeExecutionBackend = async (): Promise<{ ok: boolean; log: string }> => {
+    if (typeof window === 'undefined' || typeof window.fetch !== 'function') {
+      return { ok: false, log: '' };
+    }
 
-    const updatedCases: CodeTestCase[] = testCasesState.map((tc) => ({
-      ...tc,
-      status: 'RUNNING',
-      actual: undefined,
-      error: undefined,
-    }));
-    setTestCasesState([...updatedCases]);
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        resolve('timeout');
+      }, executionApiTimeoutMs);
+    });
 
-    const total = updatedCases.length;
-    let passedCount = 0;
-    const startTime = performance.now();
-    let consoleLogAccumulator = `[Sandbox Engine] Initializing V8 isolated runtime...\n[Sandbox Engine] Language: ${language.toUpperCase()}\n[Sandbox Engine] Fuel limit: 100,000,000 instructions\n`;
-
-    // Attempt real backend execution API first if supported
-    let usedBackendApi = false;
     try {
-      if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
-        const response = await fetch(executionApiUrl, {
+      const outcome = await Promise.race([
+        fetch(executionApiUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -171,80 +180,119 @@ export const CodeArenaEditor: React.FC<CodeArenaEditorProps> = ({
             language,
             timeoutMs: 2000,
           }),
-        });
+          signal: controller.signal,
+        }),
+        timedOut,
+      ]);
 
-        if (response.ok) {
-          usedBackendApi = true;
-          consoleLogAccumulator += `[Backend API] Execution verdict returned from ${executionApiUrl}\n`;
-        }
+      if (outcome === 'timeout') {
+        return {
+          ok: false,
+          log: `[Sandbox Engine] Execution API gave no answer within ${executionApiTimeoutMs}ms; using in-browser VM isolation runner.\n`,
+        };
       }
+      if (outcome.ok) {
+        return { ok: true, log: `[Backend API] Execution verdict returned from ${executionApiUrl}\n` };
+      }
+      return { ok: false, log: '' };
     } catch {
-      // Fallback cleanly to local sandbox evaluation
-      consoleLogAccumulator += `[Sandbox Engine] Connected in-browser VM isolation runner.\n`;
+      // Fall back cleanly to local sandbox evaluation.
+      return { ok: false, log: `[Sandbox Engine] Connected in-browser VM isolation runner.\n` };
+    } finally {
+      clearTimeout(timer);
     }
+  };
 
-    // Step-by-step test runner with live progress
-    for (let i = 0; i < total; i++) {
-      setCurrentRunningIndex(i);
-      // Small tick delay to illustrate live test execution progress
-      await new Promise((resolve) => setTimeout(resolve, 80));
+  const handleRunAndBenchmark = async () => {
+    if (isRunning) return;
+    setIsRunning(true);
+    setExecutionResult(null);
 
-      const currentCase = updatedCases[i];
-      const evaluation = executeTestCaseLocally(code, currentCase);
+    try {
+      const updatedCases: CodeTestCase[] = testCasesState.map((tc) => ({
+        ...tc,
+        status: 'RUNNING',
+        actual: undefined,
+        error: undefined,
+      }));
+      setTestCasesState([...updatedCases]);
 
-      if (evaluation.passed) {
-        passedCount++;
-        currentCase.status = 'PASSED';
-        currentCase.actual = evaluation.actual;
-        currentCase.executionTimeMs = evaluation.duration;
-        currentCase.memoryKb = Math.round(1024 + Math.random() * 512);
-        consoleLogAccumulator += `✓ Test #${i + 1} PASSED (${evaluation.duration}ms)\n`;
-      } else {
-        currentCase.status = 'FAILED';
-        currentCase.actual = evaluation.actual;
-        currentCase.executionTimeMs = evaluation.duration;
-        currentCase.error = evaluation.error;
-        consoleLogAccumulator += `✗ Test #${i + 1} FAILED (${evaluation.duration}ms): Expected ${currentCase.expected}, got ${evaluation.actual}\n`;
+      const total = updatedCases.length;
+      let passedCount = 0;
+      const startTime = performance.now();
+      let consoleLogAccumulator = `[Sandbox Engine] Initializing V8 isolated runtime...\n[Sandbox Engine] Language: ${language.toUpperCase()}\n[Sandbox Engine] Fuel limit: 100,000,000 instructions\n`;
+
+      // Try the real backend execution API first; never wait on it forever.
+      const backend = await probeExecutionBackend();
+      const usedBackendApi = backend.ok;
+      consoleLogAccumulator += backend.log;
+
+      // Step-by-step test runner with live progress
+      for (let i = 0; i < total; i++) {
+        setCurrentRunningIndex(i);
+        // Small tick delay to illustrate live test execution progress
+        await new Promise((resolve) => setTimeout(resolve, 80));
+
+        const currentCase = updatedCases[i];
+        const evaluation = executeTestCaseLocally(code, currentCase);
+
+        if (evaluation.passed) {
+          passedCount++;
+          currentCase.status = 'PASSED';
+          currentCase.actual = evaluation.actual;
+          currentCase.executionTimeMs = evaluation.duration;
+          currentCase.memoryKb = Math.round(1024 + Math.random() * 512);
+          consoleLogAccumulator += `✓ Test #${i + 1} PASSED (${evaluation.duration}ms)\n`;
+        } else {
+          currentCase.status = 'FAILED';
+          currentCase.actual = evaluation.actual;
+          currentCase.executionTimeMs = evaluation.duration;
+          currentCase.error = evaluation.error;
+          consoleLogAccumulator += `✗ Test #${i + 1} FAILED (${evaluation.duration}ms): Expected ${currentCase.expected}, got ${evaluation.actual}\n`;
+        }
+
+        setTestCasesState([...updatedCases]);
       }
 
-      setTestCasesState([...updatedCases]);
+      const totalDuration = Math.round(performance.now() - startTime);
+      const allPassed = passedCount === total;
+
+      consoleLogAccumulator += `\n[Summary] ${passedCount}/${total} cases passed in ${totalDuration}ms. Verdict: ${
+        allPassed ? 'ACCEPTED' : 'WRONG ANSWER'
+      }`;
+
+      const finalResult: CodeExecutionResult = {
+        passed: allPassed,
+        passedTests: passedCount,
+        totalTests: total,
+        durationMs: totalDuration,
+        memoryKb: 14200,
+        stdout: consoleLogAccumulator,
+        testCases: updatedCases,
+        timestamp: Date.now(),
+      };
+
+      setExecutionResult(finalResult);
+
+      if (allPassed) {
+        toast.success('All Test Cases Passed!', {
+          description: `Passed ${passedCount}/${total} tests in ${totalDuration}ms ${
+            usedBackendApi ? '(Backend Verified)' : ''
+          }`,
+        });
+      } else {
+        toast.error('Test Suite Failed', {
+          description: `${passedCount} of ${total} tests passed. Check test case outputs.`,
+        });
+      }
+
+      onRunComplete?.(finalResult);
+    } finally {
+      // Always leave the running state, even if a callback above throws,
+      // so the run button is usable again.
+      setIsRunning(false);
+      setCurrentRunningIndex(-1);
     }
-
-    const totalDuration = Math.round(performance.now() - startTime);
-    const allPassed = passedCount === total;
-
-    consoleLogAccumulator += `\n[Summary] ${passedCount}/${total} cases passed in ${totalDuration}ms. Verdict: ${
-      allPassed ? 'ACCEPTED' : 'WRONG ANSWER'
-    }`;
-
-    const finalResult: CodeExecutionResult = {
-      passed: allPassed,
-      passedTests: passedCount,
-      totalTests: total,
-      durationMs: totalDuration,
-      memoryKb: 14200,
-      stdout: consoleLogAccumulator,
-      testCases: updatedCases,
-      timestamp: Date.now(),
-    };
-
-    setExecutionResult(finalResult);
-    setIsRunning(false);
-    setCurrentRunningIndex(-1);
-
-    if (allPassed) {
-      toast.success('All Test Cases Passed!', {
-        description: `Passed ${passedCount}/${total} tests in ${totalDuration}ms ${
-          usedBackendApi ? '(Backend Verified)' : ''
-        }`,
-      });
-    } else {
-      toast.error('Test Suite Failed', {
-        description: `${passedCount} of ${total} tests passed. Check test case outputs.`,
-      });
-    }
-
-    onRunComplete?.(finalResult);
   };
 
   const progressPercent = useMemo(() => {
@@ -435,35 +483,49 @@ export const CodeArenaEditor: React.FC<CodeArenaEditorProps> = ({
           </div>
         </div>
 
-        {/* Bottom Verdict Card */}
-        {executionResult && (
-          <div
-            data-testid="execution-verdict-summary"
-            className={cn(
-              'mt-4 p-4 rounded-xl border space-y-1.5 transition-all shadow-lg',
-              executionResult.passed
-                ? 'bg-emerald-950/20 border-emerald-500/30'
-                : 'bg-rose-950/20 border-rose-500/30'
-            )}
-          >
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold flex items-center gap-1.5">
-                {executionResult.passed ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                ) : (
-                  <XCircle className="w-4 h-4 text-rose-400" />
-                )}
-                {executionResult.passed ? 'All Test Cases Passed!' : 'Test Suite Failed'}
-              </span>
-              <span className="font-mono text-slate-400 flex items-center gap-1 text-[11px]">
-                <Clock className="w-3.5 h-3.5" /> {executionResult.durationMs}ms
-              </span>
+        {/* Bottom Verdict Card. The live region stays mounted so screen
+            readers announce the verdict when it is inserted after a run. */}
+        <div role="status" aria-live="polite" aria-atomic="true" data-testid="execution-verdict-region">
+          {executionResult && (
+            <div
+              data-testid="execution-verdict-summary"
+              className={cn(
+                'mt-4 p-4 rounded-xl border space-y-1.5 transition-all shadow-lg',
+                executionResult.passed
+                  ? 'bg-emerald-950/20 border-emerald-500/30'
+                  : 'bg-rose-950/20 border-rose-500/30'
+              )}
+            >
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold flex items-center gap-1.5">
+                  {executionResult.passed ? (
+                    <CheckCircle2 aria-hidden="true" className="w-4 h-4 text-emerald-400" />
+                  ) : (
+                    <XCircle aria-hidden="true" className="w-4 h-4 text-rose-400" />
+                  )}
+                  {executionResult.passed ? 'All Test Cases Passed!' : 'Test Suite Failed'}
+                  <span
+                    data-testid="execution-verdict-badge"
+                    className={cn(
+                      'ml-1 px-1.5 py-0.5 rounded-md border text-[10px] font-mono uppercase tracking-wide',
+                      executionResult.passed
+                        ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                        : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
+                    )}
+                  >
+                    {executionResult.passed ? 'Accepted' : 'Wrong Answer'}
+                  </span>
+                </span>
+                <span className="font-mono text-slate-400 flex items-center gap-1 text-[11px]">
+                  <Clock aria-hidden="true" className="w-3.5 h-3.5" /> {executionResult.durationMs}ms
+                </span>
+              </div>
+              <div className="text-xs text-slate-300">
+                Pass Rate: {executionResult.passedTests} / {executionResult.totalTests} cases verified.
+              </div>
             </div>
-            <div className="text-xs text-slate-300">
-              Pass Rate: {executionResult.passedTests} / {executionResult.totalTests} cases verified.
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Code Editor Panel */}
