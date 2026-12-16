@@ -4,6 +4,7 @@ const STORAGE_SOUND_ENABLED = "codepulse_sound_enabled";
 const STORAGE_SOUND_VOLUME = "codepulse_sound_volume";
 const STORAGE_SOUND_THEME = "codepulse_sound_theme";
 const STORAGE_SOUND_CATEGORIES = "codepulse_sound_categories";
+const STORAGE_SPATIAL_AUDIO = "codepulse_spatial_audio";
 
 const DEFAULT_CATEGORIES: Record<SoundCategory, boolean> = {
   countdown: true,
@@ -17,6 +18,8 @@ export class AudioManager {
   private volume = 0.7;
   private theme: SoundTheme = "minimal";
   private categories = { ...DEFAULT_CATEGORIES };
+  /** 3D (HRTF) panning of each player's battle sounds; on by default, like SpatialAudioEngine. */
+  private spatialAudio = true;
   private audioCtx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
 
@@ -31,6 +34,8 @@ export class AudioManager {
       }
       const theme = localStorage.getItem(STORAGE_SOUND_THEME);
       if (isSoundTheme(theme)) this.theme = theme;
+      const spatialAudio = localStorage.getItem(STORAGE_SPATIAL_AUDIO);
+      if (spatialAudio !== null) this.spatialAudio = spatialAudio === "true";
       const storedCategories = localStorage.getItem(STORAGE_SOUND_CATEGORIES);
       if (storedCategories) {
         const parsed = JSON.parse(storedCategories) as Record<string, unknown>;
@@ -70,6 +75,7 @@ export class AudioManager {
   public getVolume() { return this.volume; }
   public getTheme() { return this.theme; }
   public isCategoryEnabled(category: SoundCategory) { return this.categories[category]; }
+  public isSpatialAudioEnabled() { return this.spatialAudio; }
 
   public isSuspended(): boolean {
     return this.audioCtx !== null && this.audioCtx.state === "suspended";
@@ -109,6 +115,11 @@ export class AudioManager {
   public setCategoryEnabled(category: SoundCategory, enabled: boolean) {
     this.categories[category] = enabled;
     this.store(STORAGE_SOUND_CATEGORIES, JSON.stringify(this.categories));
+  }
+
+  public setSpatialAudioEnabled(enabled: boolean) {
+    this.spatialAudio = enabled;
+    this.store(STORAGE_SPATIAL_AUDIO, String(enabled));
   }
 
   private store(key: string, value: string) {

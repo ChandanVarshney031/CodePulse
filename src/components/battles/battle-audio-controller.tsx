@@ -6,6 +6,7 @@ import {
   AudioMixSettings,
   PlayerSide,
 } from '../audio/spatial-audio-engine';
+import { audioManager } from '@/lib/audio-manager';
 
 export interface BattleAudioControllerProps {
   leftPlayerUsername?: string;
@@ -27,13 +28,14 @@ export const BattleAudioController: React.FC<BattleAudioControllerProps> = ({
   const engineRef = useRef<SpatialAudioEngine | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
-  const [mix, setMix] = useState<AudioMixSettings>({
+  const [mix, setMix] = useState<AudioMixSettings>(() => ({
     masterVolume: 0.8,
     sfxVolume: 0.9,
     commentaryVolume: 1.0,
-    spatialEnabled: true,
+    // Start from the preference saved in Settings > Sound effects.
+    spatialEnabled: audioManager.isSpatialAudioEnabled(),
     duckingEnabled: true,
-  });
+  }));
 
   const [activeTab, setActiveTab] = useState<'quick' | 'mixer'>('quick');
 
@@ -43,6 +45,11 @@ export const BattleAudioController: React.FC<BattleAudioControllerProps> = ({
       engineRef.current = new SpatialAudioEngine();
     }
     await engineRef.current.ensureContext();
+    // A new engine always starts with HRTF panning on; apply the saved choice.
+    const applied = engineRef.current.updateMixSettings({
+      spatialEnabled: audioManager.isSpatialAudioEnabled(),
+    });
+    setMix({ ...applied });
     setIsInitialized(true);
     if (onAudioEngineReady) {
       onAudioEngineReady(engineRef.current);
@@ -61,6 +68,9 @@ export const BattleAudioController: React.FC<BattleAudioControllerProps> = ({
     if (!engineRef.current) return;
     const updated = engineRef.current.updateMixSettings({ [key]: value });
     setMix({ ...updated });
+    if (key === 'spatialEnabled' && typeof value === 'boolean') {
+      audioManager.setSpatialAudioEnabled(value);
+    }
   };
 
   const handleToggleMute = () => {

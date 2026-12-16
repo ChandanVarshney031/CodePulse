@@ -1,7 +1,8 @@
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { BattleAudioController } from './battle-audio-controller';
+import { audioManager } from '@/lib/audio-manager';
 
 // Mock SpatialAudioEngine
 vi.mock('../audio/spatial-audio-engine', () => {
@@ -81,5 +82,41 @@ describe('BattleAudioController Component (#581)', () => {
     expect(screen.getByText(/SFX Volume/i)).toBeDefined();
     expect(screen.getByText(/Commentary Audio/i)).toBeDefined();
     expect(screen.getByText(/3D HRTF Spatial Panning/i)).toBeDefined();
+  });
+
+  describe('saved spatial audio preference', () => {
+    afterEach(() => {
+      audioManager.setSpatialAudioEnabled(true);
+    });
+
+    it('applies the preference saved in Settings to a new engine', async () => {
+      audioManager.setSpatialAudioEnabled(false);
+      const onReady = vi.fn();
+      render(<BattleAudioController onAudioEngineReady={onReady} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /Enable Soundscape/i }));
+      await waitFor(() => expect(onReady).toHaveBeenCalled());
+
+      const engine = onReady.mock.calls[0][0];
+      expect(engine.updateMixSettings).toHaveBeenCalledWith({ spatialEnabled: false });
+
+      fireEvent.click(await screen.findByRole('button', { name: /Mixer Controls/i }));
+      expect(screen.getByRole('checkbox', { name: /3D HRTF Spatial Panning/i })).not.toBeChecked();
+    });
+
+    it('saves the mixer spatial toggle so it survives a reload', async () => {
+      render(<BattleAudioController />);
+
+      fireEvent.click(screen.getByRole('button', { name: /Enable Soundscape/i }));
+      fireEvent.click(await screen.findByRole('button', { name: /Mixer Controls/i }));
+
+      const spatial = screen.getByRole('checkbox', { name: /3D HRTF Spatial Panning/i });
+      expect(spatial).toBeChecked();
+      fireEvent.click(spatial);
+
+      expect(spatial).not.toBeChecked();
+      expect(audioManager.isSpatialAudioEnabled()).toBe(false);
+      expect(localStorage.getItem('codepulse_spatial_audio')).toBe('false');
+    });
   });
 });

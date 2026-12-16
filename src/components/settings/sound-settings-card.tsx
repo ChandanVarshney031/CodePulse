@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
+import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { audioManager } from "@/lib/audio-manager";
 import { SOUND_PACKS, type SoundCategory, type SoundTheme } from "@/lib/sounds";
@@ -13,6 +14,7 @@ const categories: { id: SoundCategory; label: string }[] = [
 ];
 
 export function SoundSettingsCard() {
+  const spatialHelpId = useId();
   const [enabled, setEnabled] = useState(() => audioManager.isEnabled());
   const [isBlocked, setIsBlocked] = useState(false);
   const [volume, setVolume] = useState(() => Math.round(audioManager.getVolume() * 100));
@@ -22,6 +24,23 @@ export function SoundSettingsCard() {
     round: audioManager.isCategoryEnabled("round"),
     victory: audioManager.isCategoryEnabled("victory"),
   }));
+  const [spatialAudio, setSpatialAudio] = useState(() => audioManager.isSpatialAudioEnabled());
+
+  // The browser keeps Web Audio suspended until it accepts a user gesture.
+  // Tell the user why nothing played instead of failing silently.
+  const reportBlocked = () => {
+    setIsBlocked(true);
+    toast.warning("Your browser blocked sound", {
+      description: "Click \"Autoplay Blocked\" next to the switch to turn sound on.",
+    });
+  };
+
+  const reportStillBlocked = () => {
+    setIsBlocked(true);
+    toast.error("Sound is still blocked", {
+      description: "Allow sound for this site in your browser settings, then try again.",
+    });
+  };
 
   const handleToggle = async (value: boolean) => {
     setEnabled(value);
@@ -30,13 +49,13 @@ export function SoundSettingsCard() {
       try {
         const active = await audioManager.resumeContext();
         if (!active && audioManager.isSuspended()) {
-          setIsBlocked(true);
+          reportBlocked();
         } else {
           setIsBlocked(false);
           audioManager.playPreviewChime();
         }
       } catch {
-        setIsBlocked(true);
+        reportBlocked();
       }
     } else {
       setIsBlocked(false);
@@ -47,13 +66,13 @@ export function SoundSettingsCard() {
     try {
       const active = await audioManager.resumeContext();
       if (!active && audioManager.isSuspended()) {
-        setIsBlocked(true);
+        reportStillBlocked();
         return;
       }
       setIsBlocked(false);
       audioManager.playPreviewChime();
     } catch {
-      setIsBlocked(true);
+      reportStillBlocked();
     }
   };
 
@@ -150,6 +169,26 @@ export function SoundSettingsCard() {
           </label>
         ))}
       </fieldset>
+
+      <div className="mt-5">
+        <label className="flex cursor-pointer items-center gap-3 text-sm text-slate-300">
+          <input
+            type="checkbox"
+            checked={spatialAudio}
+            onChange={(event) => {
+              const next = event.target.checked;
+              setSpatialAudio(next);
+              audioManager.setSpatialAudioEnabled(next);
+            }}
+            aria-describedby={spatialHelpId}
+            className="accent-primary"
+          />
+          3D spatial audio in battles
+        </label>
+        <p id={spatialHelpId} className="mt-1 pl-7 text-xs text-muted-foreground">
+          Places each player&apos;s battle sounds on their side of the arena. Turn this off for mono speakers or if it feels disorienting.
+        </p>
+      </div>
     </section>
   );
 }

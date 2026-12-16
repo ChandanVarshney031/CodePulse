@@ -75,6 +75,24 @@ describe("AudioManager sound packs", () => {
     expect(oscillators.length).toBeGreaterThan(before);
   });
 
+  it("persists the spatial audio preference across reloads, defaulting to on", async () => {
+    const audio = await manager();
+    expect(audio.isSpatialAudioEnabled()).toBe(true);
+    audio.setSpatialAudioEnabled(false);
+    expect(localStorage.getItem("codepulse_spatial_audio")).toBe("false");
+    const reloaded = await manager();
+    expect(reloaded.isSpatialAudioEnabled()).toBe(false);
+    reloaded.setSpatialAudioEnabled(true);
+    expect((await manager()).isSpatialAudioEnabled()).toBe(true);
+  });
+
+  it("keeps the spatial audio preference when stored categories are corrupt", async () => {
+    localStorage.setItem("codepulse_spatial_audio", "false");
+    localStorage.setItem("codepulse_sound_categories", "{not json");
+    const audio = await manager();
+    expect(audio.isSpatialAudioEnabled()).toBe(false);
+  });
+
   it("respects global mute", async () => {
     const audio = await manager();
     audio.setEnabled(false);
