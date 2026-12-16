@@ -1,44 +1,34 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { BackpressureGuardService } from './backpressure-guard.service';
 
-class BackpressureGuardService {
-  constructor() {
-    this.clientStates = new Map();
-    this.HIGH_WATERMARK_BYTES = 1024 * 1024;
-    this.MAX_LAG_MS = 500;
-  }
+describe('BackpressureGuardService', () => {
+  let guard: BackpressureGuardService;
 
-  evaluateBackpressure(socketId, bufferBytes, lagMs) {
-    const isPaused = bufferBytes >= this.HIGH_WATERMARK_BYTES || lagMs >= this.MAX_LAG_MS;
-    const state = { socketId, bufferedBytes: bufferBytes, lagMs, isPaused };
-    this.clientStates.set(socketId, state);
-    return state;
-  }
+  beforeEach(() => {
+    guard = new BackpressureGuardService();
+  });
 
-  shouldPausePublisher(socketId) {
-    const state = this.clientStates.get(socketId);
-    return state ? state.isPaused : false;
-  }
+  it('pauses publishers when lag reaches 500ms or buffered bytes reach 1MB', () => {
+    const safe = guard.evaluateBackpressure('sock-1', 50_000, 100);
+    expect(safe.isPaused).toBe(false);
+    expect(guard.shouldPausePublisher('sock-1')).toBe(false);
 
-  drainBuffer(socketId) {
-    const state = this.clientStates.get(socketId);
-    if (state) {
-      state.bufferedBytes = 0;
-      state.lagMs = 0;
-      state.isPaused = false;
-    }
-  }
-}
+    const lagging = guard.evaluateBackpressure('sock-1', 50_000, 550);
+    expect(lagging.isPaused).toBe(true);
+    expect(guard.shouldPausePublisher('sock-1')).toBe(true);
 
-test('BackpressureGuardService: pauses publisher when client lag exceeds 500ms or 1MB buffer', () => {
-  const guard = new BackpressureGuardService();
-  const safe = guard.evaluateBackpressure('sock-1', 50000, 100);
-  assert.equal(safe.isPaused, false);
+    const saturated = guard.evaluateBackpressure('sock-2', 1024 * 1024, 10);
+    expect(saturated.isPaused).toBe(true);
+  });
 
-  const lagging = guard.evaluateBackpressure('sock-1', 50000, 550);
-  assert.equal(lagging.isPaused, true);
-  assert.equal(guard.shouldPausePublisher('sock-1'), true);
+  it('clears buffered watermark state when drainBuffer runs', () => {
+    guard.evaluateBackpressure('sock-drain', 2 * 1024 * 1024, 600);
+    expect(guard.shouldPausePublisher('sock-drain')).toBe(true);
 
-  guard.drainBuffer('sock-1');
-  assert.equal(guard.shouldPausePublisher('sock-1'), false);
+    guard.drainBuffer('sock-drain');
+    expect(guard.shouldPausePublisher('sock-drain')).toBe(false);
+  });
+
+  it('returns false for unknown sockets in shouldPausePublisher', () => {
+    expect(guard.shouldPausePublisher('unknown-sock')).toBe(false);
+  });
 });
