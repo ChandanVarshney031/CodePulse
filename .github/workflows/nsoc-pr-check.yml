@@ -1,8 +1,10 @@
 name: 🛡️ NSoC'26 PR Compliance Gatekeeper
 
 on:
-  pull_request_target:
-    types: [opened, edited, reopened, synchronize]
+  workflow_run:
+    workflows: ["🛡️ Security & Secret Leak Shield"]
+    types:
+      - completed
 
 permissions:
   pull-requests: write
@@ -12,13 +14,19 @@ permissions:
 jobs:
   validate-pr:
     name: 🔍 NSoC Quality Control & Compliance Check
+    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0] != null }}
     runs-on: ubuntu-latest
     steps:
       - name: Enforce NSoC'26 Quality & Labelling Rules
         uses: actions/github-script@v9
         with:
           script: |
-            const pr = context.payload.pull_request;
+            const prStub = context.payload.workflow_run.pull_requests[0];
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prStub.number,
+            });
             const body = pr.body || "";
             let currentLabels = pr.labels.map(l => (typeof l === 'string' ? l : l.name).toLowerCase());
             const labelsToAdd = [];
@@ -35,7 +43,7 @@ jobs:
             }
 
             // ==========================================
-            // 1B. AUTO-ASSIGN PR AUTHOR TO PR
+            // 1B. AUTO-ASSIGN PR AUTHOR & REQUEST MAINTAINER REVIEW
             // ==========================================
             try {
               const currentAssignees = (pr.assignees || []).map(a => a.login.toLowerCase());
@@ -51,6 +59,23 @@ jobs:
               }
             } catch (err) {
               console.warn(`Could not auto-assign author to PR: ${err.message}`);
+            }
+
+            try {
+              if (pr.user.login.toLowerCase() !== context.repo.owner.toLowerCase()) {
+                const existingReviewers = (pr.requested_reviewers || []).map(r => r.login.toLowerCase());
+                if (!existingReviewers.includes(context.repo.owner.toLowerCase())) {
+                  await github.rest.pulls.requestReviewers({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    pull_number: pr.number,
+                    reviewers: [context.repo.owner]
+                  });
+                  console.log(`✅ Auto-requested review from @${context.repo.owner}.`);
+                }
+              }
+            } catch (err) {
+              console.warn(`Could not auto-request reviewer: ${err.message}`);
             }
 
             // ==========================================
