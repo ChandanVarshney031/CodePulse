@@ -1,65 +1,47 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { TimeoutGuardService } from './timeout-guard.service';
 
-class TimeoutGuardService {
-  constructor() {
-    this.timers = new Map();
-    this.terminationReports = [];
-  }
+describe('TimeoutGuardService', () => {
+  let guard: TimeoutGuardService;
 
-  armWatchdog(processId, timeoutMs, cpuTimeMs) {
-    const timer = { processId, timeoutMs, cpuTimeMs, armedAt: Date.now(), status: 'ARMED' };
-    this.timers.set(processId, timer);
-    return timer;
-  }
+  beforeEach(() => {
+    guard = new TimeoutGuardService();
+  });
 
-  disarmWatchdog(processId) {
-    const timer = this.timers.get(processId);
-    if (timer && timer.status === 'ARMED') {
-      timer.status = 'DISARMED';
-      return true;
-    }
-    return false;
-  }
+  afterEach(() => {
+    jest.useRealTimers();
+  });
 
-  checkProcessHealth(processId) {
-    const timer = this.timers.get(processId);
-    if (!timer) return { status: 'NOT_FOUND', elapsedMs: 0 };
-    const elapsed = Date.now() - timer.armedAt;
-    if (timer.status === 'ARMED' && elapsed > timer.timeoutMs) {
-      timer.status = 'EXPIRED';
-      return { status: 'TIMED_OUT', elapsedMs: elapsed };
-    }
-    return { status: 'RUNNING', elapsedMs: elapsed };
-  }
+  it('arms watchdogs, tracks running status, and supports disarming', () => {
+    const timer = guard.armWatchdog('task-1', 500, 200);
+    expect(timer.status).toBe('ARMED');
+    expect(guard.checkProcessHealth('task-1').status).toBe('RUNNING');
+    expect(guard.checkProcessHealth('unknown').status).toBe('NOT_FOUND');
 
-  terminateZombieTree(rootPid, reason = 'WALL_CLOCK_TIMEOUT') {
-    const report = {
-      processId: `proc-${rootPid}`,
-      rootPid,
-      terminatedPids: [rootPid, rootPid + 1],
-      reason,
-      timestamp: new Date().toISOString()
-    };
-    this.terminationReports.push(report);
-    return report;
-  }
+    expect(guard.disarmWatchdog('task-1')).toBe(true);
+    expect(guard.disarmWatchdog('task-1')).toBe(false);
+  });
 
-  getTerminationHistory() {
-    return [...this.terminationReports];
-  }
-}
+  it('transitions armed timers to TIMED_OUT once wall-clock timeout elapses', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-08T00:00:00.000Z'));
 
-test('TimeoutGuardService: arms watchdog, handles timeouts and reaps zombie processes', () => {
-  const guard = new TimeoutGuardService();
-  const timer = guard.armWatchdog('task-1', 500, 200);
-  assert.equal(timer.status, 'ARMED');
+    guard.armWatchdog('task-timeout', 500, 200);
+    jest.advanceTimersByTime(600);
 
-  const health = guard.checkProcessHealth('task-1');
-  assert.equal(health.status, 'RUNNING');
+    const health = guard.checkProcessHealth('task-timeout');
+    expect(health.status).toBe('TIMED_OUT');
+    expect(health.elapsedMs).toBe(600);
+  });
 
-  const report = guard.terminateZombieTree(9999, 'CPU_DEADLINE_EXCEEDED');
-  assert.equal(report.rootPid, 9999);
-  assert.equal(report.terminatedPids.length, 2);
-  assert.equal(guard.getTerminationHistory().length, 1);
+  it('terminates zombie process trees and records termination history', () => {
+    const report = guard.terminateZombieTree(9999, 'CPU_DEADLINE_EXCEEDED');
+
+    expect(report).toMatchObject({
+      processId: 'proc-9999',
+      rootPid: 9999,
+      terminatedPids: [9999, 10000, 10001],
+      reason: 'CPU_DEADLINE_EXCEEDED',
+    });
+    expect(guard.getTerminationHistory()).toHaveLength(1);
+  });
 });
