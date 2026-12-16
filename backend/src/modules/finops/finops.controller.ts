@@ -1,5 +1,7 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
-import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags, ApiOperation } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../common/guards/roles.guard';
 import {
   ClickhouseFinOpsLedgerService,
 } from './clickhouse-finops-ledger.service';
@@ -18,7 +20,10 @@ import {
 } from './ebpf-cgroup-accounting.service';
 
 @ApiTags('finops')
-@Controller('api/v1/finops')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('finops')
 export class FinOpsController {
   constructor(
     private readonly clickhouseLedger: ClickhouseFinOpsLedgerService,
