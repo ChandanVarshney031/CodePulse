@@ -106,7 +106,12 @@ export class RoomService {
   public verifyPasscode(passcode: string, storedHash: string): boolean {
     if (!passcode || !storedHash) return false;
     const candidateHash = this.hashPasscode(passcode);
-    return candidateHash === storedHash;
+    const candidateBuf = Buffer.from(candidateHash, 'utf8');
+    const storedBuf = Buffer.from(storedHash, 'utf8');
+    if (candidateBuf.length !== storedBuf.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(candidateBuf, storedBuf);
   }
 
   /**
@@ -364,6 +369,15 @@ export class RoomService {
     return { success: true, room, battleId: assignedBattleId };
   }
 
+  private isStaleSocketDisconnect(
+    activeSocketId: string | undefined,
+    incomingSocketId?: string,
+  ): boolean {
+    return Boolean(
+      incomingSocketId && activeSocketId && activeSocketId !== incomingSocketId,
+    );
+  }
+
   /**
    * Handles player or spectator leaving or disconnecting.
    */
@@ -376,8 +390,11 @@ export class RoomService {
     const room = await this.getRoom(code);
     if (!room) return { room: null, wasHost: false, closed: false };
 
-    // If host leaves before match starts, close room
+    // If host leaves before match starts, close room (unless disconnect is from a stale socket)
     if (room.hostId === userId && room.status !== 'IN_PROGRESS') {
+      if (this.isStaleSocketDisconnect(room.players[userId]?.socketId, socketId)) {
+        return { room, wasHost: true, closed: false };
+      }
       room.status = 'CLOSED';
       room.updatedAt = Date.now();
       await this.persistRoomToRedis(room);
@@ -386,6 +403,9 @@ export class RoomService {
 
     // If player leaves
     if (room.players[userId]) {
+      if (this.isStaleSocketDisconnect(room.players[userId].socketId, socketId)) {
+        return { room, wasHost: false, closed: false };
+      }
       delete room.players[userId];
       if (room.status === 'READY') {
         room.status = 'WAITING';
@@ -397,6 +417,9 @@ export class RoomService {
 
     // If spectator leaves
     if (room.spectators[userId]) {
+      if (this.isStaleSocketDisconnect(room.spectators[userId].socketId, socketId)) {
+        return { room, wasHost: false, closed: false };
+      }
       delete room.spectators[userId];
       room.updatedAt = Date.now();
       await this.persistRoomToRedis(room);

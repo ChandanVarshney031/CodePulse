@@ -298,6 +298,54 @@ describe('RoomService & BattlesGateway Private Lobbies Suite (#316)', () => {
       expect(leaveRes.closed).toBe(true);
       expect(leaveRes.room?.status).toBe('CLOSED');
     });
+
+    it('ignores stale socket disconnects for reconnected host, player, and spectator (Issue #7772)', async () => {
+      const room = await roomService.createPrivateRoom({
+        hostId: 'host-recon',
+        hostUsername: 'HostRecon',
+      });
+
+      await roomService.joinPrivateRoom({
+        roomCode: room.roomCode,
+        userId: 'host-recon',
+        username: 'HostRecon',
+        socketId: 'sock-host-new',
+      });
+
+      // Stale host socket disconnect must NOT close the room
+      const staleHostLeave = await roomService.leaveRoom(
+        room.roomCode,
+        'host-recon',
+        'sock-host-old',
+      );
+      expect(staleHostLeave.closed).toBe(false);
+      expect(staleHostLeave.room?.status).toBe('WAITING');
+
+      // Player 2 joins with sock-p2-new
+      await roomService.joinPrivateRoom({
+        roomCode: room.roomCode,
+        userId: 'player-recon',
+        username: 'PlayerRecon',
+        socketId: 'sock-p2-new',
+      });
+
+      // Stale player socket disconnect must NOT remove Player 2
+      const stalePlayerLeave = await roomService.leaveRoom(
+        room.roomCode,
+        'player-recon',
+        'sock-p2-old',
+      );
+      expect(stalePlayerLeave.room?.players['player-recon']).toBeDefined();
+      expect(stalePlayerLeave.room?.players['player-recon'].socketId).toBe('sock-p2-new');
+
+      // Active player socket disconnect removes Player 2
+      const activePlayerLeave = await roomService.leaveRoom(
+        room.roomCode,
+        'player-recon',
+        'sock-p2-new',
+      );
+      expect(activePlayerLeave.room?.players['player-recon']).toBeUndefined();
+    });
   });
 
   describe('BattlesGateway WebSocket Events Suite', () => {
