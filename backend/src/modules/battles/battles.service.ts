@@ -6,6 +6,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { Inject } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import type {
   BatchPersistenceStats,
@@ -615,7 +616,7 @@ export class BattlesService {
               source: 'BATTLE_WIN',
               reason: `Won DevBattle match against ${loserName}${hintPenaltyRate > 0 ? ` (Hint penalty -${Math.round(hintPenaltyRate * 100)}%)` : ''}`,
             },
-            tx,
+            tx as unknown as Prisma.TransactionClient,
           );
           await this.xpService.addXp(
             {
@@ -624,7 +625,7 @@ export class BattlesService {
               source: 'BATTLE_PARTICIPATION',
               reason: `Completed DevBattle match against ${winnerName}`,
             },
-            tx,
+            tx as unknown as Prisma.TransactionClient,
           );
         } else {
           await tx.developerRating.upsert({
