@@ -1,4 +1,5 @@
-import { Body, Controller, Post, Res } from '@nestjs/common';
+import { Body, Controller, Post, Res, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
   CodebaseAgentService,
   type CodebaseChatRequest,
@@ -11,7 +12,8 @@ export interface SseWritableResponse {
   end: () => void;
 }
 
-@Controller('api/v1/ai')
+@UseGuards(JwtAuthGuard)
+@Controller('ai')
 export class AiController {
   constructor(
     private readonly codebaseAgentService: CodebaseAgentService = new CodebaseAgentService(),
