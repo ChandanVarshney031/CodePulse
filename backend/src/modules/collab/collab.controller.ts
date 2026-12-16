@@ -1,4 +1,6 @@
-import { Controller, Post, Get, Body, Param, Query } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { VectorClockService } from './vector-clock.service';
 import type {
   VectorClock,
@@ -21,6 +23,9 @@ export class CausalityReportRequestDto {
   replicaClocks: Record<string, VectorClock>;
 }
 
+@ApiTags('collab')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller('collab/vector-clocks')
 export class CollabVectorClockController {
   constructor(private readonly vectorClockService: VectorClockService) {}

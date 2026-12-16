@@ -1,11 +1,16 @@
-import { Controller, Get, Post, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CredentialsService, DeveloperSnapshot } from './credentials.service';
 
+@ApiTags('credentials')
 @Controller('credentials')
 export class CredentialsController {
   constructor(private readonly credentialsService: CredentialsService) {}
 
   @Post('generate')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   generateCredential(@Body() body: { userId: string; snapshot: DeveloperSnapshot }) {
     return this.credentialsService.generateDeveloperCV(body.userId, body.snapshot);
   }
