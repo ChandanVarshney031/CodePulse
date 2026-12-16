@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
-import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags, ApiOperation } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
   ZkDeveloperCredentialsService,
   MintZkCredentialDto,
@@ -8,11 +9,13 @@ import {
 import { Groth16Proof } from './zkp-verifier.service';
 
 @ApiTags('zk-credentials')
-@Controller('api/v1/zk-credentials')
+@Controller('zk-credentials')
 export class ZkCredentialsController {
   constructor(private readonly zkCredentialsService: ZkDeveloperCredentialsService) {}
 
   @Post('mint')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Verify client Groth16 proof and mint a tamper-proof cryptographic credential badge' })
   mintBadge(@Body() dto: MintZkCredentialDto) {
     return this.zkCredentialsService.mintCredentialBadge(dto);
