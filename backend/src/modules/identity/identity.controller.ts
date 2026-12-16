@@ -5,8 +5,11 @@ import {
   Query,
   Param,
   BadRequestException,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../common/guards/roles.guard';
 import { VerifiableCredentialsService } from './verifiable-credentials.service';
 import type {
   VerificationResult,
@@ -59,6 +62,9 @@ export class IdentityController {
   }
 
   @Post('credentials/issue/:userId/:badgeId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Issue a W3C Verifiable Credential for an earned badge',
   })

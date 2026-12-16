@@ -1,6 +1,18 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../common/guards/roles.guard';
 import { GithubAppService } from './github-app.service';
 
+@ApiTags('github')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller('github/app')
 export class GithubAppController {
   constructor(private readonly githubAppService: GithubAppService) {}
@@ -19,8 +31,13 @@ export class GithubAppController {
   }
 
   @Get('token')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   async getToken(@Query('installation_id') installationId: string) {
-    const id = parseInt(installationId, 10) || 12345;
+    const id = parseInt(installationId, 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      throw new BadRequestException('Valid numeric installation_id is required');
+    }
     const token = await this.githubAppService.getInstallationAccessToken(id);
     return {
       installationId: id,
