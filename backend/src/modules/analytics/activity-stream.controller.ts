@@ -1,8 +1,11 @@
-import { Controller, Get, Param, Sse, MessageEvent } from '@nestjs/common';
-import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { Controller, Get, Param, Sse, MessageEvent, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Observable, interval, map } from 'rxjs';
 
 @ApiTags('analytics')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller('analytics')
 export class ActivityStreamController {
   @Sse('stream/:username')
