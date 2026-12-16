@@ -114,4 +114,47 @@ describe('PostQuantumJwtService (#548 Quantum-Resistant Tokens)', () => {
       }).toThrow(UnauthorizedException);
     });
   });
+
+  describe('Header/Payload Guarding & Signature-Before-Exp Ordering (Issue #7778)', () => {
+    it('throws UnauthorizedException instead of TypeError on null JSON header or payload', () => {
+      const dsaKeys = pqcService.generateDsaKeyPair();
+      const nullSegment = Buffer.from('null').toString('base64url');
+      const validObj = Buffer.from(JSON.stringify({ alg: 'ML-DSA-65', typ: 'JWT' })).toString('base64url');
+
+      expect(() =>
+        jwtService.verifyToken(`${nullSegment}.${validObj}.fakesig`, {
+          pqcPublicKey: dsaKeys.publicKey,
+        }),
+      ).toThrow(UnauthorizedException);
+
+      expect(() =>
+        jwtService.verifyToken(`${validObj}.${nullSegment}.fakesig`, {
+          pqcPublicKey: dsaKeys.publicKey,
+        }),
+      ).toThrow(UnauthorizedException);
+    });
+
+    it('rejects forged expired token with signature failure before checking exp', () => {
+      const dsaKeys = pqcService.generateDsaKeyPair();
+      const header = Buffer.from(JSON.stringify({ alg: 'ML-DSA-65', typ: 'JWT' })).toString('base64url');
+      const expiredPayload = Buffer.from(JSON.stringify({ sub: 'usr-1', exp: 1 })).toString('base64url');
+      const forgedToken = `${header}.${expiredPayload}.invalid_signature`;
+
+      expect(() =>
+        jwtService.verifyToken(forgedToken, { pqcPublicKey: dsaKeys.publicKey }),
+      ).toThrow('ML-DSA-65 quantum-resistant signature verification failed');
+    });
+
+    it('rejects signed tokens with missing or non-numeric exp claims', () => {
+      const dsaKeys = pqcService.generateDsaKeyPair();
+      const header = Buffer.from(JSON.stringify({ alg: 'ML-DSA-65', typ: 'JWT' })).toString('base64url');
+      const badPayload = Buffer.from(JSON.stringify({ sub: 'usr-1', exp: '9999999999' })).toString('base64url');
+      const signingInput = `${header}.${badPayload}`;
+      const sig = Buffer.from(pqcService.signDsa(signingInput, dsaKeys.secretKey), 'base64').toString('base64url');
+
+      expect(() =>
+        jwtService.verifyToken(`${signingInput}.${sig}`, { pqcPublicKey: dsaKeys.publicKey }),
+      ).toThrow('Token is missing a valid expiration claim');
+    });
+  });
 });

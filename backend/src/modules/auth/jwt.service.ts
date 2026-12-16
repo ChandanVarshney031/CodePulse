@@ -35,8 +35,8 @@ export class PostQuantumJwtService {
 
     const fullPayload = {
       ...payload,
-      iat: payload.iat || now,
-      exp: payload.exp || exp,
+      iat: payload.iat ?? now,
+      exp: payload.exp ?? exp,
     };
 
     const isHybrid = !!options.classicalSecretKey;
@@ -83,21 +83,8 @@ export class PostQuantumJwtService {
     }
 
     const [encodedHeader, encodedPayload] = parts;
-    let header: PqcTokenHeader;
-    let payload: T & PqcTokenPayload;
-
-    try {
-      header = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf8'));
-      payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
-    } catch {
-      throw new UnauthorizedException('Malformed token header or payload');
-    }
-
-    // Check expiration
-    const now = Math.floor(Date.now() / 1000);
-    if (payload.exp && payload.exp < now) {
-      throw new UnauthorizedException('Token has expired');
-    }
+    const header = this.parseTokenSegment(encodedHeader) as PqcTokenHeader;
+    const payload = this.parseTokenSegment(encodedPayload) as T & PqcTokenPayload;
 
     const signingInput = `${encodedHeader}.${encodedPayload}`;
 
@@ -139,6 +126,31 @@ export class PostQuantumJwtService {
       throw new UnauthorizedException(`Unsupported token algorithm: ${(header as any).alg}`);
     }
 
+    // Validate expiration only AFTER cryptographic signature verification succeeds
+    if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
+      throw new UnauthorizedException('Token is missing a valid expiration claim');
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.exp < now) {
+      throw new UnauthorizedException('Token has expired');
+    }
+
     return payload;
+  }
+
+  private parseTokenSegment(encodedSegment: string): Record<string, any> {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(Buffer.from(encodedSegment, 'base64url').toString('utf8'));
+    } catch {
+      throw new UnauthorizedException('Malformed token header or payload');
+    }
+
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new UnauthorizedException('Malformed token header or payload');
+    }
+
+    return parsed as Record<string, any>;
   }
 }
