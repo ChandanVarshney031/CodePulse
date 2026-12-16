@@ -8,7 +8,10 @@ import {
   HttpStatus,
   Logger,
   BadRequestException,
+  UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { MicroVmPoolService, MicroVmRuntimeType, PoolMetrics } from './microvm-pool.service';
 import { EbpfRuntimeSentinelService, EbpfKernelAuditRecord } from './ebpf-runtime-sentinel.service';
 import { MultiplexedGrpcStreamService } from './multiplexed-grpc-stream.service';
@@ -42,7 +45,8 @@ export interface MicroVmExecutionResponse {
   streamingChannelsAvailable: string[];
 }
 
-@Controller('api/v1/execution/microvm')
+@UseGuards(JwtAuthGuard)
+@Controller('execution/microvm')
 export class MicroVmExecutionController {
   private readonly logger = new Logger(MicroVmExecutionController.name);
 
@@ -56,6 +60,7 @@ export class MicroVmExecutionController {
    * Executes code in an ephemeral micro-VM under eBPF surveillance with multiplexed streaming
    */
   @Post('run')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   async runCodeInMicroVm(@Body() dto: ExecuteMicroVmDto): Promise<MicroVmExecutionResponse> {
     if (!dto.code) {
@@ -118,6 +123,7 @@ export class MicroVmExecutionController {
    * Pushes stdin chunks into an active running micro-VM session
    */
   @Post('stream/:executionId/stdin')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   pushStdinToExecution(
     @Param('executionId') executionId: string,
