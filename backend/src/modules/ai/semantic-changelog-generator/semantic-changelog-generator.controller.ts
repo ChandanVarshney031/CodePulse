@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { SemanticChangelogGeneratorService } from './semantic-changelog-generator.service';
 import {
   SemanticChangelogGeneratorConfig,
@@ -32,7 +35,9 @@ import {
   SemanticChangelogGeneratorSeverity,
 } from './semantic-changelog-generator.types';
 
-@Controller('api/v1/ai/semantic-changelog-generator')
+@UseGuards(JwtAuthGuard)
+@Throttle({ default: { limit: 60, ttl: 60000 } })
+@Controller('ai/semantic-changelog-generator')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class SemanticChangelogGeneratorController {
   constructor(private readonly service: SemanticChangelogGeneratorService) {}

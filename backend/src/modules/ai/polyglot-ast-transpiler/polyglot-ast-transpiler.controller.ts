@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { PolyglotAstTranspilerService } from './polyglot-ast-transpiler.service';
 import {
   PolyglotAstTranspilerConfig,
@@ -32,7 +35,9 @@ import {
   PolyglotAstTranspilerSeverity,
 } from './polyglot-ast-transpiler.types';
 
-@Controller('api/v1/ai/polyglot-ast-transpiler')
+@UseGuards(JwtAuthGuard)
+@Throttle({ default: { limit: 60, ttl: 60000 } })
+@Controller('ai/polyglot-ast-transpiler')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class PolyglotAstTranspilerController {
   constructor(private readonly service: PolyglotAstTranspilerService) {}

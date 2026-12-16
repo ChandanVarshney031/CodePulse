@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { HierarchicalTokenBudgeterService } from './hierarchical-token-budgeter.service';
 import {
   HierarchicalTokenBudgeterConfig,
@@ -32,7 +35,9 @@ import {
   HierarchicalTokenBudgeterSeverity,
 } from './hierarchical-token-budgeter.types';
 
-@Controller('api/v1/ai/hierarchical-token-budgeter')
+@UseGuards(JwtAuthGuard)
+@Throttle({ default: { limit: 60, ttl: 60000 } })
+@Controller('ai/hierarchical-token-budgeter')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class HierarchicalTokenBudgeterController {
   constructor(private readonly service: HierarchicalTokenBudgeterService) {}

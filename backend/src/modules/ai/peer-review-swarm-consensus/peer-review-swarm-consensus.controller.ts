@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { PeerReviewSwarmConsensusService } from './peer-review-swarm-consensus.service';
 import {
   PeerReviewSwarmConsensusConfig,
@@ -32,7 +35,9 @@ import {
   PeerReviewSwarmConsensusSeverity,
 } from './peer-review-swarm-consensus.types';
 
-@Controller('api/v1/ai/peer-review-swarm-consensus')
+@UseGuards(JwtAuthGuard)
+@Throttle({ default: { limit: 60, ttl: 60000 } })
+@Controller('ai/peer-review-swarm-consensus')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class PeerReviewSwarmConsensusController {
   constructor(private readonly service: PeerReviewSwarmConsensusService) {}

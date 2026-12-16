@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { TieredAgentMemoryService } from './tiered-agent-memory.service';
 import {
   TieredAgentMemoryConfig,
@@ -32,7 +35,9 @@ import {
   TieredAgentMemorySeverity,
 } from './tiered-agent-memory.types';
 
-@Controller('api/v1/ai/tiered-agent-memory')
+@UseGuards(JwtAuthGuard)
+@Throttle({ default: { limit: 60, ttl: 60000 } })
+@Controller('ai/tiered-agent-memory')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class TieredAgentMemoryController {
   constructor(private readonly service: TieredAgentMemoryService) {}

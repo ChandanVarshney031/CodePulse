@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { BugReproductionSynthesizerService } from './bug-reproduction-synthesizer.service';
 import {
   BugReproductionSynthesizerConfig,
@@ -32,7 +35,9 @@ import {
   BugReproductionSynthesizerSeverity,
 } from './bug-reproduction-synthesizer.types';
 
-@Controller('api/v1/ai/bug-reproduction-synthesizer')
+@UseGuards(JwtAuthGuard)
+@Throttle({ default: { limit: 60, ttl: 60000 } })
+@Controller('ai/bug-reproduction-synthesizer')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class BugReproductionSynthesizerController {
   constructor(private readonly service: BugReproductionSynthesizerService) {}

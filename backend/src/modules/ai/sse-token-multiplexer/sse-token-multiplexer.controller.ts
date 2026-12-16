@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { SseTokenMultiplexerService } from './sse-token-multiplexer.service';
 import {
   SseTokenMultiplexerConfig,
@@ -32,7 +35,9 @@ import {
   SseTokenMultiplexerSeverity,
 } from './sse-token-multiplexer.types';
 
-@Controller('api/v1/ai/sse-token-multiplexer')
+@UseGuards(JwtAuthGuard)
+@Throttle({ default: { limit: 60, ttl: 60000 } })
+@Controller('ai/sse-token-multiplexer')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class SseTokenMultiplexerController {
   constructor(private readonly service: SseTokenMultiplexerService) {}

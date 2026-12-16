@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { ResilientLlmGatewayService } from './resilient-llm-gateway.service';
 import {
   ResilientLlmGatewayConfig,
@@ -32,7 +35,9 @@ import {
   ResilientLlmGatewaySeverity,
 } from './resilient-llm-gateway.types';
 
-@Controller('api/v1/ai/resilient-llm-gateway')
+@UseGuards(JwtAuthGuard)
+@Throttle({ default: { limit: 60, ttl: 60000 } })
+@Controller('ai/resilient-llm-gateway')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class ResilientLlmGatewayController {
   constructor(private readonly service: ResilientLlmGatewayService) {}

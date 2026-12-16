@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { SemanticVectorCacheService } from './semantic-vector-cache.service';
 import {
   SemanticVectorCacheConfig,
@@ -32,7 +35,9 @@ import {
   SemanticVectorCacheSeverity,
 } from './semantic-vector-cache.types';
 
-@Controller('api/v1/ai/semantic-vector-cache')
+@UseGuards(JwtAuthGuard)
+@Throttle({ default: { limit: 60, ttl: 60000 } })
+@Controller('ai/semantic-vector-cache')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class SemanticVectorCacheController {
   constructor(private readonly service: SemanticVectorCacheService) {}

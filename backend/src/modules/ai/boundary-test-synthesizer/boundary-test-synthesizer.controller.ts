@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { BoundaryTestSynthesizerService } from './boundary-test-synthesizer.service';
 import {
   BoundaryTestSynthesizerConfig,
@@ -32,7 +35,9 @@ import {
   BoundaryTestSynthesizerSeverity,
 } from './boundary-test-synthesizer.types';
 
-@Controller('api/v1/ai/boundary-test-synthesizer')
+@UseGuards(JwtAuthGuard)
+@Throttle({ default: { limit: 60, ttl: 60000 } })
+@Controller('ai/boundary-test-synthesizer')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class BoundaryTestSynthesizerController {
   constructor(private readonly service: BoundaryTestSynthesizerService) {}

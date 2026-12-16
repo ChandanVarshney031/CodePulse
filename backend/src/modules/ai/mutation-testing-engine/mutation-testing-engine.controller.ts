@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { MutationTestingEngineService } from './mutation-testing-engine.service';
 import {
   MutationTestingEngineConfig,
@@ -32,7 +35,9 @@ import {
   MutationTestingEngineSeverity,
 } from './mutation-testing-engine.types';
 
-@Controller('api/v1/ai/mutation-testing-engine')
+@UseGuards(JwtAuthGuard)
+@Throttle({ default: { limit: 60, ttl: 60000 } })
+@Controller('ai/mutation-testing-engine')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class MutationTestingEngineController {
   constructor(private readonly service: MutationTestingEngineService) {}
