@@ -3,8 +3,10 @@
  * @description Comprehensive unit, stress, and behavioral verification suite for [FEAT]: Implement Weekly Boss Challenge Rotator with XP Streak Multipliers in Challenges Worker.
  */
 
+import { GUARDS_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { ImplementWeeklyBossChallengeService } from './implement-weekly-boss-challenge.service';
 import { ImplementWeeklyBossChallengeController } from './implement-weekly-boss-challenge.controller';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import {
   ImplementWeeklyBossChallengeState,
   ImplementWeeklyBossChallengeSeverity,
@@ -147,6 +149,19 @@ describe('ImplementWeeklyBossChallenge Core Specification Suite', () => {
       await controller.submitRecord({ temp: 'purge-candidate' });
       const purgeRes = controller.purge(0, 'cleaner');
       expect(purgeRes.purged).toBeGreaterThanOrEqual(1);
+    });
+
+    it('should mount under challenges/weekly-boss without duplicate api/v1 prefix and enforce JwtAuthGuard', () => {
+      const path: unknown = Reflect.getMetadata(
+        PATH_METADATA,
+        ImplementWeeklyBossChallengeController,
+      );
+      expect(path).toBe('challenges/weekly-boss');
+      const guards: unknown = Reflect.getMetadata(
+        GUARDS_METADATA,
+        ImplementWeeklyBossChallengeController,
+      );
+      expect(guards).toEqual(expect.arrayContaining([JwtAuthGuard]));
     });
   });
 

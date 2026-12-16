@@ -17,8 +17,10 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { ImplementWeeklyBossChallengeService } from './implement-weekly-boss-challenge.service';
 import {
   ImplementWeeklyBossChallengeConfig,
@@ -32,7 +34,8 @@ import {
   ImplementWeeklyBossChallengeSeverity,
 } from './implement-weekly-boss-challenge.types';
 
-@Controller('api/v1/challenges/implement-weekly-boss-challenge')
+@UseGuards(JwtAuthGuard)
+@Controller('challenges/weekly-boss')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class ImplementWeeklyBossChallengeController {
   constructor(private readonly service: ImplementWeeklyBossChallengeService) {}
