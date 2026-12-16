@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { audioManager } from "@/lib/audio-manager";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { BotArchetype } from "@/lib/bot-archetypes";
+import { DeveloperAvatar } from "@/components/leaderboard/developer-avatar";
 
 interface DevData {
   username: string;
@@ -233,7 +234,13 @@ function RoundDisplay({ round, p1, p2, isMuted, selectedBot = null, isBotBattle 
             {isBotBattle && selectedBot ? (
               <>
                 <div className="w-12 h-12 rounded-2xl bg-muted border border-border flex items-center justify-center mb-1 overflow-hidden relative shadow-lg">
-                  <img src={selectedBot.avatar} alt={selectedBot.name} className="w-full h-full object-cover relative z-10" />
+                  <DeveloperAvatar
+                    username={selectedBot.name}
+                    name={selectedBot.name}
+                    avatarUrl={selectedBot.avatar}
+                    size={48}
+                    className="w-full h-full object-cover relative z-10"
+                  />
                   <div className="absolute -top-1 -right-1 w-5 h-5 bg-amber-400 rounded-full flex items-center justify-center border-2 border-background shadow text-[10px]">
                     <Crown className="w-2.5 h-2.5 fill-current" />
                   </div>

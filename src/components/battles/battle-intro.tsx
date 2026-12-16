@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Bot, Crown } from "lucide-react";
+import { DeveloperAvatar } from "@/components/leaderboard/developer-avatar";
 
 interface BattleIntroProps {
   p1Username: string;
@@ -81,7 +82,12 @@ export function BattleIntro({
           >
             <div className="w-24 h-24 rounded-2xl bg-muted border border-border flex items-center justify-center mb-4 overflow-hidden relative">
                <Skeleton className="absolute inset-0 rounded-2xl" />
-               <img src={`https://github.com/${p1Username}.png`} alt={p1Username} className="w-full h-full object-cover relative z-10" />
+               <DeveloperAvatar
+                 username={p1Username}
+                 avatarUrl={`https://github.com/${p1Username}.png`}
+                 size={96}
+                 className="w-full h-full object-cover relative z-10"
+               />
             </div>
             <span className="font-semibold text-lg">@{p1Username}</span>
           </motion.div>
@@ -95,7 +101,13 @@ export function BattleIntro({
                 className="flex flex-col items-center gap-2"
               >
                 <div className="w-24 h-24 rounded-2xl bg-muted border border-border flex items-center justify-center mb-2 overflow-hidden relative shadow-xl">
-                   <img src={selectedBot.avatar} alt={selectedBot.name} className="w-full h-full object-cover relative z-10" />
+                   <DeveloperAvatar
+                     username={selectedBot.name}
+                     name={selectedBot.name}
+                     avatarUrl={selectedBot.avatar}
+                     size={96}
+                     className="w-full h-full object-cover relative z-10"
+                   />
                    <div className="absolute -top-2 -right-2 w-8 h-8 bg-amber-400 rounded-full flex items-center justify-center border-4 border-background shadow-lg text-black">
                      <Crown className="w-4 h-4 fill-current" />
                    </div>
@@ -134,7 +146,12 @@ export function BattleIntro({
               >
                 <div className="w-24 h-24 rounded-2xl bg-muted border border-border flex items-center justify-center mb-4 overflow-hidden relative">
                    <Skeleton className="absolute inset-0 rounded-2xl" />
-                   <img src={`https://github.com/${p2Username}.png`} alt={p2Username} className="w-full h-full object-cover relative z-10" />
+                   <DeveloperAvatar
+                     username={p2Username}
+                     avatarUrl={`https://github.com/${p2Username}.png`}
+                     size={96}
+                     className="w-full h-full object-cover relative z-10"
+                   />
                 </div>
                 <span className="font-semibold text-lg">@{p2Username}</span>
               </motion.div>

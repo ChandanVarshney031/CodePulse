@@ -14,6 +14,7 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Separator } from "@/components/ui/separator";
+import { DeveloperAvatar } from "@/components/leaderboard/developer-avatar";
 
 interface PlayerSpectatorView {
   id: PlayerId;
@@ -318,9 +319,10 @@ function PlayerPane({
     >
       <div className={cn("flex items-center justify-between mb-2", pip ? "mb-1" : "mb-4")}>
         <div className="flex items-center gap-2">
-          <img
-            src={player.avatar}
-            alt={player.username}
+          <DeveloperAvatar
+            username={player.username}
+            avatarUrl={player.avatar}
+            size={pip ? 32 : 48}
             className={cn("rounded-full border border-white/20", pip ? "w-8 h-8" : "w-12 h-12")}
           />
           <div>

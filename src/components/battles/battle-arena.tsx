@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { AnimatedCounter } from "@/components/animations/animated-counter";
 import { Swords, Star, GitCommit, GitPullRequest, Users, Flame } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DeveloperAvatar } from "@/components/leaderboard/developer-avatar";
 
 interface DevData {
   username: string;
@@ -202,10 +203,12 @@ function FighterCard({
       </AnimatePresence>
 
       <div className={cn("flex flex-col items-center", align === "right" ? "md:items-end" : "md:items-start")}>
-        <img 
-          src={data.avatar} 
-          alt={data.name} 
-          className="w-32 h-32 rounded-3xl border-4 border-white/10 shadow-2xl mb-4" 
+        <DeveloperAvatar
+          username={data.username}
+          name={data.name}
+          avatarUrl={data.avatar}
+          size={128}
+          className="w-32 h-32 rounded-3xl border-4 border-white/10 shadow-2xl mb-4"
         />
         <h3 className="text-2xl font-bold text-white">{data.name}</h3>
         <p className="text-muted-foreground">@{data.username}</p>

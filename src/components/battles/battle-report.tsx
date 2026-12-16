@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { DeveloperAvatar } from "@/components/leaderboard/developer-avatar";
 import { triggerDualCannonConfetti, playVictorySound } from "@/lib/celebration";
 import { BattleTimeline } from "./battle-timeline";
 import {
@@ -514,9 +515,11 @@ export function BattleReport({
               {/* Player 1 */}
               <div className={cn("flex flex-col items-center flex-1 transition-all", !p1Wins && "opacity-60 grayscale")}>
                 <div className="relative">
-                  <img
-                    src={player1.avatar}
-                    alt={player1.name}
+                  <DeveloperAvatar
+                    username={player1.username}
+                    name={player1.name}
+                    avatarUrl={player1.avatar}
+                    size={128}
                     className={cn(
                       "w-32 h-32 rounded-2xl border-4 mb-4 object-cover transition-transform",
                       p1Wins ? "border-amber-400 shadow-xl shadow-amber-500/20 scale-105" : "border-border"
@@ -557,9 +560,11 @@ export function BattleReport({
               {/* Player 2 */}
               <div className={cn("flex flex-col items-center flex-1 transition-all", p1Wins && "opacity-60 grayscale")}>
                 <div className="relative">
-                  <img
-                    src={player2.avatar}
-                    alt={player2.name}
+                  <DeveloperAvatar
+                    username={player2.username}
+                    name={player2.name}
+                    avatarUrl={player2.avatar}
+                    size={128}
                     className={cn(
                       "w-32 h-32 rounded-2xl border-4 mb-4 object-cover transition-transform",
                       !p1Wins ? "border-amber-400 shadow-xl shadow-amber-500/20 scale-105" : "border-border"
@@ -593,8 +598,14 @@ export function BattleReport({
           {/* 5. Summary Cards */}
           {selectedBot && battleType === "AI Battle" && (
             <div className="bg-card/50 backdrop-blur-xl border border-border rounded-3xl p-6 flex items-center gap-4 shadow-2xl">
-              <div className="w-14 h-14 rounded-2xl bg-background flex items-center justify-center shadow-lg border border-border">
-                <img src={player2.avatar} alt={selectedBot.name} className="w-full h-full object-cover rounded-2xl" />
+              <div className="w-14 h-14 rounded-2xl bg-background flex items-center justify-center shadow-lg border border-border overflow-hidden">
+                <DeveloperAvatar
+                  username={selectedBot.name}
+                  name={selectedBot.name}
+                  avatarUrl={player2.avatar}
+                  size={56}
+                  className="w-full h-full object-cover rounded-2xl"
+                />
               </div>
               <div className="flex-1">
                 <div className="flex items-center gap-2 mb-1">

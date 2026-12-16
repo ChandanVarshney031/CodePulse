@@ -11,6 +11,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DeveloperAvatar } from "@/components/leaderboard/developer-avatar";
 
 export interface HistoricalBattle {
   id: string;
@@ -207,9 +208,11 @@ export function BattleHistoryList({
 
                 {/* Opponent Profile */}
                 <div className="flex items-center gap-3">
-                  <img
-                    src={opponent?.avatar || "https://github.com/ghost.png"}
-                    alt={opponent?.username || "Opponent"}
+                  <DeveloperAvatar
+                    username={opponent?.username || "ghost"}
+                    name={opponent?.username || "Opponent"}
+                    avatarUrl={opponent?.avatar || "https://github.com/ghost.png"}
+                    size={40}
                     className="w-10 h-10 rounded-full border border-white/10 object-cover"
                   />
                   <div>

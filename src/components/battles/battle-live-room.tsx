@@ -6,6 +6,7 @@ import { Swords, CheckCircle2, Wifi, Zap, Clock, ShieldCheck } from "lucide-reac
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useBattleSocketStatus } from "@/components/providers/battle-socket-provider";
+import { DeveloperAvatar } from "@/components/leaderboard/developer-avatar";
 
 export interface BattleLiveRoomProps {
   battleId: string;
@@ -156,9 +157,10 @@ export function BattleLiveRoom({
             )}
           >
             <div className="relative inline-block">
-              <img
-                src={`https://github.com/${currentUsername}.png`}
-                alt={currentUsername}
+              <DeveloperAvatar
+                username={currentUsername}
+                avatarUrl={`https://github.com/${currentUsername}.png`}
+                size={80}
                 className="w-20 h-20 rounded-2xl border-2 border-white/20 mx-auto object-cover"
               />
               {isReady && (
@@ -202,9 +204,10 @@ export function BattleLiveRoom({
             )}
           >
             <div className="relative inline-block">
-              <img
-                src={`https://github.com/${opponentUsername}.png`}
-                alt={opponentUsername}
+              <DeveloperAvatar
+                username={opponentUsername}
+                avatarUrl={`https://github.com/${opponentUsername}.png`}
+                size={80}
                 className="w-20 h-20 rounded-2xl border-2 border-white/20 mx-auto object-cover"
               />
               {opponentReady && (

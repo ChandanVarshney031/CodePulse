@@ -4,6 +4,7 @@ import { useState, useEffect, useId } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Search, ChevronDown, Wand2, Swords, Sparkles, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DeveloperAvatar } from "@/components/leaderboard/developer-avatar";
 
 interface BattleSetupProps {
   onStart: (p1: string, p2: string, battleType: string) => void;
@@ -149,11 +150,11 @@ export function BattleSetup({
                     />
                     {validPlayer1 && (
                       <div className="absolute right-4 top-1/2 -translate-y-1/2">
-                        <img 
-                          src={`https://github.com/${player1.trim()}.png?size=60`}
-                          alt={player1}
-                          className="w-8 h-8 rounded-full border-2 border-blue-500/50 shadow-lg object-cover bg-muted"
-                          onError={(e) => (e.currentTarget.style.display = 'none')}
+                        <DeveloperAvatar
+                          username={player1.trim()}
+                          avatarUrl={`https://github.com/${player1.trim()}.png?size=60`}
+                          size={32}
+                          className="w-8 h-8 rounded-full border-2 border-blue-500/50 shadow-lg bg-muted"
                         />
                       </div>
                     )}
@@ -199,11 +200,11 @@ export function BattleSetup({
                     />
                     {validPlayer2 && (
                       <div className="absolute right-4 top-1/2 -translate-y-1/2">
-                        <img 
-                          src={`https://github.com/${player2.trim()}.png?size=60`}
-                          alt={player2}
-                          className="w-8 h-8 rounded-full border-2 border-pink-500/50 shadow-lg object-cover bg-muted"
-                          onError={(e) => (e.currentTarget.style.display = 'none')}
+                        <DeveloperAvatar
+                          username={player2.trim()}
+                          avatarUrl={`https://github.com/${player2.trim()}.png?size=60`}
+                          size={32}
+                          className="w-8 h-8 rounded-full border-2 border-pink-500/50 shadow-lg bg-muted"
                         />
                       </div>
                     )}
