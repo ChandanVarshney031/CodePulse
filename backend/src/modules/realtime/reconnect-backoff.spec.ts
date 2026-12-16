@@ -1,54 +1,45 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { ReconnectBackoffService } from './reconnect-backoff.service';
 
-class ReconnectBackoffService {
-  constructor() {
-    this.clientStates = new Map();
-  }
+describe('ReconnectBackoffService', () => {
+  let service: ReconnectBackoffService;
 
-  getNextBackoffMs(clientId) {
-    let state = this.clientStates.get(clientId);
-    if (!state) {
-      state = { attempts: 0, queue: [] };
-      this.clientStates.set(clientId, state);
+  beforeEach(() => {
+    service = new ReconnectBackoffService();
+  });
+
+  it('computes exponential backoff with jitter capped at 30s base', () => {
+    const b1 = service.getNextBackoffMs('client-1');
+    expect(b1).toBeGreaterThanOrEqual(1000);
+    expect(b1).toBeLessThan(1200);
+
+    const b2 = service.getNextBackoffMs('client-1');
+    expect(b2).toBeGreaterThanOrEqual(2000);
+    expect(b2).toBeLessThan(2200);
+
+    for (let i = 0; i < 6; i++) {
+      service.getNextBackoffMs('client-cap');
     }
-    state.attempts++;
-    const base = Math.min(1000 * Math.pow(2, state.attempts - 1), 30000);
-    return base;
-  }
+    const capped = service.getNextBackoffMs('client-cap');
+    expect(capped).toBeGreaterThanOrEqual(30000);
+    expect(capped).toBeLessThan(30200);
+  });
 
-  enqueueMessage(clientId, msg) {
-    let state = this.clientStates.get(clientId);
-    if (!state) {
-      state = { attempts: 0, queue: [] };
-      this.clientStates.set(clientId, state);
-    }
-    state.queue.push(msg);
-    return state.queue.length;
-  }
+  it('buffers offline messages and resets attempt counters on flush', () => {
+    service.getNextBackoffMs('client-2');
+    service.getNextBackoffMs('client-2');
+    expect(service.enqueueMessage('client-2', 'msg-1')).toBe(1);
+    expect(service.enqueueMessage('client-2', 'msg-2')).toBe(2);
 
-  flushMessageQueue(clientId) {
-    const state = this.clientStates.get(clientId);
-    if (!state) return [];
-    const flushed = [...state.queue];
-    state.queue = [];
-    state.attempts = 0;
-    return flushed;
-  }
-}
+    const flushed = service.flushMessageQueue('client-2');
+    expect(flushed).toEqual(['msg-1', 'msg-2']);
+    expect(service.flushMessageQueue('client-2')).toEqual([]);
 
-test('ReconnectBackoffService: computes exponential backoff and flushes offline message queue', () => {
-  const service = new ReconnectBackoffService();
-  const b1 = service.getNextBackoffMs('client-1');
-  assert.equal(b1, 1000);
+    const resetBackoff = service.getNextBackoffMs('client-2');
+    expect(resetBackoff).toBeGreaterThanOrEqual(1000);
+    expect(resetBackoff).toBeLessThan(1200);
+  });
 
-  const b2 = service.getNextBackoffMs('client-1');
-  assert.equal(b2, 2000);
-
-  service.enqueueMessage('client-1', 'msg-1');
-  service.enqueueMessage('client-1', 'msg-2');
-  const flushed = service.flushMessageQueue('client-1');
-
-  assert.equal(flushed.length, 2);
-  assert.equal(service.flushMessageQueue('client-1').length, 0);
+  it('returns an empty queue when flushing an unknown client', () => {
+    expect(service.flushMessageQueue('unknown-client')).toEqual([]);
+  });
 });
