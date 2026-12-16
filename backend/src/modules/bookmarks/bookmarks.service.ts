@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import {
   Injectable,
+  ForbiddenException,
   NotFoundException,
   ConflictException,
   BadRequestException,
@@ -99,26 +101,42 @@ export class BookmarksService {
       avatarUrl: data.avatarUrl?.trim() || undefined,
       tags: cleanTags,
       notes: data.notes?.trim() || undefined,
-      id: `bm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      id: `bm_${Date.now()}_${randomUUID()}`,
       createdAt: new Date(),
     };
     BookmarksService.bookmarks.unshift(newBookmark);
     return newBookmark;
   }
 
-  async updateNotes(id: string, notes: string): Promise<BookmarkRecord> {
+  async updateNotes(
+    id: string,
+    notes: string,
+    actingUserId?: string,
+  ): Promise<BookmarkRecord> {
     const item = BookmarksService.bookmarks.find((b) => b.id === id);
     if (!item) {
       throw new NotFoundException('Bookmark not found');
+    }
+    if (actingUserId && item.userId !== actingUserId) {
+      throw new ForbiddenException('Cannot modify another user bookmark');
     }
     item.notes = notes?.trim() ?? '';
     return item;
   }
 
-  async deleteBookmark(id: string): Promise<{ success: true }> {
+  async deleteBookmark(
+    id: string,
+    actingUserId?: string,
+  ): Promise<{ success: true }> {
     const index = BookmarksService.bookmarks.findIndex((b) => b.id === id);
     if (index === -1) {
       throw new NotFoundException('Bookmark not found');
+    }
+    if (
+      actingUserId &&
+      BookmarksService.bookmarks[index].userId !== actingUserId
+    ) {
+      throw new ForbiddenException('Cannot delete another user bookmark');
     }
     BookmarksService.bookmarks.splice(index, 1);
     return { success: true };
