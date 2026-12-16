@@ -1,7 +1,13 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { ChandyLamportService } from './chandy-lamport.service';
 import { ArenaMarkerMessage, GlobalArenaSnapshot, SnapshotMetrics } from './chandy-lamport.types';
 
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
 @Controller('battles/snapshot')
 export class ChandyLamportController {
   constructor(private readonly snapshotService: ChandyLamportService) {}

@@ -1,7 +1,13 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { LeakyBucketManaService } from './leaky-bucket-mana.service';
 import { LeakyBucketMetrics, ResourceDepletionRequest, ResourceDepletionResult } from './leaky-bucket-mana.types';
 
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
 @Controller('battles/engine/mana-rate')
 export class LeakyBucketManaController {
   constructor(private readonly rateService: LeakyBucketManaService) {}

@@ -6,7 +6,11 @@ import {
   HttpStatus,
   Param,
   Post,
+  UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { JitterBufferService } from './jitter-buffer.service';
 import {
   JitterBufferMetrics,
@@ -14,6 +18,9 @@ import {
   PlayoutFrame,
 } from './jitter-buffer.types';
 
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
 @Controller('battles/network/jitter')
 export class JitterBufferController {
   constructor(private readonly jitterService: JitterBufferService) {}
