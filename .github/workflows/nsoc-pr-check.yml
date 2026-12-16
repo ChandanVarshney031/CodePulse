@@ -14,18 +14,35 @@ permissions:
 jobs:
   validate-pr:
     name: 🔍 NSoC Quality Control & Compliance Check
-    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0] != null }}
+    if: ${{ github.event.workflow_run.event == 'pull_request' }}
     runs-on: ubuntu-latest
     steps:
       - name: Enforce NSoC'26 Quality & Labelling Rules
         uses: actions/github-script@v9
         with:
           script: |
-            const prStub = context.payload.workflow_run.pull_requests[0];
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            let prNumber = context.payload.workflow_run.pull_requests?.[0]?.number;
+            if (!prNumber) {
+              const headSha = context.payload.workflow_run.head_sha;
+              const { data: openPrs } = await github.rest.pulls.list({
+                owner,
+                repo,
+                state: 'open',
+                per_page: 50,
+              });
+              const matched = openPrs.find(p => p.head?.sha === headSha);
+              if (!matched) {
+                console.log(`No open PR found for head_sha=${headSha}, skipping.`);
+                return;
+              }
+              prNumber = matched.number;
+            }
             const { data: pr } = await github.rest.pulls.get({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: prStub.number,
+              owner,
+              repo,
+              pull_number: prNumber,
             });
             const body = pr.body || "";
             let currentLabels = pr.labels.map(l => (typeof l === 'string' ? l : l.name).toLowerCase());
