@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { TwoFactorService } from './two-factor.service';
 
 describe('TwoFactorService (#309 RFC 6238 TOTP Engine & Recovery Codes)', () => {
@@ -107,7 +108,16 @@ describe('TwoFactorService (#309 RFC 6238 TOTP Engine & Recovery Codes)', () => 
 
       // Tamper with ciphertext
       const tampered = `${parts[0]}:${parts[1]}:deadbeef${parts[2]}`;
-      expect(() => service.decryptSecret(tampered)).toThrow();
+      expect(() => service.decryptSecret(tampered)).toThrow(BadRequestException);
+    });
+
+    it('rejects unencrypted non-3-part strings and invalid IV/AuthTag lengths (Issue #8100)', () => {
+      expect(() => service.decryptSecret('JBSWY3DPEHPK3PXP')).toThrow(
+        BadRequestException,
+      );
+      expect(() => service.decryptSecret('short:tag:abcd')).toThrow(
+        BadRequestException,
+      );
     });
   });
 
