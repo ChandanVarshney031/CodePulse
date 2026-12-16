@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -113,7 +114,7 @@ export class ChaosRunnerService implements OnModuleDestroy {
   async runExperiment(dto: RunChaosExperimentDto): Promise<ChaosExperimentRecord> {
     this.validateBlastRadius(dto);
 
-    const experimentId = `chaos-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const experimentId = `chaos-${Date.now()}-${randomUUID()}`;
     const durationSeconds = Math.min(60, Math.max(1, dto.durationSeconds || 30));
     const abortThreshold = dto.abortErrorRateThreshold ?? 5.0;
 

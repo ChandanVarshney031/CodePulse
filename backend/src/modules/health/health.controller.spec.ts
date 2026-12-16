@@ -1,4 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import {
+  RolesGuard,
+  UserRole,
+  ROLES_KEY,
+} from '../../common/guards/roles.guard';
 import { HealthController, StartGameDayDrillDto } from './health.controller';
 import {
   GameDayRunnerService,
@@ -175,5 +182,47 @@ describe('HealthController - Game-Day Chaos Drills', () => {
     const res = await controller.abortDrill();
     expect(res.aborted).toBe(true);
     expect(gamedayService.abortDrill).toHaveBeenCalled();
+  });
+
+  it('should return minimal ok payload from public liveness check and enforce ADMIN guards on privileged routes', () => {
+    expect(controller.getHealth()).toEqual({ status: 'ok' });
+
+    expect(
+      Reflect.getMetadata(
+        GUARDS_METADATA,
+        Object.getOwnPropertyDescriptor(HealthController.prototype, 'getHealth')!
+          .value,
+      ),
+    ).toBeUndefined();
+
+    const privilegedMethods = [
+      'getGeoDnsStatus',
+      'divertTraffic',
+      'simulateProbe',
+      'getDrReport',
+      'triggerFailover',
+      'startDrill',
+      'getStatus',
+      'getStartStatus',
+      'getReports',
+      'getReportById',
+      'abortDrill',
+      'runChaosExperiment',
+      'abortChaosExperiment',
+      'getChaosScorecard',
+      'getActiveChaosExperiment',
+    ] as const;
+
+    for (const method of privilegedMethods) {
+      const descriptor = Object.getOwnPropertyDescriptor(
+        HealthController.prototype,
+        method,
+      );
+      const handler = descriptor?.value as object;
+      const guards = Reflect.getMetadata(GUARDS_METADATA, handler) as unknown[];
+      const roles = Reflect.getMetadata(ROLES_KEY, handler) as unknown[];
+      expect(guards).toEqual([JwtAuthGuard, RolesGuard]);
+      expect(roles).toEqual([UserRole.ADMIN, UserRole.SUPER_ADMIN]);
+    }
   });
 });

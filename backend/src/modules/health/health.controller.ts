@@ -8,7 +8,10 @@ import {
   HttpStatus,
   BadRequestException,
   Optional,
+  UseGuards,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../common/guards/roles.guard';
 import {
   ApiTags,
   ApiOperation,
@@ -122,16 +125,18 @@ export class HealthController {
 
   @Get()
   @ApiOperation({ summary: 'Basic health check' })
-  getHealth(): { status: string; timestamp: string } {
+  getHealth(): { status: string } {
     return {
       status: 'ok',
-      timestamp: new Date().toISOString(),
     };
   }
 
   // --- Geo-DNS BGP Routing Endpoints ---
 
   @Get('geo-dns')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Get current Geo-DNS latency and routing status' })
   getGeoDnsStatus(): GeoDnsStatusReport {
     if (!this.geoDnsService) {
@@ -141,6 +146,9 @@ export class HealthController {
   }
 
   @Post('geo-dns/divert')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Manually divert traffic between regions' })
   async divertTraffic(
@@ -160,6 +168,9 @@ export class HealthController {
   }
 
   @Post('geo-dns/simulate-probe')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Simulate BGP latency probe update for testing' })
   simulateProbe(@Body() dto: SimulateProbeDto): {
@@ -183,6 +194,9 @@ export class HealthController {
   // --- Multi-Cloud Disaster Recovery Endpoints ---
 
   @Get('dr')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   @ApiOperation({
     summary:
       'Get active-active cross-cloud disaster recovery status and heartbeats',
@@ -195,6 +209,9 @@ export class HealthController {
   }
 
   @Post('dr/failover')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Manually trigger cross-cloud DNS failover (Admin / Drill)',
   })
@@ -220,6 +237,8 @@ export class HealthController {
   // --- Game-Day Chaos Drill Endpoints ---
 
   @Post('start')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({
@@ -247,6 +266,8 @@ export class HealthController {
   }
 
   @Get('status')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Get current Game-Day drill status and last report summary',
@@ -259,6 +280,8 @@ export class HealthController {
   }
 
   @Get('start')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Status query alias for drill start endpoint',
@@ -271,6 +294,8 @@ export class HealthController {
   }
 
   @Get('reports')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'List automated compliance Game-Day audit reports',
@@ -287,6 +312,8 @@ export class HealthController {
   }
 
   @Get('reports/:drillId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Get a specific Game-Day compliance audit report by drillId',
@@ -309,6 +336,8 @@ export class HealthController {
   }
 
   @Post('abort')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({
@@ -324,6 +353,8 @@ export class HealthController {
   // --- Chaos Engineering & Disaster Recovery Game-Day Drill Runner Endpoints ---
 
   @Post('chaos/experiment')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @HttpCode(HttpStatus.CREATED)
   @ApiBearerAuth()
   @ApiOperation({
@@ -347,6 +378,8 @@ export class HealthController {
   }
 
   @Post('chaos/abort/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({
@@ -374,6 +407,8 @@ export class HealthController {
   }
 
   @Get('chaos/scorecard')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Generate Executive Resilience Scorecard from chaos experiments',
@@ -390,6 +425,8 @@ export class HealthController {
   }
 
   @Get('chaos/active')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Get currently active chaos experiment if running',
