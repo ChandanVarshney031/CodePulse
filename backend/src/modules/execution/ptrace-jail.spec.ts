@@ -1,58 +1,47 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { PtraceJailService } from './ptrace-jail.service';
 
-class PtraceJailService {
-  constructor() {
-    this.profiles = new Map();
-    this.auditLogs = [];
-    this.profiles.set('default-safe', new Set([
-      'read', 'write', 'openat', 'close', 'fstat', 'mmap', 'exit_group'
-    ]));
-  }
+describe('PtraceJailService', () => {
+  let jail: PtraceJailService;
 
-  buildSeccompBpfProfile(profileId, allowedSyscalls) {
-    const set = new Set(allowedSyscalls);
-    this.profiles.set(profileId, set);
-    return { profileId, rulesCount: set.size };
-  }
+  beforeEach(() => {
+    jail = new PtraceJailService();
+  });
 
-  interceptSyscall(pid, syscallName, profileId = 'default-safe') {
-    const allowed = this.profiles.get(profileId) || this.profiles.get('default-safe');
-    if (allowed.has(syscallName)) {
-      return { allowed: true, action: 'ALLOW' };
-    }
-    const violation = this.handleSecurityViolation(pid, syscallName);
-    return { allowed: false, action: violation.actionTaken };
-  }
+  it('permits default-safe syscalls and blocks dangerous syscalls with audit log', () => {
+    const safeCheck = jail.interceptSyscall(1234, 'read');
+    expect(safeCheck).toEqual({ allowed: true, action: 'ALLOW' });
 
-  handleSecurityViolation(pid, syscallName) {
-    const event = {
-      violationId: `viol-${Date.now()}`,
-      pid,
-      syscallName,
-      timestamp: new Date().toISOString(),
-      actionTaken: 'KILL'
-    };
-    this.auditLogs.push(event);
-    return event;
-  }
+    const blockedSocket = jail.interceptSyscall(1234, 'socket');
+    expect(blockedSocket).toEqual({ allowed: false, action: 'KILL' });
 
-  getAuditLog() {
-    return [...this.auditLogs];
-  }
-}
+    const logs = jail.getAuditLog();
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({
+      pid: 1234,
+      syscallName: 'socket',
+      actionTaken: 'KILL',
+    });
+  });
 
-test('PtraceJailService: permits safe syscalls and blocks dangerous socket/fork', () => {
-  const jail = new PtraceJailService();
-  const safeCheck = jail.interceptSyscall(1234, 'read');
-  assert.equal(safeCheck.allowed, true);
-  assert.equal(safeCheck.action, 'ALLOW');
+  it('registers custom seccomp-bpf allowlist profiles', () => {
+    const profile = jail.buildSeccompBpfProfile('python-minimal', [
+      'read',
+      'write',
+    ]);
+    expect(profile).toEqual({ profileId: 'python-minimal', rulesCount: 2 });
 
-  const blockedSocket = jail.interceptSyscall(1234, 'socket');
-  assert.equal(blockedSocket.allowed, false);
-  assert.equal(blockedSocket.action, 'KILL');
+    expect(jail.interceptSyscall(77, 'write', 'python-minimal').allowed).toBe(
+      true,
+    );
+    expect(jail.interceptSyscall(77, 'mmap', 'python-minimal').allowed).toBe(
+      false,
+    );
+  });
 
-  const logs = jail.getAuditLog();
-  assert.equal(logs.length, 1);
-  assert.equal(logs[0].syscallName, 'socket');
+  it('falls back to default-safe profile when profileId is unknown', () => {
+    expect(jail.interceptSyscall(88, 'exit_group', 'unknown-profile')).toEqual({
+      allowed: true,
+      action: 'ALLOW',
+    });
+  });
 });
