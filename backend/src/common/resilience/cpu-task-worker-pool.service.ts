@@ -1,3 +1,4 @@
+import { randomInt, randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
 import * as os from 'os';
 
@@ -57,7 +58,7 @@ export class CpuTaskWorkerPoolService implements OnModuleDestroy {
     }
 
     return new Promise<TOutput>((resolve, reject) => {
-      const taskId = `task-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+      const taskId = `task-${Date.now()}-${randomUUID()}`;
 
       let isSettled = false;
       const timeoutHandle = setTimeout(() => {
@@ -130,7 +131,7 @@ export class CpuTaskWorkerPoolService implements OnModuleDestroy {
         const iterations = payload.iterations || 10000;
         let successes = 0;
         for (let i = 0; i < iterations; i++) {
-          if (Math.random() > 0.3) successes++;
+          if (randomInt(0, 10000) >= 3000) successes++;
         }
         return {
           iterations,

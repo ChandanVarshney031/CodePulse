@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -104,7 +105,8 @@ export class WorkStealingPoolService implements OnModuleDestroy {
 
     // 2. Local deque is empty -> Work Stealing from other workers!
     for (let attempt = 0; attempt < this.maxStealAttempts; attempt++) {
-      const victimId = Math.floor(Math.random() * (this.workerCount - 1));
+      const victimId =
+        this.workerCount > 1 ? randomInt(0, this.workerCount - 1) : 0;
       const effectiveVictimId = victimId >= workerId ? victimId + 1 : victimId;
 
       if (this.deques[effectiveVictimId].isEmpty()) {

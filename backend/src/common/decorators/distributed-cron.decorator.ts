@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 
 const logger = new Logger('DistributedCron');
@@ -16,7 +17,7 @@ export function DistributedCron(jobName: string, ttlMs = 60000) {
     const originalMethod = descriptor.value;
 
     descriptor.value = async function (...args: any[]) {
-      const nodeId = `node_${process.pid}_${Math.random().toString(36).substring(7)}`;
+      const nodeId = `node_${process.pid}_${randomUUID()}`;
       const lockKey = `cron:lock:${jobName}`;
       const now = Date.now();
 

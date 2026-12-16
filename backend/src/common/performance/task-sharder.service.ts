@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -96,7 +97,7 @@ export class TaskSharderService implements OnModuleDestroy {
     processor: (item: T, index: number) => R | Promise<R>,
     options?: ShardedTaskOptions,
   ): Promise<R[]> {
-    const taskId = options?.taskId ?? `task-${Math.random().toString(36).substring(2, 8)}`;
+    const taskId = options?.taskId ?? `task-${randomUUID()}`;
     const baseChunkSize = options?.chunkSize ?? this.adaptChunkSize();
     const maxChunkDurationMs = options?.maxChunkDurationMs ?? 4; // 4ms budget per tick
 
