@@ -1,8 +1,13 @@
-import { Controller, Get, Post, Body, Query, Header } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { Controller, Get, Post, Body, Query, Header, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../common/guards/roles.guard';
 import { GrpcStreamService, RunnerStreamMessageDto, ServerControlMessageDto } from './grpc.service';
 
 @ApiTags('gRPC Gateway')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
 @Controller('grpc')
 export class GrpcGatewayController {
   constructor(private readonly grpcService: GrpcStreamService) {}

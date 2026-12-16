@@ -8,6 +8,7 @@ import {
   HttpCode,
   HttpStatus,
   Optional,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -16,7 +17,10 @@ import {
   ApiParam,
   ApiQuery,
   ApiBody,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../common/guards/roles.guard';
 import { DeveloperGraphService } from './developer-graph.service';
 import type {
   GraphRecommendationResult,
@@ -35,6 +39,8 @@ import {
 } from './dto/graph-query.dto';
 
 @ApiTags('graph')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller('graph')
 export class GraphController {
   constructor(private readonly graphService: DeveloperGraphService) {}
@@ -148,6 +154,8 @@ export class GraphController {
   }
 
   @Post('sync/event')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Synchronize graph nodes and relationships from PostgreSQL events',
