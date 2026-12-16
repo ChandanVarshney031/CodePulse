@@ -3,8 +3,10 @@
  * @description Comprehensive unit, stress, and behavioral verification suite for [SANDBOX-AST-SCREEN-057]: Static Analysis AST Pre-Screener Rejecting Malicious System Imports & Native Module Bypasses.
  */
 
+import { GUARDS_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { AstPreScreenerService } from './ast-pre-screener.service';
 import { AstPreScreenerController } from './ast-pre-screener.controller';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import {
   AstPreScreenerState,
   AstPreScreenerSeverity,
@@ -147,6 +149,19 @@ describe('AstPreScreener Core Specification Suite', () => {
       await controller.submitRecord({ temp: 'purge-candidate' });
       const purgeRes = controller.purge(0, 'cleaner');
       expect(purgeRes.purged).toBeGreaterThanOrEqual(1);
+    });
+
+    it('should mount under compiler/ast-pre-screener without duplicate api/v1 prefix and enforce JwtAuthGuard', () => {
+      const path: unknown = Reflect.getMetadata(
+        PATH_METADATA,
+        AstPreScreenerController,
+      );
+      expect(path).toBe('compiler/ast-pre-screener');
+      const guards: unknown = Reflect.getMetadata(
+        GUARDS_METADATA,
+        AstPreScreenerController,
+      );
+      expect(guards).toEqual(expect.arrayContaining([JwtAuthGuard]));
     });
   });
 

@@ -17,8 +17,10 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { AstPreScreenerService } from './ast-pre-screener.service';
 import {
   AstPreScreenerConfig,
@@ -32,7 +34,8 @@ import {
   AstPreScreenerSeverity,
 } from './ast-pre-screener.types';
 
-@Controller('api/v1/compiler/ast-pre-screener')
+@UseGuards(JwtAuthGuard)
+@Controller('compiler/ast-pre-screener')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class AstPreScreenerController {
   constructor(private readonly service: AstPreScreenerService) {}
