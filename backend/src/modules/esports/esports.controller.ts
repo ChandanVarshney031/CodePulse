@@ -7,8 +7,11 @@ import {
   UsePipes,
   ValidationPipe,
   Optional,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../common/guards/roles.guard';
 import { VideoHighlightService } from './video-highlight.service';
 import { GenerateHighlightDto, HighlightMetadata } from './dto/video-highlight.dto';
 import {
@@ -25,6 +28,8 @@ export class EsportsController {
   ) {}
 
   @Post('highlights/generate')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Generate an automated 15-second clutch video highlight clip for a battle',
   })
@@ -47,6 +52,9 @@ export class EsportsController {
   }
 
   @Post('predictions/pools')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   createPool(
     @Body()
     body: {
@@ -67,6 +75,8 @@ export class EsportsController {
   }
 
   @Get('predictions/wallets/:userId')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   getWallet(@Param('userId') userId: string) {
     if (!this.predictionMarket) throw new Error('Prediction market service not configured');
     return {
@@ -78,6 +88,8 @@ export class EsportsController {
   }
 
   @Post('predictions/wagers')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   placeWager(
     @Body()
     body: {
@@ -92,6 +104,9 @@ export class EsportsController {
   }
 
   @Post('predictions/pools/:battleId/resolve')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   resolvePool(
     @Param('battleId') battleId: string,
     @Body() body: { winningOutcome: string; verifiedByJudge: boolean },

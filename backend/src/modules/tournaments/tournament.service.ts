@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -56,7 +57,7 @@ export class TournamentService {
    * and automatically resolves initial Byes.
    */
   async createTournament(dto: CreateTournamentRequestDto): Promise<TournamentBracketViewDto> {
-    const tournamentId = `tourn-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const tournamentId = `tourn-${Date.now()}-${randomUUID()}`;
     const format = dto.format || TournamentFormat.DOUBLE_ELIMINATION;
     const rawParticipants = dto.participants || [];
 
