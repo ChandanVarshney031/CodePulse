@@ -78,15 +78,25 @@ interface StatBarProps {
 }
 
 function StatBar({ val1, val2, icon: Icon, label }: StatBarProps) {
-  const total = val1 + val2;
-  const pct1 = total > 0 ? (val1 / total) * 100 : 50;
-  const pct2 = total > 0 ? (val2 / total) * 100 : 50;
+  const safe1 = Number.isFinite(val1) ? Math.max(0, val1) : 0;
+  const safe2 = Number.isFinite(val2) ? Math.max(0, val2) : 0;
+  const total = safe1 + safe2;
+  const isBothZero = total === 0;
+  const pct1 = isBothZero
+    ? 50
+    : Math.min(100, Math.max(0, Number(((safe1 / total) * 100).toFixed(2))));
+  const pct2 = isBothZero
+    ? 50
+    : Math.min(100, Math.max(0, Number(((safe2 / total) * 100).toFixed(2))));
 
-  const w1 = val1 > val2;
-  const w2 = val2 > val1;
+  const w1 = safe1 > safe2;
+  const w2 = safe2 > safe1;
 
   return (
-    <div className="p-5 rounded-xl bg-white dark:bg-[#0a0a0a] border border-black/10 dark:border-[rgba(255,255,255,0.08)] hover:border-black/20 dark:hover:border-[rgba(255,255,255,0.14)] transition-all duration-200">
+    <div
+      data-stat-bar={label}
+      className="p-5 rounded-xl bg-white dark:bg-[#0a0a0a] border border-black/10 dark:border-[rgba(255,255,255,0.08)] hover:border-black/20 dark:hover:border-[rgba(255,255,255,0.14)] transition-all duration-200"
+    >
       <div className="flex items-center gap-2 mb-4">
         <Icon className="w-3.5 h-3.5 text-[#A1A1AA]" />
         <span className="text-xs text-[#A1A1AA] uppercase tracking-widest font-medium">{label}</span>
@@ -94,29 +104,50 @@ function StatBar({ val1, val2, icon: Icon, label }: StatBarProps) {
       <div className="flex justify-between items-end mb-3">
         <div className="text-left">
           <span className={cn("text-2xl font-bold tracking-tight", w1 ? "text-emerald-600 dark:text-emerald-400" : "text-gray-900 dark:text-white")}>
-            {val1.toLocaleString()}
+            {safe1.toLocaleString()}
           </span>
           {w1 && <span className="ml-2 text-[9px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-1.5 py-0.5 rounded uppercase tracking-wide">★</span>}
         </div>
         <div className="text-right">
           <span className={cn("text-2xl font-bold tracking-tight", w2 ? "text-emerald-600 dark:text-emerald-400" : "text-gray-900 dark:text-white")}>
-            {val2.toLocaleString()}
+            {safe2.toLocaleString()}
           </span>
           {w2 && <span className="ml-2 text-[9px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-1.5 py-0.5 rounded uppercase tracking-wide">★</span>}
         </div>
       </div>
-      <div className="w-full h-2 bg-gray-100 dark:bg-[#111] rounded-full overflow-hidden flex border border-black/5 dark:border-[rgba(255,255,255,0.04)]">
+      <div
+        className={cn(
+          "w-full h-2 rounded-full overflow-hidden flex border border-black/5 dark:border-[rgba(255,255,255,0.04)]",
+          isBothZero ? "bg-zinc-200 dark:bg-zinc-800/60" : "bg-gray-100 dark:bg-[#111]",
+        )}
+      >
         <motion.div
-          initial={{ width: 0 }}
-          animate={{ width: `${pct1}%` }}
+          data-pct={pct1}
+          initial={{ flexGrow: 0 }}
+          animate={{ flexGrow: pct1 }}
           transition={{ duration: 1, ease: "easeOut" }}
-          className={cn("h-full rounded-l-full", w1 ? "bg-emerald-500 dark:bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.4)]" : "bg-zinc-400 dark:bg-zinc-600")}
+          className={cn(
+            "h-full basis-0 min-w-[4px] rounded-l-full",
+            isBothZero
+              ? "bg-zinc-300 dark:bg-zinc-700"
+              : w1
+                ? "bg-emerald-500 dark:bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.4)]"
+                : "bg-zinc-400 dark:bg-zinc-600",
+          )}
         />
         <motion.div
-          initial={{ width: 0 }}
-          animate={{ width: `${pct2}%` }}
+          data-pct={pct2}
+          initial={{ flexGrow: 0 }}
+          animate={{ flexGrow: pct2 }}
           transition={{ duration: 1, ease: "easeOut" }}
-          className={cn("h-full rounded-r-full", w2 ? "bg-emerald-500 dark:bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.4)]" : "bg-zinc-400 dark:bg-zinc-600")}
+          className={cn(
+            "h-full basis-0 min-w-[4px] rounded-r-full",
+            isBothZero
+              ? "bg-zinc-300 dark:bg-zinc-700"
+              : w2
+                ? "bg-emerald-500 dark:bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.4)]"
+                : "bg-zinc-400 dark:bg-zinc-600",
+          )}
         />
       </div>
     </div>
@@ -839,11 +870,11 @@ function CompareDashboard() {
                   <div className="p-6 rounded-xl bg-white dark:bg-[#0a0a0a] border border-black/10 dark:border-[rgba(255,255,255,0.08)] text-[#A1A1AA] dark:text-white/35">
                     <div className="flex justify-center gap-6 mb-4">
                       <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#8B5CF6' }} />
+                        <div className="w-3 h-3 rounded-full bg-[#8B5CF6]" />
                         <span className="text-xs text-[#A1A1AA] font-medium">@{dev1.username}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#06B6D4' }} />
+                        <div className="w-3 h-3 rounded-full bg-[#06B6D4]" />
                         <span className="text-xs text-[#A1A1AA] font-medium">@{dev2.username}</span>
                       </div>
                     </div>
@@ -894,11 +925,11 @@ function CompareDashboard() {
                         <div className="p-6 rounded-xl bg-white dark:bg-[#0a0a0a] border border-black/10 dark:border-[rgba(255,255,255,0.08)] text-[#A1A1AA] dark:text-white/35">
                           <div className="flex justify-center gap-6 mb-4">
                             <div className="flex items-center gap-2">
-                              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#8B5CF6' }} />
+                              <div className="w-3 h-3 rounded-full bg-[#8B5CF6]" />
                               <span className="text-xs text-[#A1A1AA] font-medium">@{dev1.username}</span>
                             </div>
                             <div className="flex items-center gap-2">
-                              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#06B6D4' }} />
+                              <div className="w-3 h-3 rounded-full bg-[#06B6D4]" />
                               <span className="text-xs text-[#A1A1AA] font-medium">@{dev2.username}</span>
                             </div>
                           </div>
