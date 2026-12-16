@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 
 export interface MicroVmInstance {
@@ -43,7 +44,7 @@ export class FirecrackerPoolService implements OnModuleInit, OnModuleDestroy {
 
   private spawnWarmVm(language: string): MicroVmInstance {
     const vm: MicroVmInstance = {
-      id: `fcvm-${language}-${Math.random().toString(36).substring(2, 9)}`,
+      id: `fcvm-${language}-${randomUUID()}`,
       language,
       state: 'WARM',
       bootedAt: Date.now(),

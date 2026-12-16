@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { MicroVmOptions, CgroupLimits, ExecutionResult } from '../../../src/types/backend';
 
@@ -30,7 +31,7 @@ export class FirecrackerVmService {
         return { ...vm, ...opts };
       }
     }
-    const dynamicId = `vm-dyn-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const dynamicId = `vm-dyn-${Date.now()}-${randomUUID()}`;
     const newVm: MicroVmOptions = {
       vmId: dynamicId,
       socketPath: `/run/firecracker/${dynamicId}.sock`,

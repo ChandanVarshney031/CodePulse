@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { SecurityViolationEvent } from '../../../src/types/backend';
 
@@ -35,7 +36,7 @@ export class PtraceJailService {
 
   public handleSecurityViolation(pid: number, syscallName: string): SecurityViolationEvent {
     const event: SecurityViolationEvent = {
-      violationId: `viol-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      violationId: `viol-${Date.now()}-${randomUUID()}`,
       pid,
       syscallName,
       timestamp: new Date().toISOString(),

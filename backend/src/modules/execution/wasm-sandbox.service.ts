@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { WasmConfig } from '../../../src/types/backend';
 
@@ -15,7 +16,7 @@ export class WasmSandboxService {
   private instances: Map<string, SandboxInstance> = new Map();
 
   public compileWasm(binary: Uint8Array | string): string {
-    const moduleId = `mod-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const moduleId = `mod-${Date.now()}-${randomUUID()}`;
     this.modules.set(moduleId, binary);
     return moduleId;
   }

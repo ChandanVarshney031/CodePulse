@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -231,7 +232,7 @@ export class GrpcExecutionClient implements OnModuleInit, OnModuleDestroy {
     const client = this.borrowClient(node);
 
     const fullRequest: ExecuteRequest = {
-      execution_id: request.execution_id || `exec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      execution_id: request.execution_id || `exec_${Date.now()}_${randomUUID()}`,
       code: request.code,
       language: request.language || 'typescript',
       stdin: request.stdin || '',
