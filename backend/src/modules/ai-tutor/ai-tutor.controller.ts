@@ -1,8 +1,15 @@
-import { Controller, Post, Body, Sse, MessageEvent } from '@nestjs/common';
+import { Controller, Post, Body, Sse, MessageEvent, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Observable, map } from 'rxjs';
 import { AiTutorService } from './ai-tutor.service';
 import type { ExplanationRequest } from './ai-tutor.service';
 
+@ApiTags('ai-tutor')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
+@Throttle({ default: { limit: 15, ttl: 60000 } })
 @Controller('ai-tutor')
 export class AiTutorController {
   constructor(private readonly aiTutorService: AiTutorService) {}
