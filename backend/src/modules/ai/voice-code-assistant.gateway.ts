@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -121,7 +122,7 @@ export class VoiceCodeAssistantGateway implements OnGatewayDisconnect {
     @ConnectedSocket() client?: any,
   ) {
     const sessionId =
-      payload.sessionId || `voice-sess-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      payload.sessionId || `voice-sess-${Date.now()}-${randomUUID()}`;
     const provider: RealtimeProvider =
       payload.provider ??
       (process.env.GEMINI_API_KEY ? 'GEMINI_LIVE' : 'OPENAI_REALTIME');

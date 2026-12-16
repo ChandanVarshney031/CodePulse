@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   Injectable,
@@ -270,7 +271,7 @@ export class QueueManagerService implements OnModuleInit, OnModuleDestroy {
 
     // In-memory queue state (for tests and offline mode)
     const mem = this.memoryQueues.get(validShard)!;
-    const jobId = opts.jobId || `mem-${validShard}-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+    const jobId = opts.jobId || `mem-${validShard}-${Date.now()}-${randomUUID()}`;
     const jobItem = {
       id: jobId,
       name,

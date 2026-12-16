@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ChatMessage } from '../../../src/types/realtime';
 
@@ -26,7 +27,7 @@ export class ChatSentimentService {
     }
 
     const message: ChatMessage = {
-      id: `msg-${now}-${Math.floor(Math.random() * 1000)}`,
+      id: `msg-${now}-${randomUUID()}`,
       roomId,
       userId,
       text,
