@@ -10,6 +10,8 @@ import {
   HttpCode,
   HttpStatus,
   BadRequestException,
+  ForbiddenException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -29,9 +31,19 @@ import {
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 @ApiTags('crypto-e2ee')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller('auth/prekeys')
 export class KeysController {
   constructor(private readonly preKeyService: PreKeyService) {}
+
+  private resolveAuthenticatedUserId(req?: any): string {
+    const userId = req?.user?.id || req?.user?.sub;
+    if (!userId || typeof userId !== 'string') {
+      throw new UnauthorizedException('Authenticated user session is required');
+    }
+    return userId;
+  }
 
   @Post()
   @HttpCode(HttpStatus.OK)
@@ -46,34 +58,11 @@ export class KeysController {
     @Body() dto: PublishPreKeyBundleDto,
     @Req() req?: any,
   ) {
-    const userId = dto.userId || req?.user?.id;
-    if (!userId) {
-      throw new BadRequestException('User ID must be provided in body or authenticated session');
+    const authUserId = this.resolveAuthenticatedUserId(req);
+    if (dto.userId && dto.userId !== authUserId) {
+      throw new ForbiddenException('Cannot publish PreKey bundle for another user');
     }
-    return this.preKeyService.publishPreKeyBundle(userId, dto);
-  }
-
-  @Get(':userId')
-  @ApiOperation({
-    summary: 'Fetch recipient PreKey bundle for X3DH session establishment (atomically pops one OTPK)',
-  })
-  @ApiParam({ name: 'userId', description: 'Target user ID to establish session with' })
-  @ApiResponse({
-    status: 200,
-    description: 'PreKey bundle retrieved with active One-Time PreKey',
-    type: PreKeyBundleResponseDto,
-  })
-  async getPreKeyBundle(@Param('userId') userId: string) {
-    return this.preKeyService.getPreKeyBundle(userId);
-  }
-
-  @Get(':userId/status')
-  @ApiOperation({
-    summary: 'Check available unused One-Time PreKeys count for a user',
-  })
-  @ApiParam({ name: 'userId', description: 'User ID to check' })
-  async getPreKeysStatus(@Param('userId') userId: string) {
-    return this.preKeyService.getRemainingPreKeysCount(userId);
+    return this.preKeyService.publishPreKeyBundle(authUserId, dto);
   }
 
   @Post('messages')
@@ -89,7 +78,7 @@ export class KeysController {
     @Body() dto: EncryptedChatMessageDto,
     @Req() req?: any,
   ) {
-    const senderId = req?.user?.id || 'anonymous-sender';
+    const senderId = this.resolveAuthenticatedUserId(req);
     return this.preKeyService.storeEncryptedMessage(senderId, dto);
   }
 
@@ -104,9 +93,16 @@ export class KeysController {
     @Query('recipientId') recipientId?: string,
     @Query('teamId') teamId?: string,
     @Query('limit') limit?: number,
+    @Req() req?: any,
   ) {
+    const authUserId = this.resolveAuthenticatedUserId(req);
+    if (recipientId && recipientId !== authUserId) {
+      throw new ForbiddenException('Cannot read encrypted messages for another recipient');
+    }
+
+    const effectiveRecipientId = recipientId || (teamId ? undefined : authUserId);
     return this.preKeyService.getEncryptedMessages({
-      recipientId,
+      recipientId: effectiveRecipientId,
       teamId,
       limit: limit ? Number(limit) : 50,
     });
@@ -136,6 +132,29 @@ export class KeysController {
       userBId: dto.userBId,
       safetyNumber: fingerprint,
     };
+  }
+
+  @Get(':userId/status')
+  @ApiOperation({
+    summary: 'Check available unused One-Time PreKeys count for a user',
+  })
+  @ApiParam({ name: 'userId', description: 'User ID to check' })
+  async getPreKeysStatus(@Param('userId') userId: string) {
+    return this.preKeyService.getRemainingPreKeysCount(userId);
+  }
+
+  @Get(':userId')
+  @ApiOperation({
+    summary: 'Fetch recipient PreKey bundle for X3DH session establishment (atomically pops one OTPK)',
+  })
+  @ApiParam({ name: 'userId', description: 'Target user ID to establish session with' })
+  @ApiResponse({
+    status: 200,
+    description: 'PreKey bundle retrieved with active One-Time PreKey',
+    type: PreKeyBundleResponseDto,
+  })
+  async getPreKeyBundle(@Param('userId') userId: string) {
+    return this.preKeyService.getPreKeyBundle(userId);
   }
 }
 
