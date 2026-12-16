@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { DeficitRoundRobinDrrService } from './deficit-round-robin-drr.service';
 import {
   DeficitRoundRobinDrrConfig,
@@ -32,7 +35,9 @@ import {
   DeficitRoundRobinDrrSeverity,
 } from './deficit-round-robin-drr.types';
 
-@Controller('api/v1/events/deficit-round-robin-drr')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('events/deficit-round-robin-drr')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class DeficitRoundRobinDrrController {
   constructor(private readonly service: DeficitRoundRobinDrrService) {}

@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { EndtoendExactlyonceProcessingEngineService } from './endtoend-exactlyonce-processing-engine.service';
 import {
   EndtoendExactlyonceProcessingEngineConfig,
@@ -32,7 +35,9 @@ import {
   EndtoendExactlyonceProcessingEngineSeverity,
 } from './endtoend-exactlyonce-processing-engine.types';
 
-@Controller('api/v1/events/endtoend-exactlyonce-processing-engine')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('events/endtoend-exactlyonce-processing-engine')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class EndtoendExactlyonceProcessingEngineController {
   constructor(private readonly service: EndtoendExactlyonceProcessingEngineService) {}

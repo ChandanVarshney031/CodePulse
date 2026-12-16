@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { DistributedDeadletterQueueDlqService } from './distributed-deadletter-queue-dlq.service';
 import {
   DistributedDeadletterQueueDlqConfig,
@@ -32,7 +35,9 @@ import {
   DistributedDeadletterQueueDlqSeverity,
 } from './distributed-deadletter-queue-dlq.types';
 
-@Controller('api/v1/events/distributed-deadletter-queue-dlq')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('events/distributed-deadletter-queue-dlq')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class DistributedDeadletterQueueDlqController {
   constructor(private readonly service: DistributedDeadletterQueueDlqService) {}

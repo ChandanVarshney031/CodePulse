@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { BullmqShardedDistributedJobService } from './bullmq-sharded-distributed-job.service';
 import {
   BullmqShardedDistributedJobConfig,
@@ -32,7 +35,9 @@ import {
   BullmqShardedDistributedJobSeverity,
 } from './bullmq-sharded-distributed-job.types';
 
-@Controller('api/v1/events/bullmq-sharded-distributed-job')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('events/bullmq-sharded-distributed-job')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class BullmqShardedDistributedJobController {
   constructor(private readonly service: BullmqShardedDistributedJobService) {}

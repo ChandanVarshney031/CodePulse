@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { HighthroughputEventsourcedAuditLedgerService } from './highthroughput-eventsourced-audit-ledger.service';
 import {
   HighthroughputEventsourcedAuditLedgerConfig,
@@ -32,7 +35,9 @@ import {
   HighthroughputEventsourcedAuditLedgerSeverity,
 } from './highthroughput-eventsourced-audit-ledger.types';
 
-@Controller('api/v1/events/highthroughput-eventsourced-audit-ledger')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('events/highthroughput-eventsourced-audit-ledger')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class HighthroughputEventsourcedAuditLedgerController {
   constructor(private readonly service: HighthroughputEventsourcedAuditLedgerService) {}

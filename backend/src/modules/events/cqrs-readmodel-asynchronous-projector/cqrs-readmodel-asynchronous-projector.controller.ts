@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { CqrsReadmodelAsynchronousProjectorService } from './cqrs-readmodel-asynchronous-projector.service';
 import {
   CqrsReadmodelAsynchronousProjectorConfig,
@@ -32,7 +35,9 @@ import {
   CqrsReadmodelAsynchronousProjectorSeverity,
 } from './cqrs-readmodel-asynchronous-projector.types';
 
-@Controller('api/v1/events/cqrs-readmodel-asynchronous-projector')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('events/cqrs-readmodel-asynchronous-projector')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class CqrsReadmodelAsynchronousProjectorController {
   constructor(private readonly service: CqrsReadmodelAsynchronousProjectorService) {}
