@@ -64,4 +64,57 @@ describe('CodeSandboxService with Firecracker MicroVM Isolation', () => {
     expect(vm).toBeDefined();
     expect(resumeTimeMs).toBeLessThanOrEqual(BattlesFirecrackerPoolService.RESUME_LATENCY_MAX_MS);
   });
+
+  it('rejects invalid entryFunctionName injection attempts (Issue #7782)', async () => {
+    const result = await sandbox.runBenchmark(
+      "solve; throw new Error('injected') //",
+      'function solve() { return 1; }',
+      [{ input: [], expected: 1 }],
+      'javascript',
+    );
+
+    expect(result.passed).toBe(false);
+    expect(result.error).toContain('Invalid entryFunctionName identifier');
+  });
+
+  it('blocks dynamic Function constructor and eval code generation inside vm (Issue #7782)', async () => {
+    const localSandbox = new CodeSandboxService();
+    const escapeAttempt = `
+      function solve() {
+        return (() => {}).constructor('return 1 + 1')();
+      }
+    `;
+
+    const result = await localSandbox.runBenchmark(
+      'solve',
+      escapeAttempt,
+      [{ input: [], expected: 2 }],
+      'javascript',
+    );
+
+    expect(result.passed).toBe(false);
+    expect(result.error).toBeDefined();
+  });
+
+  it('handles circular return values safely without throwing TypeError (Issue #7782)', async () => {
+    const localSandbox = new CodeSandboxService();
+    const circularCode = `
+      function solve() {
+        const a = {};
+        a.self = a;
+        return a;
+      }
+    `;
+
+    const result = await localSandbox.runBenchmark(
+      'solve',
+      circularCode,
+      [{ input: [], expected: {} }],
+      'javascript',
+    );
+
+    expect(result.passed).toBe(false);
+    expect(result.testDetails).toHaveLength(1);
+    expect(result.testDetails[0].actual).toBe('[Unserializable Result]');
+  });
 });

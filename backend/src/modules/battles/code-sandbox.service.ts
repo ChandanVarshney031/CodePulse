@@ -32,11 +32,20 @@ export interface BenchmarkResult {
 
 @Injectable()
 export class CodeSandboxService {
+  private static readonly VALID_IDENTIFIER_RE = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/;
   private readonly logger = new Logger(CodeSandboxService.name);
 
   constructor(
     @Optional() private readonly firecrackerPool?: BattlesFirecrackerPoolService,
   ) {}
+
+  private safeStringify(value: unknown): string | null {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return null;
+    }
+  }
 
   /**
    * Executes user code in a hardware KVM-isolated Firecracker microVM with Seccomp-BPF whitelist.
@@ -75,25 +84,49 @@ export class CodeSandboxService {
       }
     }
 
+    if (
+      typeof entryFunctionName !== 'string' ||
+      !CodeSandboxService.VALID_IDENTIFIER_RE.test(entryFunctionName)
+    ) {
+      return {
+        passed: false,
+        totalTests: testCases.length,
+        passedTests: 0,
+        executionTimeMs: Number((performance.now() - startTime).toFixed(2)),
+        memoryKb: 0,
+        error: 'Invalid entryFunctionName identifier.',
+        testDetails,
+      };
+    }
+
     try {
-      // 2. Prepare isolated sandbox context with frozen globals preventing prototype pollution
-      const sandboxContext = vm.createContext({
-        console: {
-          log: () => {},
-          warn: () => {},
-          error: () => {},
+      // 2. Prepare isolated sandbox context with frozen globals and dynamic codegen disabled
+      const sandboxContext = vm.createContext(
+        {
+          console: {
+            log: () => {},
+            warn: () => {},
+            error: () => {},
+          },
+          Math,
+          Array,
+          Object: Object.freeze({ ...Object }),
+          String,
+          Number,
+          Boolean,
+          Date,
+          Map,
+          Set,
+          performance,
+          __testInput: [] as any[],
         },
-        Math,
-        Array,
-        Object: Object.freeze({ ...Object }),
-        String,
-        Number,
-        Boolean,
-        Date,
-        Map,
-        Set,
-        performance,
-      });
+        {
+          codeGeneration: {
+            strings: false,
+            wasm: false,
+          },
+        },
+      );
 
       // 3. Evaluate script with timeout guard
       const script = new vm.Script(`
@@ -106,18 +139,21 @@ export class CodeSandboxService {
       script.runInContext(sandboxContext, { timeout: 2000 });
 
       let passedCount = 0;
+      const runnerScript = new vm.Script(`${entryFunctionName}(...__testInput)`);
 
       for (let i = 0; i < testCases.length; i++) {
         const tc = testCases[i];
         const caseStart = performance.now();
 
-        const runnerScript = new vm.Script(`
-          ${entryFunctionName}(...${JSON.stringify(tc.input)})
-        `);
-
+        sandboxContext.__testInput = tc.input;
         const actual = runnerScript.runInContext(sandboxContext, { timeout: 1500 });
         const caseDuration = Number((performance.now() - caseStart).toFixed(2));
-        const passed = JSON.stringify(actual) === JSON.stringify(tc.expected);
+        const actualSerialized = this.safeStringify(actual);
+        const expectedSerialized = this.safeStringify(tc.expected);
+        const passed =
+          actualSerialized !== null &&
+          expectedSerialized !== null &&
+          actualSerialized === expectedSerialized;
 
         if (passed) passedCount++;
 
@@ -125,7 +161,7 @@ export class CodeSandboxService {
           caseIndex: i + 1,
           passed,
           expected: tc.expected,
-          actual,
+          actual: actualSerialized !== null ? actual : '[Unserializable Result]',
           durationMs: caseDuration,
         });
       }
