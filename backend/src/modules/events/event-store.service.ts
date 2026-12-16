@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 
 export interface AuditEventRecord<T = any> {
@@ -56,7 +57,7 @@ export class EventStoreService {
     const sequenceNumber = list.length + 1;
 
     const record: AuditEventRecord<T> = {
-      eventId: `ev-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      eventId: `ev-${Date.now()}-${randomUUID()}`,
       aggregateId,
       eventType,
       payload,

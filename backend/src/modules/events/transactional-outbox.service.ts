@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
 import { OutboxMetrics, OutboxRecord } from './transactional-outbox.types';
 
@@ -28,7 +29,7 @@ export class TransactionalOutboxService implements OnModuleDestroy {
   ): OutboxRecord<T> {
     this.totalEnqueued++;
     const record: OutboxRecord<T> = {
-      id: `outbox-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      id: `outbox-${Date.now()}-${randomUUID()}`,
       aggregateType,
       aggregateId,
       eventType,

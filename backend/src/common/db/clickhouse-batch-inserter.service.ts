@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ClickhouseBatchBlock } from '../../types/db';
 
 export class ClickhouseBatchInserterService {
@@ -26,7 +27,7 @@ export class ClickhouseBatchInserterService {
   }
 
   public flush(reason: 'SIZE_THRESHOLD' | 'TIMEOUT_FLUSH', now: number = Date.now()): ClickhouseBatchBlock {
-    const blockId = `block_${now}_${Math.floor(Math.random() * 10000)}`;
+    const blockId = `block_${now}_${randomUUID()}`;
     const rows = [...this.buffer];
     this.buffer = [];
     this.lastFlushTimestamp = now;

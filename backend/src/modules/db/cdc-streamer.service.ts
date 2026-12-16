@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { CdcEvent } from '../../types/database';
 
@@ -5,7 +6,7 @@ import { CdcEvent } from '../../types/database';
 export class CdcStreamerService {
   captureWrite(table: string, op: 'INSERT' | 'UPDATE' | 'DELETE', before: any, after: any): CdcEvent {
     return {
-      eventId: `cdc_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      eventId: `cdc_${Date.now()}_${randomUUID()}`,
       timestamp: Date.now(),
       targetTable: `analytics_${table}`,
       payload: {
