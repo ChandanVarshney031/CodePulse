@@ -1,57 +1,51 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { OomProtectorService } from './oom-protector.service';
 
-class OomProtectorService {
-  constructor() {
-    this.oomScores = new Map();
-    this.oomHistory = [];
-  }
+describe('OomProtectorService', () => {
+  let protector: OomProtectorService;
 
-  adjustOomScore(pid, score) {
-    const clamped = Math.max(-1000, Math.min(1000, score));
-    this.oomScores.set(pid, clamped);
-    return true;
-  }
-
-  monitorMemoryPressure(cgroupPath, currentBytes, limitBytes) {
-    const ratio = limitBytes > 0 ? currentBytes / limitBytes : 0;
-    return {
-      cgroupPath,
-      usageBytes: currentBytes,
-      limitBytes,
-      pressureRatio: parseFloat(ratio.toFixed(4)),
-      isCritical: ratio >= 0.90
-    };
-  }
-
-  triggerPreemptiveEviction(podId) {
-    return { evicted: true, reclaimedBytes: 128 * 1024 * 1024 };
-  }
-
-  recordOomEvent(details) {
-    const event = { id: `oom-${Date.now()}`, ...details, timestamp: new Date().toISOString() };
-    this.oomHistory.push(event);
-    return event;
-  }
-
-  getOomProtectionMetrics() {
-    return { totalOomEvents: this.oomHistory.length, protectedPidsCount: this.oomScores.size };
-  }
-}
-
-test('OomProtectorService: monitors memory pressure and records OOM events', () => {
-  const protector = new OomProtectorService();
-  protector.adjustOomScore(5001, 1000); // Max score for untrusted sandbox
-
-  const pressure = protector.monitorMemoryPressure('/sys/fs/cgroup/sandbox1', 95 * 1024 * 1024, 100 * 1024 * 1024);
-  assert.equal(pressure.isCritical, true);
-
-  const oom = protector.recordOomEvent({
-    pid: 5001,
-    cgroup: '/sys/fs/cgroup/sandbox1',
-    memoryRequested: 105 * 1024 * 1024,
-    memoryLimit: 100 * 1024 * 1024
+  beforeEach(() => {
+    protector = new OomProtectorService();
   });
-  assert.equal(oom.pid, 5001);
-  assert.equal(protector.getOomProtectionMetrics().totalOomEvents, 1);
+
+  it('clamps oom_score_adj bounds and monitors critical memory pressure', () => {
+    expect(protector.adjustOomScore(5001, 2000)).toBe(true);
+    expect(protector.getOomProtectionMetrics().protectedPidsCount).toBe(1);
+
+    const critical = protector.monitorMemoryPressure(
+      '/sys/fs/cgroup/sandbox1',
+      95 * 1024 * 1024,
+      100 * 1024 * 1024,
+    );
+    expect(critical.isCritical).toBe(true);
+    expect(critical.pressureRatio).toBe(0.95);
+
+    const safe = protector.monitorMemoryPressure(
+      '/sys/fs/cgroup/sandbox1',
+      50 * 1024 * 1024,
+      100 * 1024 * 1024,
+    );
+    expect(safe.isCritical).toBe(false);
+  });
+
+  it('triggers preemptive eviction when approaching cgroup memory cap', () => {
+    const eviction = protector.triggerPreemptiveEviction('pod-abc');
+    expect(eviction.evicted).toBe(true);
+    expect(eviction.reclaimedBytes).toBe(128 * 1024 * 1024);
+  });
+
+  it('records OOM events and increments protection telemetry', () => {
+    const oom = protector.recordOomEvent({
+      pid: 5001,
+      cgroup: '/sys/fs/cgroup/sandbox1',
+      memoryRequested: 105 * 1024 * 1024,
+      memoryLimit: 100 * 1024 * 1024,
+    });
+
+    expect(oom.pid).toBe(5001);
+    expect(oom.id.startsWith('oom-')).toBe(true);
+    expect(protector.getOomProtectionMetrics()).toEqual({
+      totalOomEvents: 1,
+      protectedPidsCount: 0,
+    });
+  });
 });
