@@ -1,5 +1,7 @@
+import { GUARDS_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AnalyticsController } from './analytics.controller';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
   ScyllaDbTelemetryService,
   type IScyllaDriverAdapter,
@@ -76,6 +78,13 @@ describe('AnalyticsController Telemetry REST Endpoints', () => {
     const events = await controller.getBattleTelemetry('ctrl-battle-get');
     expect(events).toHaveLength(1);
     expect(events[0].charDelta).toBe('retrieved-char');
+  });
+
+  it('mounts under analytics without duplicate api/v1 prefix and enforces JwtAuthGuard', () => {
+    const path: unknown = Reflect.getMetadata(PATH_METADATA, AnalyticsController);
+    expect(path).toBe('analytics');
+    const guards: unknown = Reflect.getMetadata(GUARDS_METADATA, AnalyticsController);
+    expect(guards).toEqual(expect.arrayContaining([JwtAuthGuard]));
   });
 
   it('GET telemetry/benchmark executes throughput benchmark', async () => {

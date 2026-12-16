@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Optional, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Optional, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
   ProfilerService,
   type CommitBenchmarkInput,
@@ -11,7 +12,8 @@ import {
   type TelemetryBenchmarkResult,
 } from './scylladb-telemetry.service';
 
-@Controller('api/v1/analytics')
+@UseGuards(JwtAuthGuard)
+@Controller('analytics')
 export class AnalyticsController {
   constructor(
     @Optional() private readonly profilerService: ProfilerService = new ProfilerService(),
