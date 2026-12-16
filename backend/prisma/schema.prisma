@@ -70,6 +70,7 @@ model User {
   isAnonymized        Boolean           @default(false)
   anonymizedAt        DateTime?
   gdprCertificates    GdprDeletionCertificate[]
+  weeklyDigestDeliveries WeeklyDigestDelivery[]
 
   @@map("users")
 }
@@ -1091,7 +1092,7 @@ model UserSettings {
   emailAlerts          Boolean  @default(false)
   soundEffectsEnabled  Boolean  @default(true)
   battleChallenges     Boolean  @default(true)
-  weeklyDigest         Boolean  @default(true)
+  weeklyDigest         Boolean  @default(false)
   achievementUnlocks   Boolean  @default(true)
   leaderboardUpdates   Boolean  @default(true)
   challengeReminders   Boolean  @default(true)
@@ -2083,4 +2084,26 @@ model AuthorRoyaltyReceipt {
   xpTransaction XpTransaction @relation(fields: [xpEventKey], references: [eventKey], onDelete: Restrict)
   @@unique([problemId, battleId])
   @@map("author_royalty_receipts")
+}
+
+model WeeklyDigestDelivery {
+  id                  String    @id @default(uuid())
+  userId              String
+  weekKey             String
+  status              String    @default("PENDING")
+  attempts            Int       @default(0)
+  xpGained            Int       @default(0)
+  rankCurrent         Int?
+  rankDelta           Int       @default(0)
+  challengesCompleted Int       @default(0)
+  lastError           String?
+  sentAt              DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekKey])
+  @@index([weekKey, status])
+  @@index([userId, sentAt])
+  @@map("weekly_digest_deliveries")
 }

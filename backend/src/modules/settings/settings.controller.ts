@@ -1,15 +1,33 @@
-import { Controller, Get, Put, Body, UseGuards, Request } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Put,
+  Query,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { SettingsService } from './settings.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 @ApiTags('settings')
 @Controller('settings')
-@UseGuards(JwtAuthGuard)
 export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}
 
   @Get()
+  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get current user settings' })
   async getSettings(@Request() req: { user: { id: string } }) {
@@ -17,6 +35,7 @@ export class SettingsController {
   }
 
   @Put()
+  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update current user settings' })
   async updateSettings(
@@ -24,5 +43,39 @@ export class SettingsController {
     @Body() settings: unknown,
   ) {
     return this.settingsService.updateUserSettings(req.user.id, settings);
+  }
+
+  @Get('unsubscribe')
+  @ApiOperation({
+    summary: 'One-click signed unsubscribe from weekly digest emails',
+  })
+  @ApiQuery({ name: 'token', required: true, type: String })
+  @ApiResponse({
+    status: 200,
+    description: 'User unsubscribed immediately from weekly digest emails',
+  })
+  async unsubscribeGet(@Query('token') token?: string) {
+    if (!token || !token.trim()) {
+      throw new BadRequestException('Unsubscribe token is required');
+    }
+    return this.settingsService.unsubscribeWithToken(token);
+  }
+
+  @Post('unsubscribe')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'RFC 8058 one-click POST unsubscribe from weekly digest emails',
+  })
+  @ApiQuery({ name: 'token', required: false, type: String })
+  async unsubscribePost(
+    @Query('token') queryToken?: string,
+    @Body() body?: { token?: string },
+  ) {
+    const token = queryToken?.trim() || body?.token?.trim();
+    if (!token) {
+      throw new BadRequestException('Unsubscribe token is required');
+    }
+    return this.settingsService.unsubscribeWithToken(token);
   }
 }
