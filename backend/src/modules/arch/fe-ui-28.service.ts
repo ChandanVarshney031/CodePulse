@@ -3,6 +3,8 @@
  * Subsystem: Advanced Frontend Architecture & UI [FE-UI-28]
  */
 
+import { randomUUID } from 'node:crypto';
+
 export interface Announcement {
   id: string;
   message: string;
@@ -21,7 +23,7 @@ export class AccessibleScreenReaderAnnouncerService {
 
   public enqueue(message: string, politeness: 'polite' | 'assertive' = 'polite'): Announcement {
     const announcement: Announcement = {
-      id: 'ann_' + Math.random().toString(36).substring(2, 8),
+      id: `ann_${randomUUID()}`,
       message,
       politeness,
       queuedAt: Date.now()

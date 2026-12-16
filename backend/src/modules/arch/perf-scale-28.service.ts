@@ -3,6 +3,8 @@
  * Subsystem: Advanced System Performance & Scalability [PERF-SCALE-28]
  */
 
+import { randomUUID } from 'node:crypto';
+
 export interface PooledSocket {
   id: string;
   host: string;
@@ -35,7 +37,7 @@ export class MicroserviceKeepAlivePoolService {
       return { socketId: sock.id, isReused: true };
     }
 
-    const newId = `sock_${Math.random().toString(36).substring(2, 7)}`;
+    const newId = `sock_${randomUUID()}`;
     return { socketId: newId, isReused: false };
   }
 

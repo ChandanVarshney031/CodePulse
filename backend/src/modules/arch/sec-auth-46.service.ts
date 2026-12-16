@@ -3,6 +3,8 @@
  * Subsystem: Enterprise Authentication & Cryptography [SEC-AUTH-46]
  */
 
+import { randomUUID } from 'node:crypto';
+
 export interface RoleDelegationLease {
   id: string;
   tenantId: string;
@@ -32,7 +34,7 @@ export class TenantRoleDelegationManagerService {
     if (granterUserId === granteeUserId) {
       throw new Error('Self-delegation is prohibited');
     }
-    const id = `lease_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const id = `lease_${Date.now()}_${randomUUID()}`;
     const lease: RoleDelegationLease = {
       id,
       tenantId,

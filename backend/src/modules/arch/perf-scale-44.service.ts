@@ -3,6 +3,8 @@
  * Subsystem: Advanced System Performance & Scalability [PERF-SCALE-44]
  */
 
+import { randomUUID } from 'node:crypto';
+
 export interface QueuedQuery<T = any> {
   id: string;
   sql: string;
@@ -39,7 +41,7 @@ export class QueryPipelineBatcherService {
   public async executeQuery<T = any>(sql: string, params: any[] = []): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const queryItem: QueuedQuery<T> = {
-        id: 'q_' + Math.random().toString(36).substr(2, 9),
+        id: `q_${randomUUID()}`,
         sql,
         params,
         resolve,
@@ -67,7 +69,7 @@ export class QueryPipelineBatcherService {
 
     const currentBatch = this.queue.splice(0, this.maxBatchSize);
     const start = Date.now();
-    const batchId = 'batch_' + Math.random().toString(36).substr(2, 9);
+    const batchId = `batch_${randomUUID()}`;
 
     try {
       const results = await this.executor(currentBatch);

@@ -3,6 +3,8 @@
  * Subsystem: Advanced Frontend Architecture & UI [FE-UI-05]
  */
 
+import { randomUUID } from 'node:crypto';
+
 export interface TabNode {
   tabId: string;
   joinedAt: number;
@@ -14,7 +16,7 @@ export class CrossTabSyncCoordinatorService {
   private tabs: Map<string, TabNode>;
   private leaderId: string | null;
 
-  constructor(localTabId: string = 'tab_' + Math.random().toString(36).substring(2, 9)) {
+  constructor(localTabId: string = `tab_${randomUUID()}`) {
     this.localTabId = localTabId;
     this.tabs = new Map();
     this.leaderId = null;

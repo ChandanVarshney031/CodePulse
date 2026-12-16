@@ -3,6 +3,8 @@
  * Subsystem: Advanced System Performance & Scalability [PERF-SCALE-02]
  */
 
+import { randomUUID } from 'node:crypto';
+
 export interface QueuedCommand {
   id: string;
   command: 'GET' | 'SET' | 'DEL';
@@ -28,7 +30,7 @@ export class RedisPipeliningBatcherService {
   }
 
   public enqueue(command: 'GET' | 'SET' | 'DEL', key: string, value?: any): string {
-    const id = `cmd_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const id = `cmd_${Date.now()}_${randomUUID()}`;
     this.queue.push({ id, command, key, value });
     return id;
   }

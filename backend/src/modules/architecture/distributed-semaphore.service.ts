@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 export interface SemaphorePermit {
   permitId: string;
   teamId: string;
@@ -21,7 +23,7 @@ export class DistributedSemaphoreCoordinator {
       return null;
     }
 
-    const permitId = `permit_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    const permitId = `permit_${Date.now()}_${randomUUID()}`;
     const now = Date.now();
     const permit: SemaphorePermit = {
       permitId,

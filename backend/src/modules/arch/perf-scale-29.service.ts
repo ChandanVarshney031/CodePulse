@@ -3,6 +3,8 @@
  * Subsystem: Advanced System Performance & Scalability [PERF-SCALE-29]
  */
 
+import { randomUUID } from 'node:crypto';
+
 export interface WarmSandbox {
   id: string;
   runtime: string;
@@ -26,7 +28,7 @@ export class SandboxStartupAcceleratorService {
     for (let i = 0; i < count; i++) {
       if (pool.length < this.maxPerRuntime) {
         pool.push({
-          id: `sbx_${runtime}_${Math.random().toString(36).substring(2, 6)}`,
+          id: `sbx_${runtime}_${randomUUID()}`,
           runtime,
           readyAt: Date.now()
         });

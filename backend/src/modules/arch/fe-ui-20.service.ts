@@ -3,6 +3,8 @@
  * Subsystem: Advanced Frontend Architecture & UI [FE-UI-20]
  */
 
+import { randomUUID } from 'node:crypto';
+
 export interface BufferedMutation {
   id: string;
   url: string;
@@ -22,7 +24,7 @@ export class FrontendNetworkResilienceInterceptorService {
 
   public enqueueFailedMutation(url: string, method: 'GET' | 'PUT' | 'DELETE' | 'PATCH', body: any): BufferedMutation {
     const mutation: BufferedMutation = {
-      id: 'mut_' + Math.random().toString(36).substring(2, 8),
+      id: `mut_${randomUUID()}`,
       url,
       method,
       body,

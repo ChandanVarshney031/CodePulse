@@ -3,6 +3,8 @@
  * Subsystem: Advanced System Performance & Scalability [PERF-SCALE-32]
  */
 
+import { randomInt, randomUUID } from 'node:crypto';
+
 export interface LockConfig {
   baseBackoffMs: number;
   maxBackoffMs: number;
@@ -34,7 +36,7 @@ export class DistributedLockOptimizerService {
     this.activeLocks = new Map();
   }
 
-  public calculateBackoff(attempt: number, randomFn: () => number = Math.random): number {
+  public calculateBackoff(attempt: number, randomFn: () => number = () => randomInt(0, 1_000_000) / 1_000_000): number {
     const rawBackoff = Math.min(
       this.config.maxBackoffMs,
       this.config.baseBackoffMs * Math.pow(2, attempt)
@@ -49,7 +51,7 @@ export class DistributedLockOptimizerService {
       return { acquired: false };
     }
 
-    const token = 'lock_' + Math.random().toString(36).substring(2, 10);
+    const token = `lock_${randomUUID()}`;
     this.activeLocks.set(resourceKey, {
       token,
       expiresAt: now + this.config.lockTtlMs

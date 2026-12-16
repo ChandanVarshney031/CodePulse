@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 export interface OutboxRecord<T = any> {
   id: string;
   aggregateId: string;
@@ -12,7 +14,7 @@ export class TransactionalOutboxPublisher {
 
   public appendEvent(aggregateId: string, eventType: string, payload: any): OutboxRecord {
     const record: OutboxRecord = {
-      id: Math.random().toString(36).substring(2, 10),
+      id: randomUUID(),
       aggregateId,
       eventType,
       payload,

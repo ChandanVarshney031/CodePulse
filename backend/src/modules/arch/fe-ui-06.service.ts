@@ -3,6 +3,8 @@
  * Subsystem: Advanced Frontend Architecture & UI [FE-UI-06]
  */
 
+import { randomUUID } from 'node:crypto';
+
 export interface QueuedBattleAction {
   id: string;
   battleId: string;
@@ -21,7 +23,7 @@ export class OfflineBattleStatePersistenceService {
 
   public enqueueAction(battleId: string, actionType: string, payload: any): QueuedBattleAction {
     const action: QueuedBattleAction = {
-      id: `act_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      id: `act_${Date.now()}_${randomUUID()}`,
       battleId,
       actionType,
       payload,

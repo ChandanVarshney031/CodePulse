@@ -3,6 +3,8 @@
  * Subsystem: Developer Experience & Sandbox API Testing
  */
 
+import { randomUUID } from 'node:crypto';
+
 export interface TestExecutionResult {
   allowed: boolean;
   mocked: boolean;
@@ -14,7 +16,7 @@ export class ApiDocumentationTryItOutService {
   private readonly sandboxTokens = new Set<string>();
 
   public issueSandboxToken(): string {
-    const token = 'sandbox_tok_' + Math.random().toString(36).substring(2, 10);
+    const token = `sandbox_tok_${randomUUID()}`;
     this.sandboxTokens.add(token);
     return token;
   }
