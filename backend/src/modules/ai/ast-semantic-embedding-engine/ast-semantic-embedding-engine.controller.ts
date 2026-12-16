@@ -17,8 +17,10 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { AstSemanticEmbeddingEngineService } from './ast-semantic-embedding-engine.service';
 import {
   AstSemanticEmbeddingEngineConfig,
@@ -32,7 +34,8 @@ import {
   AstSemanticEmbeddingEngineSeverity,
 } from './ast-semantic-embedding-engine.types';
 
-@Controller('api/v1/ai/ast-semantic-embedding-engine')
+@UseGuards(JwtAuthGuard)
+@Controller('ai/ast-semantic-embedding-engine')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class AstSemanticEmbeddingEngineController {
   constructor(private readonly service: AstSemanticEmbeddingEngineService) {}

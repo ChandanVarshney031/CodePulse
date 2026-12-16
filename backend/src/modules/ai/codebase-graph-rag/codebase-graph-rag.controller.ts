@@ -17,8 +17,10 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CodebaseGraphRagService } from './codebase-graph-rag.service';
 import {
   CodebaseGraphRagConfig,
@@ -32,7 +34,8 @@ import {
   CodebaseGraphRagSeverity,
 } from './codebase-graph-rag.types';
 
-@Controller('api/v1/ai/codebase-graph-rag')
+@UseGuards(JwtAuthGuard)
+@Controller('ai/codebase-graph-rag')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class CodebaseGraphRagController {
   constructor(private readonly service: CodebaseGraphRagService) {}

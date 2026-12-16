@@ -17,8 +17,10 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { AdaptiveHintEngineService } from './adaptive-hint-engine.service';
 import {
   AdaptiveHintEngineConfig,
@@ -32,7 +34,8 @@ import {
   AdaptiveHintEngineSeverity,
 } from './adaptive-hint-engine.types';
 
-@Controller('api/v1/ai/adaptive-hint-engine')
+@UseGuards(JwtAuthGuard)
+@Controller('ai/adaptive-hint-engine')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class AdaptiveHintEngineController {
   constructor(private readonly service: AdaptiveHintEngineService) {}

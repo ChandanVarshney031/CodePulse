@@ -17,8 +17,10 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CrossEncoderRerankerService } from './cross-encoder-reranker.service';
 import {
   CrossEncoderRerankerConfig,
@@ -32,7 +34,8 @@ import {
   CrossEncoderRerankerSeverity,
 } from './cross-encoder-reranker.types';
 
-@Controller('api/v1/ai/cross-encoder-reranker')
+@UseGuards(JwtAuthGuard)
+@Controller('ai/cross-encoder-reranker')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class CrossEncoderRerankerController {
   constructor(private readonly service: CrossEncoderRerankerService) {}

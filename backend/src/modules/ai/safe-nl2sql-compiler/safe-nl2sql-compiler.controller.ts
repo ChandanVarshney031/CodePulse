@@ -17,8 +17,10 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { SafeNl2SqlCompilerService } from './safe-nl2sql-compiler.service';
 import {
   SafeNl2SqlCompilerConfig,
@@ -32,7 +34,8 @@ import {
   SafeNl2SqlCompilerSeverity,
 } from './safe-nl2sql-compiler.types';
 
-@Controller('api/v1/ai/safe-nl2sql-compiler')
+@UseGuards(JwtAuthGuard)
+@Controller('ai/safe-nl2sql-compiler')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class SafeNl2SqlCompilerController {
   constructor(private readonly service: SafeNl2SqlCompilerService) {}

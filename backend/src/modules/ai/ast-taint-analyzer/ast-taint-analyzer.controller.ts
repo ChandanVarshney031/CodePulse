@@ -17,8 +17,10 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { AstTaintAnalyzerService } from './ast-taint-analyzer.service';
 import {
   AstTaintAnalyzerConfig,
@@ -32,7 +34,8 @@ import {
   AstTaintAnalyzerSeverity,
 } from './ast-taint-analyzer.types';
 
-@Controller('api/v1/ai/ast-taint-analyzer')
+@UseGuards(JwtAuthGuard)
+@Controller('ai/ast-taint-analyzer')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class AstTaintAnalyzerController {
   constructor(private readonly service: AstTaintAnalyzerService) {}
