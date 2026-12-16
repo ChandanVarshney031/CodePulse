@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { Oauth21OpenidConnectService } from './oauth-21-openid-connect.service';
 import {
   Oauth21OpenidConnectConfig,
@@ -32,7 +35,9 @@ import {
   Oauth21OpenidConnectSeverity,
 } from './oauth-21-openid-connect.types';
 
-@Controller('api/v1/security/oauth-21-openid-connect')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/oauth-21-openid-connect')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class Oauth21OpenidConnectController {
   constructor(private readonly service: Oauth21OpenidConnectService) {}

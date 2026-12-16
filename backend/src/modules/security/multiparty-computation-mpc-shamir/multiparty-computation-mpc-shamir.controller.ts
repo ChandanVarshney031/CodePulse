@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { MultipartyComputationMpcShamirService } from './multiparty-computation-mpc-shamir.service';
 import {
   MultipartyComputationMpcShamirConfig,
@@ -32,7 +35,9 @@ import {
   MultipartyComputationMpcShamirSeverity,
 } from './multiparty-computation-mpc-shamir.types';
 
-@Controller('api/v1/security/multiparty-computation-mpc-shamir')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/multiparty-computation-mpc-shamir')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class MultipartyComputationMpcShamirController {
   constructor(private readonly service: MultipartyComputationMpcShamirService) {}

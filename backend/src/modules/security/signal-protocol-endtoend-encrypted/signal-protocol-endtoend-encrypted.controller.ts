@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { SignalProtocolEndtoendEncryptedService } from './signal-protocol-endtoend-encrypted.service';
 import {
   SignalProtocolEndtoendEncryptedConfig,
@@ -32,7 +35,9 @@ import {
   SignalProtocolEndtoendEncryptedSeverity,
 } from './signal-protocol-endtoend-encrypted.types';
 
-@Controller('api/v1/security/signal-protocol-endtoend-encrypted')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/signal-protocol-endtoend-encrypted')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class SignalProtocolEndtoendEncryptedController {
   constructor(private readonly service: SignalProtocolEndtoendEncryptedService) {}

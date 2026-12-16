@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { CryptographicHmacsha256WebhookSignerService } from './cryptographic-hmacsha256-webhook-signer.service';
 import {
   CryptographicHmacsha256WebhookSignerConfig,
@@ -32,7 +35,9 @@ import {
   CryptographicHmacsha256WebhookSignerSeverity,
 } from './cryptographic-hmacsha256-webhook-signer.types';
 
-@Controller('api/v1/security/cryptographic-hmacsha256-webhook-signer')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/cryptographic-hmacsha256-webhook-signer')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class CryptographicHmacsha256WebhookSignerController {
   constructor(private readonly service: CryptographicHmacsha256WebhookSignerService) {}

@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { CryptographicW3cVerifiableCredentialService } from './cryptographic-w3c-verifiable-credential.service';
 import {
   CryptographicW3cVerifiableCredentialConfig,
@@ -32,7 +35,9 @@ import {
   CryptographicW3cVerifiableCredentialSeverity,
 } from './cryptographic-w3c-verifiable-credential.types';
 
-@Controller('api/v1/security/cryptographic-w3c-verifiable-credential')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/cryptographic-w3c-verifiable-credential')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class CryptographicW3cVerifiableCredentialController {
   constructor(private readonly service: CryptographicW3cVerifiableCredentialService) {}

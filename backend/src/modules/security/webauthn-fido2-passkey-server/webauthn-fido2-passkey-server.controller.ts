@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { WebauthnFido2PasskeyServerService } from './webauthn-fido2-passkey-server.service';
 import {
   WebauthnFido2PasskeyServerConfig,
@@ -32,7 +35,9 @@ import {
   WebauthnFido2PasskeyServerSeverity,
 } from './webauthn-fido2-passkey-server.types';
 
-@Controller('api/v1/security/webauthn-fido2-passkey-server')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/webauthn-fido2-passkey-server')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class WebauthnFido2PasskeyServerController {
   constructor(private readonly service: WebauthnFido2PasskeyServerService) {}

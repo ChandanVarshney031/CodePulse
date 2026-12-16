@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { PostquantumHybridCryptographicHandshakeService } from './postquantum-hybrid-cryptographic-handshake.service';
 import {
   PostquantumHybridCryptographicHandshakeConfig,
@@ -32,7 +35,9 @@ import {
   PostquantumHybridCryptographicHandshakeSeverity,
 } from './postquantum-hybrid-cryptographic-handshake.types';
 
-@Controller('api/v1/security/postquantum-hybrid-cryptographic-handshake')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/postquantum-hybrid-cryptographic-handshake')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class PostquantumHybridCryptographicHandshakeController {
   constructor(private readonly service: PostquantumHybridCryptographicHandshakeService) {}
