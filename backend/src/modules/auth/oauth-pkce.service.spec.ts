@@ -80,6 +80,47 @@ describe('RFC 7636 PKCE & Cryptographic Token Rotation Mesh', () => {
         }),
       ).toThrow(UnauthorizedException);
     });
+
+    it('rejects code_verifiers violating RFC 7636 length or charset rules', () => {
+      expect(() => pkceService.generateCodeChallenge('short', 'S256')).toThrow(
+        BadRequestException,
+      );
+      expect(() =>
+        pkceService.generateCodeChallenge('invalid verifier with spaces 1234567890123456789012345', 'S256'),
+      ).toThrow(BadRequestException);
+
+      const verifier = pkceService.generateCodeVerifier(64);
+      const challenge = pkceService.generateCodeChallenge(verifier, 'S256');
+      const code = pkceService.issueAuthorizationCode({
+        userId: 'user-pkce-3',
+        clientId: 'codepulse-spa',
+        redirectUri: 'https://codepulse.dev/callback',
+        codeChallenge: challenge,
+      });
+
+      expect(() =>
+        pkceService.verifyAndRedeemCode({
+          code,
+          codeVerifier: 'too-short',
+          clientId: 'codepulse-spa',
+          redirectUri: 'https://codepulse.dev/callback',
+        }),
+      ).toThrow(UnauthorizedException);
+    });
+
+    it('purges expired unredeemed authorization codes to prevent memory leaks', () => {
+      const verifier = pkceService.generateCodeVerifier(64);
+      const challenge = pkceService.generateCodeChallenge(verifier, 'S256');
+      pkceService.issueAuthorizationCode({
+        userId: 'user-pkce-leak',
+        clientId: 'codepulse-spa',
+        redirectUri: 'https://codepulse.dev/callback',
+        codeChallenge: challenge,
+      });
+
+      const purged = pkceService.purgeExpiredCodes(Date.now() + 301_000);
+      expect(purged).toBe(1);
+    });
   });
 
   describe('TokenRotationService (Rotating Refresh Token Mesh & Theft Detection)', () => {
