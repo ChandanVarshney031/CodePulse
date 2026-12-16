@@ -8,7 +8,7 @@ import {
   BenchmarkStageDto,
   ThroughputDataPointDto,
 } from './dto/benchmark-request.dto';
-import { randomUUID } from 'crypto';
+import { randomInt, randomUUID } from 'crypto';
 
 interface ParsedEndpoint {
   path: string;
@@ -267,14 +267,14 @@ export class SyntheticBenchmarkService {
       if (lowerKey.includes('url')) {
         return 'https://github.com/code-with-abhi-i5/CodePulse';
       }
-      return `val_${key}_${Math.floor(Math.random() * 100)}`;
+      return `val_${key}_${randomUUID()}`;
     }
 
     // Numbers & Integers
     if (type === 'number' || type === 'integer') {
-      const min = propSchema.minimum ?? 1;
-      const max = propSchema.maximum ?? 100;
-      return Math.floor(Math.random() * (max - min + 1)) + min;
+      const min = Math.ceil(propSchema.minimum ?? 1);
+      const max = Math.floor(propSchema.maximum ?? 100);
+      return min <= max ? randomInt(min, max + 1) : min;
     }
 
     // Booleans

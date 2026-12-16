@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -768,7 +769,7 @@ ${result.dockerRunCommand || 'docker run --rm node:20-alpine'}
   public async synthesizeReproductionScript(
     dto: SynthesizeReproRequestDto,
   ): Promise<SynthesizedReproResponseDto> {
-    const id = `repro-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    const id = `repro-${Date.now()}-${randomUUID()}`;
     const repository = dto.repository || 'code-with-abhi-i5/CodePulse';
     const issueNumber = dto.issueNumber;
     const issueTitle = dto.issueTitle || 'Bug Report';

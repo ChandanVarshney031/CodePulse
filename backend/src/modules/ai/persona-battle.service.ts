@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, Optional, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -101,7 +102,7 @@ export class PersonaBattleService {
   private readonly logger = new Logger(PersonaBattleService.name);
   private activePracticeMatches = new Map<string, { persona: AiPersonaDto; challenge: ChallengeSummaryDto }>();
 
-  constructor(@Optional() private readonly prisma?: PrismaService) {}
+  constructor(@Optional() private readonly prisma?: PrismaService) { }
 
   /**
    * Retrieves all available historical programmer personas.
@@ -165,7 +166,7 @@ export class PersonaBattleService {
       ? REFERENCE_CHALLENGES.find((c) => c.id === dto.challengeId) || REFERENCE_CHALLENGES[0]
       : this.selectChallengeForPersona(persona);
 
-    const battleId = `practice-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+    const battleId = `practice-${Date.now()}-${randomUUID()}`;
 
     this.activePracticeMatches.set(battleId, { persona, challenge });
 

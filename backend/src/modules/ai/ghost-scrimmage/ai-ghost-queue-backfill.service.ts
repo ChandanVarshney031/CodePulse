@@ -1,3 +1,4 @@
+import { randomInt, randomUUID } from 'node:crypto';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   EloBracketTier,
@@ -65,18 +66,18 @@ export class AiGhostQueueBackfillService {
   public generateGhostPersona(userElo = 1500, forcedBracket?: EloBracketTier): GhostPersonaProfile {
     const bracket = forcedBracket || this.resolveBracket(userElo);
     const namesList = GHOST_PERSONA_NAMES[bracket];
-    const picked = namesList[Math.floor(Math.random() * namesList.length)];
+    const picked = namesList[randomInt(0, namesList.length)];
 
     // Small jitter around nominal ELO (+/- 18 points) to feel human
-    const jitter = Math.floor(Math.random() * 36) - 18;
+    const jitter = randomInt(0, 36) - 18;
     const ghostElo = Math.max(100, ELO_BRACKET_CONFIGS[bracket].nominalElo + jitter);
 
     // Realistic human win-rate (50.5% - 55.5%)
-    const winRatePct = Math.round((50.5 + Math.random() * 5.0) * 10) / 10;
-    const recentForm: ('W' | 'L')[] = ['W', 'W', Math.random() > 0.5 ? 'W' : 'L', 'L', 'W'];
+    const winRatePct = Math.round((50.5 + randomInt(0, 51) / 10) * 10) / 10;
+    const recentForm: ('W' | 'L')[] = ['W', 'W', randomInt(0, 2) === 1 ? 'W' : 'L', 'L', 'W'];
 
     return {
-      id: `ghost_${bracket}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      id: `ghost_${bracket}_${Date.now()}_${randomUUID()}`,
       handle: picked.handle,
       displayName: picked.name,
       avatarUrl: picked.avatar,
@@ -105,7 +106,7 @@ export class AiGhostQueueBackfillService {
     const bracket = dto.targetBracket || this.resolveBracket(userElo);
     const ghostPersona = this.generateGhostPersona(userElo, bracket);
 
-    const sessionId = `scrimmage_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    const sessionId = `scrimmage_${Date.now()}_${randomUUID()}`;
     const battleId = `arena_${Date.now()}_${dto.userId.substring(0, 8)}_${ghostPersona.id.substring(0, 8)}`;
     const challengeId = dto.challengeId || 'chal-two-sum-linear';
     const challengeTitle = dto.challengeTitle || 'Two Sum - Fast Complement Array';
