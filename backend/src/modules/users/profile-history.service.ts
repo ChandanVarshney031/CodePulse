@@ -4,6 +4,7 @@ import {
   Optional,
   BadRequestException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RecordProfileMutationDto, Tier } from './dto/profile-history.dto';
 
@@ -198,7 +199,7 @@ export class ProfileHistoryService {
       }
 
       createdRecord = {
-        id: `bitemp_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+        id: `bitemp_${Date.now()}_${randomUUID()}`,
         userId: dto.userId,
         eloRating,
         tier,

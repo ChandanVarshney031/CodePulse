@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 export interface ToastPayload {
   id: string;
   type: 'success' | 'error' | 'warning' | 'info';
@@ -8,13 +10,13 @@ export interface ToastPayload {
 export class ToastNotificationService {
   public createToast(
     type: 'success' | 'error' | 'warning' | 'info',
-    message: string
+    message: string,
   ): ToastPayload {
     return {
-      id: `toast-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      id: `toast-${Date.now()}-${randomUUID()}`,
       type,
       message,
-      autoCloseMs: type === 'error' ? 5000 : 3000
+      autoCloseMs: type === 'error' ? 5000 : 3000,
     };
   }
 }

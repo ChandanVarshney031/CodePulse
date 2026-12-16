@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 export interface ToastConfig {
   id: string;
   type: 'success' | 'error' | 'info' | 'warning';
@@ -14,9 +16,9 @@ export class ToastNotificationDarkThemeService {
     type: 'success' | 'error' | 'info' | 'warning',
     message: string,
     isDarkTheme: boolean = true,
-    isHighContrast: boolean = false
+    isHighContrast: boolean = false,
   ): ToastConfig {
-    const id = `toast-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const id = `toast-${Date.now()}-${randomUUID()}`;
     let backgroundColor = isDarkTheme ? '#18181b' : '#ffffff';
     let textColor = isDarkTheme ? '#fafafa' : '#09090b';
     let borderColor = isDarkTheme ? '#27272a' : '#e4e4e7';
@@ -49,7 +51,7 @@ export class ToastNotificationDarkThemeService {
       textColor,
       borderColor,
       contrastRatio,
-      durationMs: type === 'error' ? 5000 : 3000
+      durationMs: type === 'error' ? 5000 : 3000,
     };
   }
 }

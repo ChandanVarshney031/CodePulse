@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 export type ConnectionState = 'ONLINE' | 'OFFLINE' | 'RECONNECTING';
 
 export interface BufferedAction {
@@ -32,9 +34,9 @@ export class OfflineConnectionStateManagerService {
   public bufferAction(action: Omit<BufferedAction, 'id' | 'timestamp'>): void {
     if (this.state === 'OFFLINE') {
       this.actionBuffer.push({
-        id: Math.random().toString(36).substring(2, 9),
+        id: randomUUID(),
         ...action,
-        timestamp: Date.now()
+        timestamp: Date.now(),
       });
     }
   }
