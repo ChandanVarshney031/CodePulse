@@ -1,39 +1,40 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { EventReplayService } from './event-replay.service';
 
-class EventReplayService {
-  constructor() {
-    this.stores = new Map();
-  }
+describe('EventReplayService', () => {
+  let replay: EventReplayService;
 
-  appendEvent(matchId, eventType, payload) {
-    if (!this.stores.has(matchId)) this.stores.set(matchId, []);
-    const store = this.stores.get(matchId);
-    const event = { sequenceNumber: store.length + 1, matchId, eventType, timestamp: Date.now(), payload };
-    store.push(event);
-    return event;
-  }
+  beforeEach(() => {
+    replay = new EventReplayService();
+  });
 
-  getFullMatchReplay(matchId) {
-    return [...(this.stores.get(matchId) || [])];
-  }
+  it('appends monotonically sequenced events and returns full match replay', () => {
+    replay.appendEvent('m-1', 'MATCH_START', { arena: '3d-cyber' });
+    replay.appendEvent('m-1', 'KEY_STROKE', { char: 'c' });
+    replay.appendEvent('m-1', 'TEST_PASS', { duration: 120 });
 
-  replayFromSequence(matchId, fromSeq) {
-    return (this.stores.get(matchId) || []).filter(e => e.sequenceNumber >= fromSeq);
-  }
-}
+    const events = replay.getFullMatchReplay('m-1');
+    expect(events).toHaveLength(3);
+    expect(events[0].sequenceNumber).toBe(1);
+    expect(events[2].sequenceNumber).toBe(3);
+    expect(events[1].payload).toEqual({ char: 'c' });
+  });
 
-test('EventReplayService: stores monotonically sequenced events for full match replay', () => {
-  const replay = new EventReplayService();
-  replay.appendEvent('m-1', 'MATCH_START', { arena: '3d-cyber' });
-  replay.appendEvent('m-1', 'KEY_STROKE', { char: 'c' });
-  replay.appendEvent('m-1', 'TEST_PASS', { duration: 120 });
+  it('slices events starting at a given sequence number', () => {
+    replay.appendEvent('m-2', 'MATCH_START', {});
+    replay.appendEvent('m-2', 'KEY_STROKE', { char: 'a' });
+    replay.appendEvent('m-2', 'KEY_STROKE', { char: 'b' });
 
-  const events = replay.getFullMatchReplay('m-1');
-  assert.equal(events.length, 3);
-  assert.equal(events[0].sequenceNumber, 1);
-  assert.equal(events[2].sequenceNumber, 3);
+    const partial = replay.replayFromSequence('m-2', 2);
+    expect(partial.map((e) => e.sequenceNumber)).toEqual([2, 3]);
+  });
 
-  const partial = replay.replayFromSequence('m-1', 2);
-  assert.equal(partial.length, 2);
+  it('returns empty arrays for unknown matches and keeps returned arrays isolated', () => {
+    expect(replay.getFullMatchReplay('unknown')).toEqual([]);
+    expect(replay.replayFromSequence('unknown', 1)).toEqual([]);
+
+    replay.appendEvent('m-3', 'INIT', {});
+    const copy = replay.getFullMatchReplay('m-3');
+    copy.pop();
+    expect(replay.getFullMatchReplay('m-3')).toHaveLength(1);
+  });
 });
