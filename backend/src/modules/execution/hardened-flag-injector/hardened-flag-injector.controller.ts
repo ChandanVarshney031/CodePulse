@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { HardenedFlagInjectorService } from './hardened-flag-injector.service';
 import {
   HardenedFlagInjectorConfig,
@@ -32,7 +35,9 @@ import {
   HardenedFlagInjectorSeverity,
 } from './hardened-flag-injector.types';
 
-@Controller('api/v1/execution/hardened-flag-injector')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('execution/hardened-flag-injector')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class HardenedFlagInjectorController {
   constructor(private readonly service: HardenedFlagInjectorService) {}

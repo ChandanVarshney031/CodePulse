@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { VirtualFileSystemService } from './virtual-file-system.service';
 import {
   VirtualFileSystemConfig,
@@ -32,7 +35,9 @@ import {
   VirtualFileSystemSeverity,
 } from './virtual-file-system.types';
 
-@Controller('api/v1/execution/virtual-file-system')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('execution/virtual-file-system')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class VirtualFileSystemController {
   constructor(private readonly service: VirtualFileSystemService) {}

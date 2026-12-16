@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { CgroupTelemetryExporterService } from './cgroup-telemetry-exporter.service';
 import {
   CgroupTelemetryExporterConfig,
@@ -32,7 +35,9 @@ import {
   CgroupTelemetryExporterSeverity,
 } from './cgroup-telemetry-exporter.types';
 
-@Controller('api/v1/execution/cgroup-telemetry-exporter')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('execution/cgroup-telemetry-exporter')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class CgroupTelemetryExporterController {
   constructor(private readonly service: CgroupTelemetryExporterService) {}

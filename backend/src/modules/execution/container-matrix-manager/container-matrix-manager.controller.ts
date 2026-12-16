@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { ContainerMatrixManagerService } from './container-matrix-manager.service';
 import {
   ContainerMatrixManagerConfig,
@@ -32,7 +35,9 @@ import {
   ContainerMatrixManagerSeverity,
 } from './container-matrix-manager.types';
 
-@Controller('api/v1/execution/container-matrix-manager')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('execution/container-matrix-manager')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class ContainerMatrixManagerController {
   constructor(private readonly service: ContainerMatrixManagerService) {}

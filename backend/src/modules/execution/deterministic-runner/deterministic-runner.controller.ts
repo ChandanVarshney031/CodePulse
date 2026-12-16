@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { DeterministicRunnerService } from './deterministic-runner.service';
 import {
   DeterministicRunnerConfig,
@@ -32,7 +35,9 @@ import {
   DeterministicRunnerSeverity,
 } from './deterministic-runner.types';
 
-@Controller('api/v1/execution/deterministic-runner')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('execution/deterministic-runner')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class DeterministicRunnerController {
   constructor(private readonly service: DeterministicRunnerService) {}

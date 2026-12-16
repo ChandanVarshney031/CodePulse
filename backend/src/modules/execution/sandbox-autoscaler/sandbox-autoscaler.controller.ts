@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { SandboxAutoscalerService } from './sandbox-autoscaler.service';
 import {
   SandboxAutoscalerConfig,
@@ -32,7 +35,9 @@ import {
   SandboxAutoscalerSeverity,
 } from './sandbox-autoscaler.types';
 
-@Controller('api/v1/execution/sandbox-autoscaler')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('execution/sandbox-autoscaler')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class SandboxAutoscalerController {
   constructor(private readonly service: SandboxAutoscalerService) {}

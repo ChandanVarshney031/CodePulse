@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { PosixIntervalTimerService } from './posix-interval-timer.service';
 import {
   PosixIntervalTimerConfig,
@@ -32,7 +35,9 @@ import {
   PosixIntervalTimerSeverity,
 } from './posix-interval-timer.types';
 
-@Controller('api/v1/execution/posix-interval-timer')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('execution/posix-interval-timer')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class PosixIntervalTimerController {
   constructor(private readonly service: PosixIntervalTimerService) {}

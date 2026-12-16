@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { OomWatchdogService } from './oom-watchdog.service';
 import {
   OomWatchdogConfig,
@@ -32,7 +35,9 @@ import {
   OomWatchdogSeverity,
 } from './oom-watchdog.types';
 
-@Controller('api/v1/execution/oom-watchdog')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('execution/oom-watchdog')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class OomWatchdogController {
   constructor(private readonly service: OomWatchdogService) {}

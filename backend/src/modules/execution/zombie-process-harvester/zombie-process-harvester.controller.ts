@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { ZombieProcessHarvesterService } from './zombie-process-harvester.service';
 import {
   ZombieProcessHarvesterConfig,
@@ -32,7 +35,9 @@ import {
   ZombieProcessHarvesterSeverity,
 } from './zombie-process-harvester.types';
 
-@Controller('api/v1/execution/zombie-process-harvester')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('execution/zombie-process-harvester')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class ZombieProcessHarvesterController {
   constructor(private readonly service: ZombieProcessHarvesterService) {}

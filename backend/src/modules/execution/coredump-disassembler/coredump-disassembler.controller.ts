@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { CoredumpDisassemblerService } from './coredump-disassembler.service';
 import {
   CoredumpDisassemblerConfig,
@@ -32,7 +35,9 @@ import {
   CoredumpDisassemblerSeverity,
 } from './coredump-disassembler.types';
 
-@Controller('api/v1/execution/coredump-disassembler')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('execution/coredump-disassembler')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class CoredumpDisassemblerController {
   constructor(private readonly service: CoredumpDisassemblerService) {}

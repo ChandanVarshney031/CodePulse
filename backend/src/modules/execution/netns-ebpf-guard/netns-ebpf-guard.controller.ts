@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { NetnsEbpfGuardService } from './netns-ebpf-guard.service';
 import {
   NetnsEbpfGuardConfig,
@@ -32,7 +35,9 @@ import {
   NetnsEbpfGuardSeverity,
 } from './netns-ebpf-guard.types';
 
-@Controller('api/v1/execution/netns-ebpf-guard')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('execution/netns-ebpf-guard')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class NetnsEbpfGuardController {
   constructor(private readonly service: NetnsEbpfGuardService) {}
