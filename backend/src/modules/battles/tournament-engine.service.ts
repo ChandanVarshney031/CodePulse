@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -106,7 +107,7 @@ export class TournamentEngineService {
       throw new BadRequestException('A tournament must have at least 2 participants');
     }
 
-    const id = `tourn_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const id = `tourn_${Date.now()}_${randomUUID()}`;
     const participantsMap = new Map<string, ParticipantRecord>();
 
     dto.participants.forEach((p, idx) => {

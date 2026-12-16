@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { BattleHighlightProps } from '../../remotion/BattleHighlightComposition';
 import { VideoHighlightFormat, HighlightMetadata } from './dto/video-highlight.dto';
@@ -151,7 +152,7 @@ export class VideoHighlightService {
     const height = isVertical ? 1920 : 1080;
 
     // Simulate high-performance Remotion headless video composition
-    const highlightId = `hl_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const highlightId = `hl_${Date.now()}_${randomUUID()}`;
     const s3BucketUrl = process.env.HIGHLIGHT_S3_BUCKET || 'https://assets.codepulse.io/highlights';
     const videoUrl = `${s3BucketUrl}/${battleId}_${format.toLowerCase()}_${highlightId}.mp4`;
 

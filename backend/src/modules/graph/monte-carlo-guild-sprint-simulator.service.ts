@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 
 export interface SimulationResult {
@@ -20,7 +21,7 @@ export class MonteCarloGuildSprintSimulatorService {
     for (let t = 0; t < trials; t++) {
       let simPoints = 0;
       for (let d = 0; d < remainingDays; d++) {
-        const randIdx = Math.floor(Math.random() * historicalDailyPoints.length);
+        const randIdx = randomInt(0, historicalDailyPoints.length);
         simPoints += historicalDailyPoints[randIdx];
       }
       totalCompleted += simPoints;

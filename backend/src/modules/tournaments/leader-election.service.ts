@@ -1,3 +1,4 @@
+import { randomInt, randomUUID } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -48,8 +49,8 @@ export class LeaderElectionService implements OnModuleInit, OnModuleDestroy {
   private messageSender?: (message: BullyMessage) => Promise<boolean>;
 
   constructor(@Optional() config?: BullyElectionConfig) {
-    this.localNodeId = config?.localNodeId ?? process.env.POD_NAME ?? `tourney-node-${Math.random().toString(36).substring(2, 8)}`;
-    this.priority = config?.priority ?? Math.floor(Math.random() * 1000) + 1;
+    this.localNodeId = config?.localNodeId ?? process.env.POD_NAME ?? `tourney-node-${randomUUID()}`;
+    this.priority = config?.priority ?? randomInt(1, 1001);
     this.heartbeatIntervalMs = config?.heartbeatIntervalMs ?? 100;
     this.leaseDurationMs = config?.leaseDurationMs ?? 400;
     this.electionTimeoutMs = config?.electionTimeoutMs ?? 250; // <300ms SLA

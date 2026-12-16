@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -267,7 +268,7 @@ export class TerritoryConquestService {
     message: string;
   }): ClanChatEntry {
     const entry: ClanChatEntry = {
-      id: `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: `chat-${Date.now()}-${randomUUID()}`,
       guildId: params.guildId,
       senderId: params.senderId,
       senderName: params.senderName,
