@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 export interface CacheInvalidationMessage {
   pattern: string; // e.g. "user:123" or "guild:*"
   timestamp: number;
@@ -13,7 +15,7 @@ export class CacheInvalidationFanoutService {
   private readonly l1Cache = new Map<string, { value: any; expiry: number }>();
   private readonly pubSubListeners = new Set<(msg: CacheInvalidationMessage) => void>();
 
-  constructor(nodeId = `node-${Math.random().toString(36).substring(2, 7)}`) {
+  constructor(nodeId = `node-${randomUUID()}`) {
     this.nodeId = nodeId;
   }
 

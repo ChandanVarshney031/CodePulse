@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import * as zlib from 'zlib';
 import * as v8 from 'v8';
@@ -118,7 +119,7 @@ export class AutonomousMemoryLeakDetectorService implements OnModuleInit, OnModu
   public triggerAutonomousSnapshot(currentSample: MemorySample): HeapSnapshotResult {
     this.isSnapshotInProgress = true;
     try {
-      const snapshotId = `heap-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+      const snapshotId = `heap-${Date.now()}-${randomUUID()}`;
       
       // Generate synthetic or v8 snapshot metadata payload
       const dummyHeapData = Buffer.from(`{"snapshot": "${snapshotId}", "heapUsed": ${currentSample.heapUsedMb}}`, 'utf8');

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { AsyncLocalStorage } from 'async_hooks';
 
@@ -81,7 +82,7 @@ export class UnhandledRejectionGuardrailService implements OnModuleInit, OnModul
    */
   public handleRejection(error: any, isFatal = false): RejectionDiagnostic {
     const context = this.asyncLocalStorage.getStore();
-    const id = `rej-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const id = `rej-${Date.now()}-${randomUUID()}`;
     const errorName = error?.name || (error instanceof Error ? error.constructor.name : 'UnhandledRejection');
     const errorMessage = error?.message || String(error);
     const stackTrace = error?.stack;

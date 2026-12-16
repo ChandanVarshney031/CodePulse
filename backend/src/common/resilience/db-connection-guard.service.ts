@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 
 export type QueryPriority = 'CRITICAL' | 'USER_FACING' | 'BACKGROUND_ANALYTICS';
@@ -50,7 +51,7 @@ export class DbConnectionGuardService {
     action: () => Promise<T>,
   ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
-      const queryId = `query-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+      const queryId = `query-${Date.now()}-${randomUUID()}`;
       const item: QueuedQuery<T> = {
         id: queryId,
         priority,
