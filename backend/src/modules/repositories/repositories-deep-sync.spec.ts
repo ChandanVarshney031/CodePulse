@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { RepositoriesService } from './repositories.service';
 import { GitTreeService } from './git-tree.service';
 import { QualityScorecardService } from './quality-scorecard.service';
@@ -36,7 +36,9 @@ describe('Repositories Deep Sync & Git Tree Scorecard (#6799)', () => {
 
     repositoriesService = module.get<RepositoriesService>(RepositoriesService);
     gitTreeService = module.get<GitTreeService>(GitTreeService);
-    qualityScorecardService = module.get<QualityScorecardService>(QualityScorecardService);
+    qualityScorecardService = module.get<QualityScorecardService>(
+      QualityScorecardService,
+    );
   });
 
   describe('GitTreeService', () => {
@@ -47,7 +49,12 @@ describe('Repositories Deep Sync & Git Tree Scorecard (#6799)', () => {
     });
 
     it('should return fallback tree when external API fails or is unconfigured', async () => {
-      const result = await gitTreeService.getRepositoryTree('owner/test-repo', 'main', undefined, 3);
+      const result = await gitTreeService.getRepositoryTree(
+        'owner/test-repo',
+        'main',
+        undefined,
+        3,
+      );
       expect(result.sha).toBe('main');
       expect(result.tree.length).toBeGreaterThan(0);
       expect(result.tree.some((n) => n.path === 'README.md')).toBe(true);
@@ -55,7 +62,12 @@ describe('Repositories Deep Sync & Git Tree Scorecard (#6799)', () => {
     });
 
     it('should filter tree nodes by depth correctly', async () => {
-      const result = await gitTreeService.getRepositoryTree('owner/test-repo', 'main', undefined, 1);
+      const result = await gitTreeService.getRepositoryTree(
+        'owner/test-repo',
+        'main',
+        undefined,
+        1,
+      );
       // All paths at depth 1 should have no slashes
       const hasDeepSlash = result.tree.some((n) => n.path.includes('/'));
       expect(hasDeepSlash).toBe(false);
@@ -65,24 +77,55 @@ describe('Repositories Deep Sync & Git Tree Scorecard (#6799)', () => {
   describe('QualityScorecardService', () => {
     it('should compute an A+ grade for a complete repo with tests, CI, and docs', async () => {
       const mockNodes = [
-        { path: 'README.md', mode: '100644', type: 'blob' as const, sha: '1', size: 1500 },
+        {
+          path: 'README.md',
+          mode: '100644',
+          type: 'blob' as const,
+          sha: '1',
+          size: 1500,
+        },
         { path: 'LICENSE', mode: '100644', type: 'blob' as const, sha: '2' },
-        { path: 'CONTRIBUTING.md', mode: '100644', type: 'blob' as const, sha: '3' },
-        { path: 'jest.config.ts', mode: '100644', type: 'blob' as const, sha: '4' },
-        { path: 'src/app.spec.ts', mode: '100644', type: 'blob' as const, sha: '5' },
-        { path: 'src/service.spec.ts', mode: '100644', type: 'blob' as const, sha: '6' },
-        { path: '.github/workflows/ci.yml', mode: '100644', type: 'blob' as const, sha: '7' },
+        {
+          path: 'CONTRIBUTING.md',
+          mode: '100644',
+          type: 'blob' as const,
+          sha: '3',
+        },
+        {
+          path: 'jest.config.ts',
+          mode: '100644',
+          type: 'blob' as const,
+          sha: '4',
+        },
+        {
+          path: 'src/app.spec.ts',
+          mode: '100644',
+          type: 'blob' as const,
+          sha: '5',
+        },
+        {
+          path: 'src/service.spec.ts',
+          mode: '100644',
+          type: 'blob' as const,
+          sha: '6',
+        },
+        {
+          path: '.github/workflows/ci.yml',
+          mode: '100644',
+          type: 'blob' as const,
+          sha: '7',
+        },
       ];
 
-      mockPrismaService.repositoryQualityScorecard.upsert.mockImplementation(({ create }) =>
-        Promise.resolve(create),
+      mockPrismaService.repositoryQualityScorecard.upsert.mockImplementation(
+        ({ create }) => Promise.resolve(create),
       );
 
       const scorecard = await qualityScorecardService.evaluateRepositoryQuality(
         'repo-123',
         mockNodes,
         250, // high commits
-        5,   // low issues
+        5, // low issues
       );
 
       expect(scorecard.hasLicense).toBe(true);
@@ -94,12 +137,18 @@ describe('Repositories Deep Sync & Git Tree Scorecard (#6799)', () => {
 
     it('should assign lower grades (C or D) for repos missing tests and CI/CD', async () => {
       const sparseNodes = [
-        { path: 'README.md', mode: '100644', type: 'blob' as const, sha: '1', size: 100 },
+        {
+          path: 'README.md',
+          mode: '100644',
+          type: 'blob' as const,
+          sha: '1',
+          size: 100,
+        },
         { path: 'index.js', mode: '100644', type: 'blob' as const, sha: '2' },
       ];
 
-      mockPrismaService.repositoryQualityScorecard.upsert.mockImplementation(({ create }) =>
-        Promise.resolve(create),
+      mockPrismaService.repositoryQualityScorecard.upsert.mockImplementation(
+        ({ create }) => Promise.resolve(create),
       );
 
       const scorecard = await qualityScorecardService.evaluateRepositoryQuality(
@@ -134,15 +183,22 @@ describe('Repositories Deep Sync & Git Tree Scorecard (#6799)', () => {
         repoUpdatedAt: new Date(),
       });
 
-      mockPrismaService.repositoryQualityScorecard.upsert.mockImplementation(({ create }) =>
-        Promise.resolve(create),
+      mockPrismaService.repositoryQualityScorecard.upsert.mockImplementation(
+        ({ create }) => Promise.resolve(create),
       );
 
-      const result = await repositoriesService.syncRepository('usr-1', 'repo-abc');
+      const result = await repositoriesService.syncRepository(
+        'usr-1',
+        'repo-abc',
+      );
 
       expect(result.success).toBe(true);
       expect(result.repository).toBeDefined();
       expect(result.scorecard).toBeDefined();
+      expect(result.scorecard).not.toBeNull();
+      if (!result.scorecard) {
+        throw new Error('Expected repository quality scorecard to be defined');
+      }
       expect(result.scorecard.overallScore).toBeGreaterThanOrEqual(0);
     });
 

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { Test, TestingModule } from '@nestjs/testing';
 import { DeveloperGraphService } from './developer-graph.service';
 import { GraphController } from './graph.controller';
@@ -12,13 +11,37 @@ import {
   GraphSyncAction,
 } from './dto/graph-query.dto';
 
+interface MockGraphPrisma {
+  follows: {
+    create: jest.Mock<
+      Promise<{ followerId: string; followingId: string; createdAt: Date }>,
+      [{ data: { followerId: string; followingId: string } }]
+    >;
+    delete: jest.Mock<
+      Promise<{ followerId: string; followingId: string }>,
+      [
+        {
+          where: {
+            followerId_followingId: { followerId: string; followingId: string };
+          };
+        },
+      ]
+    >;
+    findMany: jest.Mock<Promise<unknown[]>, []>;
+  };
+  activity: {
+    findMany: jest.Mock<Promise<unknown[]>, []>;
+    count: jest.Mock<Promise<number>, []>;
+  };
+}
+
 describe('DeveloperGraphService & Graph Engine Suite', () => {
   let graphService: DeveloperGraphService;
   let graphController: GraphController;
   let graphSyncWorker: GraphSyncWorker;
   let friendsService: FriendsService;
   let friendsController: FriendsController;
-  let mockPrisma: Partial<PrismaService>;
+  let mockPrisma: MockGraphPrisma;
 
   beforeEach(async () => {
     mockPrisma = {
@@ -46,11 +69,11 @@ describe('DeveloperGraphService & Graph Engine Suite', () => {
             }),
         ),
         findMany: jest.fn(() => Promise.resolve([])),
-      } as unknown as PrismaService['follows'],
+      },
       activity: {
         findMany: jest.fn(() => Promise.resolve([])),
         count: jest.fn(() => Promise.resolve(0)),
-      } as unknown as PrismaService['activity'],
+      },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -129,16 +152,40 @@ describe('DeveloperGraphService & Graph Engine Suite', () => {
       });
 
       // Link weighted relationships
-      await graphService.upsertContributedToEdge('dev-alice', 'repo-hyper', 45, 1200);
-      await graphService.upsertCollaboratesWithEdge('dev-alice', 'dev-bob', 8, 3);
-      await graphService.upsertMasteredEdge('dev-alice', 'skill-rust', 'Master', 98);
-      await graphService.upsertSolvedEdge('dev-alice', 'chal-lockfree', 100, 22);
+      await graphService.upsertContributedToEdge(
+        'dev-alice',
+        'repo-hyper',
+        45,
+        1200,
+      );
+      await graphService.upsertCollaboratesWithEdge(
+        'dev-alice',
+        'dev-bob',
+        8,
+        3,
+      );
+      await graphService.upsertMasteredEdge(
+        'dev-alice',
+        'skill-rust',
+        'Master',
+        98,
+      );
+      await graphService.upsertSolvedEdge(
+        'dev-alice',
+        'chal-lockfree',
+        100,
+        22,
+      );
       await graphService.upsertEarnedEdge('dev-alice', 'badge-rustacean');
 
       // Backward compatibility edges
       await graphService.upsertFollowsEdge('dev-alice', 'dev-bob');
       await graphService.addProficiencyEdge('dev-bob', 'Rust', 'Intermediate');
-      await graphService.addGuildMembershipEdge('dev-alice', 'guild-rust', 'Rust Guild');
+      await graphService.addGuildMembershipEdge(
+        'dev-alice',
+        'guild-rust',
+        'Rust Guild',
+      );
     });
   });
 
@@ -154,8 +201,12 @@ describe('DeveloperGraphService & Graph Engine Suite', () => {
         .limit(10)
         .build();
 
-      expect(query.cypher).toContain('MATCH (d:Developer)-[r:MASTERED]->(s:Skill)');
-      expect(query.cypher).toContain('WHERE s.name = $skillName AND r.score >= $minScore');
+      expect(query.cypher).toContain(
+        'MATCH (d:Developer)-[r:MASTERED]->(s:Skill)',
+      );
+      expect(query.cypher).toContain(
+        'WHERE s.name = $skillName AND r.score >= $minScore',
+      );
       expect(query.cypher).toContain('RETURN d.username, s.name, r.score');
       expect(query.cypher).toContain('ORDER BY r.score DESC');
       expect(query.cypher).toContain('LIMIT 10');
@@ -196,11 +247,24 @@ describe('DeveloperGraphService & Graph Engine Suite', () => {
 
   describe('Personalized Recommendations: Peers, Mentors & Projects', () => {
     beforeEach(async () => {
-      await graphService.upsertDeveloperNode({ id: 'mentee_dan', username: 'dan' });
-      await graphService.upsertDeveloperNode({ id: 'mentor_sarah', username: 'sarah' });
-      await graphService.upsertDeveloperNode({ id: 'peer_elena', username: 'elena' });
+      await graphService.upsertDeveloperNode({
+        id: 'mentee_dan',
+        username: 'dan',
+      });
+      await graphService.upsertDeveloperNode({
+        id: 'mentor_sarah',
+        username: 'sarah',
+      });
+      await graphService.upsertDeveloperNode({
+        id: 'peer_elena',
+        username: 'elena',
+      });
 
-      await graphService.upsertSkillNode({ id: 'skill-k8s', name: 'Kubernetes', category: 'DevOps' });
+      await graphService.upsertSkillNode({
+        id: 'skill-k8s',
+        name: 'Kubernetes',
+        category: 'DevOps',
+      });
       await graphService.upsertRepositoryNode({
         id: 'repo-k8s-operator',
         name: 'codepulse/k8s-operator',
@@ -209,20 +273,49 @@ describe('DeveloperGraphService & Graph Engine Suite', () => {
       });
 
       // Sarah has Mastered Kubernetes (Master level, 95 score)
-      await graphService.upsertMasteredEdge('mentor_sarah', 'skill-k8s', 'Master', 95);
+      await graphService.upsertMasteredEdge(
+        'mentor_sarah',
+        'skill-k8s',
+        'Master',
+        95,
+      );
 
       // Sarah and Elena contribute to the repository
-      await graphService.upsertContributedToEdge('mentor_sarah', 'repo-k8s-operator', 30, 800);
-      await graphService.upsertContributedToEdge('peer_elena', 'repo-k8s-operator', 15, 400);
+      await graphService.upsertContributedToEdge(
+        'mentor_sarah',
+        'repo-k8s-operator',
+        30,
+        800,
+      );
+      await graphService.upsertContributedToEdge(
+        'peer_elena',
+        'repo-k8s-operator',
+        15,
+        400,
+      );
 
       // Dan collaborates with Elena
-      await graphService.upsertCollaboratesWithEdge('mentee_dan', 'peer_elena', 4, 1);
+      await graphService.upsertCollaboratesWithEdge(
+        'mentee_dan',
+        'peer_elena',
+        4,
+        1,
+      );
       // Elena collaborates with Sarah
-      await graphService.upsertCollaboratesWithEdge('peer_elena', 'mentor_sarah', 6, 2);
+      await graphService.upsertCollaboratesWithEdge(
+        'peer_elena',
+        'mentor_sarah',
+        6,
+        2,
+      );
     });
 
     it('recommends mentors who mastered desired skills within graph proximity', async () => {
-      const mentors = await graphService.getMentorRecommendations('mentee_dan', 'Kubernetes', 5);
+      const mentors = await graphService.getMentorRecommendations(
+        'mentee_dan',
+        'Kubernetes',
+        5,
+      );
 
       expect(mentors.length).toBeGreaterThan(0);
       const topMentor = mentors[0];
@@ -234,7 +327,10 @@ describe('DeveloperGraphService & Graph Engine Suite', () => {
     });
 
     it('recommends projects contributed to by graph collaborators', async () => {
-      const projects = await graphService.getProjectRecommendations('mentee_dan', 5);
+      const projects = await graphService.getProjectRecommendations(
+        'mentee_dan',
+        5,
+      );
 
       expect(projects.length).toBeGreaterThan(0);
       const topProject = projects[0];
@@ -249,7 +345,10 @@ describe('DeveloperGraphService & Graph Engine Suite', () => {
     beforeEach(async () => {
       await graphService.upsertDeveloperNode({ id: 'u1', username: 'user1' });
       await graphService.upsertDeveloperNode({ id: 'u2', username: 'user2' });
-      await graphService.upsertDeveloperNode({ id: 'influencer', username: 'influencer_dan' });
+      await graphService.upsertDeveloperNode({
+        id: 'influencer',
+        username: 'influencer_dan',
+      });
 
       await graphService.upsertFollowsEdge('u1', 'influencer');
       await graphService.upsertFollowsEdge('u2', 'influencer');
@@ -288,7 +387,10 @@ describe('DeveloperGraphService & Graph Engine Suite', () => {
       expect(result.success).toBe(true);
       expect(result.entityId).toBe('dev_synced_1');
 
-      const traversal = await graphService.traverse4DegreeNetwork('dev_synced_1', 1);
+      const traversal = await graphService.traverse4DegreeNetwork(
+        'dev_synced_1',
+        1,
+      );
       expect(traversal.nodesVisitedCount).toBeGreaterThanOrEqual(1);
     });
 
@@ -318,15 +420,25 @@ describe('DeveloperGraphService & Graph Engine Suite', () => {
         },
       });
 
-      const mentorRecs = await graphService.getMentorRecommendations('other_dev', 'Go', 5);
+      const mentorRecs = await graphService.getMentorRecommendations(
+        'other_dev',
+        'Go',
+        5,
+      );
       expect(mentorRecs.some((m) => m.mentor.id === 'dev_synced_1')).toBe(true);
     });
   });
 
   describe('GraphController REST Endpoints', () => {
     beforeEach(async () => {
-      await graphService.upsertDeveloperNode({ id: 'ctrl_user', username: 'ctrl_user' });
-      await graphService.upsertDeveloperNode({ id: 'ctrl_peer', username: 'ctrl_peer' });
+      await graphService.upsertDeveloperNode({
+        id: 'ctrl_user',
+        username: 'ctrl_user',
+      });
+      await graphService.upsertDeveloperNode({
+        id: 'ctrl_peer',
+        username: 'ctrl_peer',
+      });
       await graphService.upsertCollaboratesWithEdge('ctrl_user', 'ctrl_peer');
     });
 
@@ -394,19 +506,18 @@ describe('DeveloperGraphService & Graph Engine Suite', () => {
     });
 
     it('should trigger asynchronous graph sync when following a user via FriendsService', async () => {
-      const followResult = await friendsService.followUser('user-x', 'user-y');
-      expect(followResult).toBeDefined();
+      await expect(
+        friendsService.followUser('user-x', 'user-y'),
+      ).resolves.toBeDefined();
       expect(mockPrisma.follows?.create).toHaveBeenCalledWith({
         data: { followerId: 'user-x', followingId: 'user-y' },
       });
     });
 
     it('should trigger asynchronous graph sync when unfollowing a user via FriendsService', async () => {
-      const unfollowResult = await friendsService.unfollowUser(
-        'user-x',
-        'user-y',
-      );
-      expect(unfollowResult).toBeDefined();
+      await expect(
+        friendsService.unfollowUser('user-x', 'user-y'),
+      ).resolves.toBeDefined();
       expect(mockPrisma.follows?.delete).toHaveBeenCalledWith({
         where: {
           followerId_followingId: {
