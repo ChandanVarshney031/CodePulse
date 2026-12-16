@@ -1,33 +1,57 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { SpectatorFanoutService } from './spectator-fanout.service';
 
-class SpectatorFanoutService {
-  constructor() {
-    this.roomTrees = new Map();
-  }
+describe('SpectatorFanoutService', () => {
+  let fanout: SpectatorFanoutService;
 
-  registerNode(node) {
-    if (!this.roomTrees.has(node.roomId)) this.roomTrees.set(node.roomId, []);
-    this.roomTrees.get(node.roomId).push(node);
-  }
+  beforeEach(() => {
+    fanout = new SpectatorFanoutService();
+  });
 
-  broadcastToSpectators(roomId, update) {
-    const nodes = this.roomTrees.get(roomId) || [];
-    const viewers = nodes.reduce((sum, n) => sum + n.viewerCount, 0);
-    return { totalViewersReached: viewers, nodesCount: nodes.length };
-  }
+  it('broadcasts battle updates across registered fanout tree nodes', () => {
+    fanout.registerNode({
+      nodeId: 'node-1',
+      roomId: 'world-cup',
+      viewerCount: 5000,
+      capacity: 10000,
+    });
+    fanout.registerNode({
+      nodeId: 'node-2',
+      roomId: 'world-cup',
+      viewerCount: 6500,
+      capacity: 10000,
+    });
 
-  getViewerCount(roomId) {
-    return (this.roomTrees.get(roomId) || []).reduce((sum, n) => sum + n.viewerCount, 0);
-  }
-}
+    const res = fanout.broadcastToSpectators('world-cup', { leaderboard: [] });
+    expect(res).toEqual({
+      totalViewersReached: 11500,
+      nodesCount: 2,
+    });
+    expect(fanout.getViewerCount('world-cup')).toBe(11500);
+  });
 
-test('SpectatorFanoutService: broadcasts battle updates to 10,000+ viewers via tree nodes', () => {
-  const fanout = new SpectatorFanoutService();
-  fanout.registerNode({ nodeId: 'node-1', roomId: 'world-cup', viewerCount: 5000, capacity: 10000 });
-  fanout.registerNode({ nodeId: 'node-2', roomId: 'world-cup', viewerCount: 6500, capacity: 10000 });
+  it('isolates viewer counts per roomId', () => {
+    fanout.registerNode({
+      nodeId: 'node-a',
+      roomId: 'room-a',
+      viewerCount: 420,
+      capacity: 1000,
+    });
+    fanout.registerNode({
+      nodeId: 'node-b',
+      roomId: 'room-b',
+      viewerCount: 80,
+      capacity: 1000,
+    });
 
-  const res = fanout.broadcastToSpectators('world-cup', { leaderboard: [] });
-  assert.equal(res.totalViewersReached, 11500);
-  assert.equal(res.nodesCount, 2);
+    expect(fanout.getViewerCount('room-a')).toBe(420);
+    expect(fanout.getViewerCount('room-b')).toBe(80);
+  });
+
+  it('returns zero counts for rooms without registered nodes', () => {
+    expect(fanout.getViewerCount('missing-room')).toBe(0);
+    expect(fanout.broadcastToSpectators('missing-room', {})).toEqual({
+      totalViewersReached: 0,
+      nodesCount: 0,
+    });
+  });
 });
