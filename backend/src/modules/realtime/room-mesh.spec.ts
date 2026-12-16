@@ -1,43 +1,56 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { RoomMeshService } from './room-mesh.service';
 
-class RoomMeshService {
-  constructor() {
-    this.regionRouting = new Map();
-    this.meshEvents = [];
-    this.regionRouting.set('room-1', ['aws-us-east', 'aws-eu-west', 'gcp-asia-south']);
-  }
+describe('RoomMeshService', () => {
+  let mesh: RoomMeshService;
 
-  routeCrossRegion(event) {
-    const targets = this.regionRouting.get(event.roomId) || ['aws-us-east'];
-    const delivered = targets.filter(r => r !== event.originRegion);
-    this.meshEvents.push(event);
-    return { deliveredRegions: delivered, latencyMs: 14.2 };
-  }
+  beforeEach(() => {
+    mesh = new RoomMeshService();
+  });
 
-  registerRoom(roomId, regions) {
-    this.regionRouting.set(roomId, regions);
-  }
+  it('routes cross-region events for pre-registered global-battle-1 excluding originRegion', () => {
+    const res = mesh.routeCrossRegion({
+      eventId: 'evt-1',
+      roomId: 'global-battle-1',
+      originRegion: 'aws-us-east',
+      eventType: 'CODE_SUBMITTED',
+      payload: { score: 100 },
+      timestamp: Date.now(),
+    });
 
-  getEventCount() {
-    return this.meshEvents.length;
-  }
-}
+    expect(res.deliveredRegions).toEqual(['aws-eu-west', 'gcp-asia-south']);
+    expect(mesh.getEventCount()).toBe(1);
+  });
 
-test('RoomMeshService: routes battle room events across AWS and GCP multi-region nodes', () => {
-  const mesh = new RoomMeshService();
-  const event = {
-    eventId: 'evt-1',
-    roomId: 'room-1',
-    originRegion: 'aws-us-east',
-    eventType: 'CODE_SUBMITTED',
-    payload: { score: 100 },
-    timestamp: Date.now()
-  };
+  it('supports custom room registration and multi-region fanout', () => {
+    mesh.registerRoom('room-1', [
+      'aws-us-east',
+      'aws-eu-west',
+      'gcp-asia-south',
+    ]);
 
-  const res = mesh.routeCrossRegion(event);
-  assert.equal(res.deliveredRegions.length, 2);
-  assert.ok(res.deliveredRegions.includes('aws-eu-west'));
-  assert.ok(res.deliveredRegions.includes('gcp-asia-south'));
-  assert.equal(mesh.getEventCount(), 1);
+    const res = mesh.routeCrossRegion({
+      eventId: 'evt-2',
+      roomId: 'room-1',
+      originRegion: 'gcp-asia-south',
+      eventType: 'MATCH_READY',
+      payload: {},
+      timestamp: Date.now(),
+    });
+
+    expect(res.deliveredRegions).toEqual(['aws-us-east', 'aws-eu-west']);
+    expect(mesh.getEventCount()).toBe(1);
+  });
+
+  it('falls back to default aws-us-east target for unregistered rooms', () => {
+    const res = mesh.routeCrossRegion({
+      eventId: 'evt-3',
+      roomId: 'unregistered-room',
+      originRegion: 'aws-eu-west',
+      eventType: 'PING',
+      payload: {},
+      timestamp: Date.now(),
+    });
+
+    expect(res.deliveredRegions).toEqual(['aws-us-east']);
+  });
 });
