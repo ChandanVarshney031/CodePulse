@@ -1,67 +1,50 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { StreamChunk } from '../../../src/types/backend';
+import { StreamRunnerService } from './stream-runner.service';
 
-class StreamRunnerService {
-  constructor() {
-    this.streams = new Map();
-    this.subscribers = new Map();
-  }
+describe('StreamRunnerService', () => {
+  let runner: StreamRunnerService;
 
-  createStreamBuffer(executionId, maxChunkBytes = 4096) {
-    const buffer = { executionId, chunks: [], maxChunkBytes };
-    this.streams.set(executionId, buffer);
-    return buffer;
-  }
+  beforeEach(() => {
+    runner = new StreamRunnerService();
+  });
 
-  pushStdout(executionId, data) {
-    return this.pushChunk(executionId, { stream: 'stdout', data, timestamp: Date.now() });
-  }
+  it('buffers stdout/stderr chunks and delivers them to real-time subscribers', () => {
+    const execId = 'exec-123';
+    const received: StreamChunk[] = [];
 
-  pushStderr(executionId, data) {
-    return this.pushChunk(executionId, { stream: 'stderr', data, timestamp: Date.now() });
-  }
+    const unsubscribe = runner.subscribeStream(execId, (chunk) => {
+      received.push(chunk);
+    });
+    expect(runner.pushStdout(execId, 'Compiling program...\n')).toBe(true);
+    expect(runner.pushStderr(execId, 'Warning: unused variable\n')).toBe(true);
 
-  pushChunk(executionId, chunk) {
-    let buf = this.streams.get(executionId);
-    if (!buf) buf = this.createStreamBuffer(executionId);
-    buf.chunks.push(chunk);
-    const listeners = this.subscribers.get(executionId);
-    if (listeners) listeners.forEach(fn => fn(chunk));
-    return true;
-  }
+    expect(received).toHaveLength(2);
+    expect(received[0]).toMatchObject({
+      stream: 'stdout',
+      data: 'Compiling program...\n',
+    });
+    expect(received[1]).toMatchObject({
+      stream: 'stderr',
+      data: 'Warning: unused variable\n',
+    });
 
-  flushToWebSocket(executionId) {
-    const buf = this.streams.get(executionId);
-    if (!buf) return [];
-    const flushed = [...buf.chunks];
-    buf.chunks = [];
-    return flushed;
-  }
+    unsubscribe();
+    runner.pushStdout(execId, 'After unsubscribe\n');
+    expect(received).toHaveLength(2);
+  });
 
-  subscribeStream(executionId, listener) {
-    if (!this.subscribers.has(executionId)) this.subscribers.set(executionId, []);
-    this.subscribers.get(executionId).push(listener);
-    return () => {
-      this.subscribers.set(executionId, this.subscribers.get(executionId).filter(l => l !== listener));
-    };
-  }
-}
+  it('flushes buffered chunks to WebSocket and drains the buffer', () => {
+    const execId = 'exec-456';
+    runner.createStreamBuffer(execId, 8192);
+    runner.pushStdout(execId, 'line 1\n');
+    runner.pushStderr(execId, 'err 1\n');
 
-test('StreamRunnerService: buffers stdout/stderr and triggers real-time subscribers', () => {
-  const runner = new StreamRunnerService();
-  const execId = 'exec-123';
-  const received = [];
+    const flushed = runner.flushToWebSocket(execId);
+    expect(flushed).toHaveLength(2);
+    expect(runner.flushToWebSocket(execId)).toEqual([]);
+  });
 
-  const unsub = runner.subscribeStream(execId, (chunk) => received.push(chunk));
-  runner.pushStdout(execId, 'Compiling program...\n');
-  runner.pushStderr(execId, 'Warning: unused variable\n');
-
-  assert.equal(received.length, 2);
-  assert.equal(received[0].stream, 'stdout');
-  assert.equal(received[1].stream, 'stderr');
-
-  const flushed = runner.flushToWebSocket(execId);
-  assert.equal(flushed.length, 2);
-  assert.equal(runner.flushToWebSocket(execId).length, 0);
-  unsub();
+  it('returns an empty array when flushing an unknown execution ID', () => {
+    expect(runner.flushToWebSocket('unknown-exec')).toEqual([]);
+  });
 });
