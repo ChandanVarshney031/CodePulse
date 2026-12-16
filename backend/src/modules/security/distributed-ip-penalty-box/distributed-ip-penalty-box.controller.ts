@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { DistributedIpPenaltyBoxService } from './distributed-ip-penalty-box.service';
 import {
   DistributedIpPenaltyBoxConfig,
@@ -32,7 +35,9 @@ import {
   DistributedIpPenaltyBoxSeverity,
 } from './distributed-ip-penalty-box.types';
 
-@Controller('api/v1/security/distributed-ip-penalty-box')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/distributed-ip-penalty-box')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class DistributedIpPenaltyBoxController {
   constructor(private readonly service: DistributedIpPenaltyBoxService) {}

@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { HighspeedGitCommitSecretService } from './highspeed-git-commit-secret.service';
 import {
   HighspeedGitCommitSecretConfig,
@@ -32,7 +35,9 @@ import {
   HighspeedGitCommitSecretSeverity,
 } from './highspeed-git-commit-secret.types';
 
-@Controller('api/v1/security/highspeed-git-commit-secret')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/highspeed-git-commit-secret')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class HighspeedGitCommitSecretController {
   constructor(private readonly service: HighspeedGitCommitSecretService) {}

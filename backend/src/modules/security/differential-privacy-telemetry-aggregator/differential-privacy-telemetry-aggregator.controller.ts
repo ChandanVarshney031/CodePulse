@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { DifferentialPrivacyTelemetryAggregatorService } from './differential-privacy-telemetry-aggregator.service';
 import {
   DifferentialPrivacyTelemetryAggregatorConfig,
@@ -32,7 +35,9 @@ import {
   DifferentialPrivacyTelemetryAggregatorSeverity,
 } from './differential-privacy-telemetry-aggregator.types';
 
-@Controller('api/v1/security/differential-privacy-telemetry-aggregator')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/differential-privacy-telemetry-aggregator')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class DifferentialPrivacyTelemetryAggregatorController {
   constructor(private readonly service: DifferentialPrivacyTelemetryAggregatorService) {}

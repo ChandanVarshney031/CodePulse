@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { SqlNosqlAstTaintService } from './sql-nosql-ast-taint.service';
 import {
   SqlNosqlAstTaintConfig,
@@ -32,7 +35,9 @@ import {
   SqlNosqlAstTaintSeverity,
 } from './sql-nosql-ast-taint.types';
 
-@Controller('api/v1/security/sql-nosql-ast-taint')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/sql-nosql-ast-taint')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class SqlNosqlAstTaintController {
   constructor(private readonly service: SqlNosqlAstTaintService) {}

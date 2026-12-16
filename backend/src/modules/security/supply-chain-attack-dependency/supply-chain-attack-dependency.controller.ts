@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { SupplyChainAttackDependencyService } from './supply-chain-attack-dependency.service';
 import {
   SupplyChainAttackDependencyConfig,
@@ -32,7 +35,9 @@ import {
   SupplyChainAttackDependencySeverity,
 } from './supply-chain-attack-dependency.types';
 
-@Controller('api/v1/security/supply-chain-attack-dependency')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/supply-chain-attack-dependency')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class SupplyChainAttackDependencyController {
   constructor(private readonly service: SupplyChainAttackDependencyService) {}

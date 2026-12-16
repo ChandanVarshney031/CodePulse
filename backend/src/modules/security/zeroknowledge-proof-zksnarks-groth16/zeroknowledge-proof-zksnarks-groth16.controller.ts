@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { ZeroknowledgeProofZksnarksGroth16Service } from './zeroknowledge-proof-zksnarks-groth16.service';
 import {
   ZeroknowledgeProofZksnarksGroth16Config,
@@ -32,7 +35,9 @@ import {
   ZeroknowledgeProofZksnarksGroth16Severity,
 } from './zeroknowledge-proof-zksnarks-groth16.types';
 
-@Controller('api/v1/security/zeroknowledge-proof-zksnarks-groth16')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/zeroknowledge-proof-zksnarks-groth16')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class ZeroknowledgeProofZksnarksGroth16Controller {
   constructor(private readonly service: ZeroknowledgeProofZksnarksGroth16Service) {}

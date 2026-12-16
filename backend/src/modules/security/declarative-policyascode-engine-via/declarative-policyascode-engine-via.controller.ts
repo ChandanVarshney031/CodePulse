@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { DeclarativePolicyascodeEngineViaService } from './declarative-policyascode-engine-via.service';
 import {
   DeclarativePolicyascodeEngineViaConfig,
@@ -32,7 +35,9 @@ import {
   DeclarativePolicyascodeEngineViaSeverity,
 } from './declarative-policyascode-engine-via.types';
 
-@Controller('api/v1/security/declarative-policyascode-engine-via')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/declarative-policyascode-engine-via')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class DeclarativePolicyascodeEngineViaController {
   constructor(private readonly service: DeclarativePolicyascodeEngineViaService) {}

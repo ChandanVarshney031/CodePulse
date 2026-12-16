@@ -17,8 +17,11 @@ import {
   HttpStatus,
   ValidationPipe,
   UsePipes,
+  UseGuards,
   Header,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { ContinuousKeystrokeDynamicsBehavioralService } from './continuous-keystroke-dynamics-behavioral.service';
 import {
   ContinuousKeystrokeDynamicsBehavioralConfig,
@@ -32,7 +35,9 @@ import {
   ContinuousKeystrokeDynamicsBehavioralSeverity,
 } from './continuous-keystroke-dynamics-behavioral.types';
 
-@Controller('api/v1/security/continuous-keystroke-dynamics-behavioral')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+@Controller('security/continuous-keystroke-dynamics-behavioral')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class ContinuousKeystrokeDynamicsBehavioralController {
   constructor(private readonly service: ContinuousKeystrokeDynamicsBehavioralService) {}
