@@ -1,50 +1,83 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { PresenceBroadcastService } from './presence-broadcast.service';
 
-class PresenceBroadcastService {
-  constructor() {
-    this.roomCursors = new Map();
-    this.lastBroadcastTime = new Map();
-  }
+describe('PresenceBroadcastService', () => {
+  let presence: PresenceBroadcastService;
 
-  updateCursor(cursor) {
-    const now = Date.now();
-    const lastTime = this.lastBroadcastTime.get(cursor.userId) || 0;
-    if (now - lastTime < 30) return false;
+  beforeEach(() => {
+    presence = new PresenceBroadcastService();
+  });
 
-    if (!this.roomCursors.has(cursor.roomId)) {
-      this.roomCursors.set(cursor.roomId, new Map());
-    }
-    this.roomCursors.get(cursor.roomId).set(cursor.userId, { ...cursor, updatedAt: now });
-    this.lastBroadcastTime.set(cursor.userId, now);
-    return true;
-  }
+  afterEach(() => {
+    jest.useRealTimers();
+  });
 
-  getRoomPresence(roomId) {
-    const room = this.roomCursors.get(roomId);
-    if (!room) return [];
-    return Array.from(room.values());
-  }
+  it('tracks room presence and throttles cursor updates within the 33ms (30Hz) window', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-08T00:00:00.000Z'));
 
-  removeUser(roomId, userId) {
-    const room = this.roomCursors.get(roomId);
-    if (!room) return false;
-    return room.delete(userId);
-  }
-}
+    const initial = {
+      userId: 'u1',
+      roomId: 'r1',
+      line: 12,
+      column: 4,
+      updatedAt: Date.now(),
+    };
 
-test('PresenceBroadcastService: throttles cursor broadcast to 30Hz and tracks coordinates', () => {
-  const presence = new PresenceBroadcastService();
-  const c1 = { userId: 'u1', roomId: 'r1', line: 12, column: 4 };
+    expect(presence.updateCursor(initial)).toBe(true);
+    expect(
+      presence.updateCursor({ ...initial, line: 13, updatedAt: Date.now() }),
+    ).toBe(false);
 
-  const res1 = presence.updateCursor(c1);
-  assert.equal(res1, true);
+    jest.advanceTimersByTime(34);
+    expect(
+      presence.updateCursor({ ...initial, line: 14, updatedAt: Date.now() }),
+    ).toBe(true);
 
-  // Immediate update within 30ms should throttle
-  const res2 = presence.updateCursor(c1);
-  assert.equal(res2, false);
+    const cursors = presence.getRoomPresence('r1');
+    expect(cursors).toHaveLength(1);
+    expect(cursors[0]).toMatchObject({ userId: 'u1', line: 14, column: 4 });
+  });
 
-  const cursors = presence.getRoomPresence('r1');
-  assert.equal(cursors.length, 1);
-  assert.equal(cursors[0].line, 12);
+  it('removes users cleanly and handles empty/missing rooms', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-08T00:00:00.000Z'));
+
+    presence.updateCursor({
+      userId: 'u1',
+      roomId: 'r1',
+      line: 1,
+      column: 1,
+      updatedAt: Date.now(),
+    });
+
+    expect(presence.removeUser('r1', 'u1')).toBe(true);
+    expect(presence.getRoomPresence('r1')).toEqual([]);
+    expect(presence.removeUser('missing-room', 'u1')).toBe(false);
+    expect(presence.getRoomPresence('missing-room')).toEqual([]);
+  });
+
+  it('isolates presence throttles and cursors per user and room', () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-08T00:00:00.000Z'));
+
+    expect(
+      presence.updateCursor({
+        userId: 'u1',
+        roomId: 'r1',
+        line: 5,
+        column: 2,
+        updatedAt: Date.now(),
+      }),
+    ).toBe(true);
+    expect(
+      presence.updateCursor({
+        userId: 'u2',
+        roomId: 'r1',
+        line: 9,
+        column: 8,
+        updatedAt: Date.now(),
+      }),
+    ).toBe(true);
+    expect(presence.getRoomPresence('r1')).toHaveLength(2);
+  });
 });
