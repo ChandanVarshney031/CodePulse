@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { toast } from "sonner";
+import { DeveloperAvatar } from "@/components/leaderboard/developer-avatar";
 
 export interface SpatialParticipant {
   id: string;
@@ -140,13 +141,19 @@ export function SpatialAudioRoom({
               className="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer flex flex-col items-center group z-20"
             >
               <div
-                className={`w-10 h-10 rounded-full border-2 flex items-center justify-center transition-all ${
+                className={`w-10 h-10 rounded-full border-2 flex items-center justify-center overflow-hidden transition-all ${
                   p.isSpeaking
                     ? "border-emerald-400 ring-4 ring-emerald-500/30 scale-110 shadow-[0_0_15px_rgba(16,185,129,0.5)]"
                     : "border-slate-700 bg-slate-900"
                 }`}
               >
-                <img src={p.avatar} alt={p.name} className="w-full h-full rounded-full" />
+                <DeveloperAvatar
+                  username={p.name}
+                  name={p.name}
+                  avatarUrl={p.avatar}
+                  size={40}
+                  className="w-full h-full rounded-full"
+                />
               </div>
               <div className="mt-1 px-2 py-0.5 rounded bg-slate-900/90 border border-slate-800 text-[10px] text-slate-200 whitespace-nowrap">
                 {p.name}
@@ -175,7 +182,7 @@ export function SpatialAudioRoom({
               value={[selectedParticipant.volume]}
               max={100}
               step={1}
-              onValueChange={(val: any) => {
+              onValueChange={(val: number | readonly number[]) => {
                 const num = Array.isArray(val) ? val[0] : (typeof val === 'number' ? val : 0);
                 setParticipants((prev) =>
                   prev.map((p) => (p.id === selectedParticipant.id ? { ...p, volume: num } : p))
