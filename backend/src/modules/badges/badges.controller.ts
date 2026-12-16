@@ -1,5 +1,7 @@
 import { Controller, Get, Post, Param, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../common/guards/roles.guard';
 import { BadgesService } from './badges.service';
 
 @ApiTags('badges')
@@ -20,6 +22,8 @@ export class BadgesController {
   }
 
   @Post('award/:userId/:badgeId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Award a badge to a user (Admin/Internal only)' })
   async awardBadge(@Param('userId') userId: string, @Param('badgeId') badgeId: string) {
