@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, Optional, OnModuleDestroy } from '@nestjs/common';
 import { RedisService } from '../../common/redis/redis.service';
 
@@ -307,7 +308,7 @@ export class EdgeRelayService implements OnModuleDestroy {
 
     const fullEvent: CrossRegionRelayEvent = {
       ...event,
-      relayId: `relay-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+      relayId: `relay-${Date.now()}-${randomUUID()}`,
       timestamp: Date.now(),
       sequenceNumber: currentSeq,
     };

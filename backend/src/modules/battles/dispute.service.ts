@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -108,7 +109,7 @@ export class BattleDisputeService {
    * Freezes the match outcome, halts ELO payouts, and captures a deterministic forensic snapshot
    */
   public fileDispute(dto: CreateDisputeDto): Promise<DisputeRecord> {
-    const disputeId = `disp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const disputeId = `disp_${Date.now()}_${randomUUID()}`;
     const accusedId = dto.accusedId || 'accused_player';
 
     // Calculate biometric WPM anomaly score (detects sudden 500+ WPM AI paste bursts)
