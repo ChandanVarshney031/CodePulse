@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -8,8 +9,11 @@ import {
   Patch,
   Post,
   Query,
+  Request,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ShadowCodingService } from './shadow-coding.service';
 import {
   CreateShadowSessionDto,
@@ -19,10 +23,31 @@ import {
   ViewportSyncDto,
 } from './dto/mentorship.dto';
 
+interface AuthenticatedRequest {
+  user?: {
+    id?: string;
+    userId?: string;
+    sub?: string;
+  };
+}
+
 @ApiTags('mentorship')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller('mentorship')
 export class MentorshipController {
   constructor(private readonly shadowService: ShadowCodingService) {}
+
+  private resolveActingUserId(
+    req: AuthenticatedRequest | undefined,
+    requestedUserId?: string,
+  ): string {
+    const authUserId = req?.user?.id ?? req?.user?.userId ?? req?.user?.sub;
+    if (authUserId && requestedUserId && requestedUserId !== authUserId) {
+      throw new ForbiddenException('Cannot act on behalf of another user');
+    }
+    return authUserId || requestedUserId || '';
+  }
 
   @Get('profiles/:userId')
   @ApiOperation({ summary: 'Get mentorship profile skills, target goals, and verified hours' })
@@ -35,8 +60,10 @@ export class MentorshipController {
   async updateProfile(
     @Param('userId') userId: string,
     @Body() dto: UpdateMentorshipProfileDto,
+    @Request() req?: AuthenticatedRequest,
   ) {
-    return this.shadowService.updateProfile(userId, dto);
+    const actingUserId = this.resolveActingUserId(req, userId);
+    return this.shadowService.updateProfile(actingUserId, dto);
   }
 
   @Get('pairings')
@@ -50,8 +77,10 @@ export class MentorshipController {
   async createSession(
     @Query('apprenticeId') apprenticeId: string,
     @Body() dto: CreateShadowSessionDto,
+    @Request() req?: AuthenticatedRequest,
   ) {
-    return this.shadowService.createSession(apprenticeId || 'anonymous_dev', dto);
+    const actingUserId = this.resolveActingUserId(req, apprenticeId);
+    return this.shadowService.createSession(actingUserId, dto);
   }
 
   @Get('sessions/:sessionId')
@@ -66,8 +95,10 @@ export class MentorshipController {
     @Param('sessionId') sessionId: string,
     @Query('userId') userId: string,
     @Body() dto: HandoverDriverSeatDto,
+    @Request() req?: AuthenticatedRequest,
   ) {
-    return this.shadowService.handoverDriverSeat(sessionId, userId || 'session_user', dto);
+    const actingUserId = this.resolveActingUserId(req, userId);
+    return this.shadowService.handoverDriverSeat(sessionId, actingUserId, dto);
   }
 
   @Post('sessions/:sessionId/sync-viewport')
@@ -77,8 +108,10 @@ export class MentorshipController {
     @Param('sessionId') sessionId: string,
     @Query('senderId') senderId: string,
     @Body() dto: ViewportSyncDto,
+    @Request() req?: AuthenticatedRequest,
   ) {
-    return this.shadowService.syncViewport(sessionId, senderId || 'sender', dto);
+    const actingUserId = this.resolveActingUserId(req, senderId);
+    return this.shadowService.syncViewport(sessionId, actingUserId, dto);
   }
 
   @Post('sessions/:sessionId/complete')
@@ -88,10 +121,12 @@ export class MentorshipController {
     @Param('sessionId') sessionId: string,
     @Query('userId') userId: string,
     @Query('durationMinutes') durationMinutes?: number,
+    @Request() req?: AuthenticatedRequest,
   ) {
+    const actingUserId = this.resolveActingUserId(req, userId);
     return this.shadowService.completeSession(
       sessionId,
-      userId || 'session_user',
+      actingUserId,
       durationMinutes ? Number(durationMinutes) : 60,
     );
   }
