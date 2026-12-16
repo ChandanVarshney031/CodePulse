@@ -7,8 +7,11 @@ import {
   Param,
   HttpStatus,
   HttpCode,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiParam } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiParam } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../../common/guards/roles.guard';
 import { CommandBus } from './core/command-bus';
 import { QueryBus } from './core/query-bus';
 import { RecordMatchResultCommand } from './commands/record-match-result.command';
@@ -37,7 +40,7 @@ export class SyncCommitsDto {
 }
 
 @ApiTags('Leaderboards CQRS')
-@Controller('api/v1/leaderboards/cqrs')
+@Controller('leaderboards/cqrs')
 export class LeaderboardsCqrsController {
   constructor(
     private readonly commandBus: CommandBus,
@@ -46,6 +49,9 @@ export class LeaderboardsCqrsController {
   ) {}
 
   @Post('matches')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Command: Record match result (Postgres write-master with async projection)' })
   @ApiResponse({ status: 201, description: 'Match result recorded and state projected' })
@@ -63,6 +69,9 @@ export class LeaderboardsCqrsController {
   }
 
   @Post('commits/sync')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Command: Sync user commits (Postgres write-master with async projection)' })
   @ApiResponse({ status: 200, description: 'User commits synced and state projected' })
@@ -113,6 +122,9 @@ export class LeaderboardsCqrsController {
   }
 
   @Post('reconcile')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Trigger on-demand self-healing reconciliation to repair drift' })
   async triggerReconcile() {
@@ -120,6 +132,9 @@ export class LeaderboardsCqrsController {
   }
 
   @Get('reconcile/status')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Get latest self-healing reconciliation audit report' })
   async getReconcileStatus() {
     const latest = this.reconciler.getLatestAuditReport();
