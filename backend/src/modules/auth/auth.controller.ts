@@ -15,7 +15,12 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import {
@@ -37,6 +42,7 @@ import {
   ForgotPasswordDto,
   GitHubLoginDto,
   LogoutDto,
+  PreviewOpaDecisionDto,
   RefreshTokenDto,
   RegisterDto,
   ResetPasswordDto,
@@ -44,6 +50,7 @@ import {
   TwoFactorEnableDto,
   TwoFactorVerifyDto,
   TwoFactorDisableDto,
+  VerifyWebAuthnDto,
 } from './dto/auth.dto';
 
 @ApiTags('auth')
@@ -58,8 +65,10 @@ export class AuthController {
 
   @Post('webauthn/verify-attestation')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Verify WebAuthn hardware security key attestation' })
-  async verifyWebAuthnAttestation(@Body() body: any) {
+  @ApiOperation({
+    summary: 'Verify WebAuthn hardware security key attestation',
+  })
+  verifyWebAuthnAttestation(@Body() body: VerifyWebAuthnDto) {
     if (!this.fido2Service) {
       return { status: 'mocked', verified: true };
     }
@@ -99,7 +108,9 @@ export class AuthController {
   ): Promise<AuthResponseDto> {
     const forwarded = req.headers?.['x-forwarded-for'];
     const ip = forwarded
-      ? (typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : forwarded[0])
+      ? typeof forwarded === 'string'
+        ? forwarded.split(',')[0].trim()
+        : forwarded[0]
       : req.ip || '127.0.0.1';
 
     return this.authService.authenticateWithPassword(
@@ -112,16 +123,19 @@ export class AuthController {
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Rotate and refresh JWT access token using a valid refresh token' })
+  @ApiOperation({
+    summary: 'Rotate and refresh JWT access token using a valid refresh token',
+  })
   @ApiResponse({
     status: 200,
     description: 'Fresh access token and rotated refresh token issued',
     type: AuthResponseDto,
   })
-  @ApiResponse({ status: 401, description: 'Invalid, reused, or expired refresh token' })
-  async refresh(
-    @Body() refreshDto: RefreshTokenDto,
-  ): Promise<AuthResponseDto> {
+  @ApiResponse({
+    status: 401,
+    description: 'Invalid, reused, or expired refresh token',
+  })
+  async refresh(@Body() refreshDto: RefreshTokenDto): Promise<AuthResponseDto> {
     return this.authService.refreshAccessToken(
       refreshDto.refreshToken,
       refreshDto.deviceFingerprint,
@@ -131,7 +145,9 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Revoke and blacklist refresh token family and access token' })
+  @ApiOperation({
+    summary: 'Revoke and blacklist refresh token family and access token',
+  })
   @ApiResponse({
     status: 200,
     description: 'Successfully logged out and token family blacklisted',
@@ -180,7 +196,9 @@ export class AuthController {
 
   @Get('saml/metadata')
   @Header('Content-Type', 'application/samlmetadata+xml')
-  @ApiOperation({ summary: 'Export SAML 2.0 Service Provider (SP) XML metadata' })
+  @ApiOperation({
+    summary: 'Export SAML 2.0 Service Provider (SP) XML metadata',
+  })
   getSamlMetadata(@Query('tenant') tenant?: string): string {
     if (!this.samlSsoService) {
       throw new Error('SamlSsoService is not initialized');
@@ -190,7 +208,9 @@ export class AuthController {
 
   @Post('saml/tenants')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Configure Enterprise SAML 2.0 IdP metadata for a tenant' })
+  @ApiOperation({
+    summary: 'Configure Enterprise SAML 2.0 IdP metadata for a tenant',
+  })
   async configureSamlTenant(@Body() body: SamlTenantIdpConfig) {
     if (!this.samlSsoService) {
       throw new Error('SamlSsoService is not initialized');
@@ -199,7 +219,9 @@ export class AuthController {
   }
 
   @Get('saml/login')
-  @ApiOperation({ summary: 'Generate SP-initiated SAML 2.0 AuthnRequest redirect URL' })
+  @ApiOperation({
+    summary: 'Generate SP-initiated SAML 2.0 AuthnRequest redirect URL',
+  })
   async initiateSamlLogin(
     @Query('tenant') tenant: string,
     @Query('relayState') relayState?: string,
@@ -212,7 +234,10 @@ export class AuthController {
 
   @Post('saml/acs')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'SAML 2.0 Assertion Consumer Service (ACS) callback with JIT provisioning' })
+  @ApiOperation({
+    summary:
+      'SAML 2.0 Assertion Consumer Service (ACS) callback with JIT provisioning',
+  })
   async handleSamlAcs(
     @Query('tenant') queryTenant: string | undefined,
     @Body() body: { SAMLResponse: string; tenant?: string },
@@ -226,8 +251,10 @@ export class AuthController {
 
   @Post('opa/preview')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Preview OPA Rego policy decision given sample input context' })
-  async previewOpaDecision(@Body() input: any) {
+  @ApiOperation({
+    summary: 'Preview OPA Rego policy decision given sample input context',
+  })
+  previewOpaDecision(@Body() input: PreviewOpaDecisionDto) {
     const engine = new OpaEngineService();
     return engine.evaluate(input);
   }
@@ -235,39 +262,35 @@ export class AuthController {
   @Post('2fa/generate')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Generate RFC 6238 TOTP 32-character base32 secret and QR code data URL',
+    summary:
+      'Generate RFC 6238 TOTP 32-character base32 secret and QR code data URL',
   })
   async generateTwoFactor(
     @Body() body: TwoFactorGenerateDto,
     @Req() req: Request,
   ) {
     const userId =
-      body.userId ||
-      (req as any).user?.id ||
-      (req as any).user?.sub;
+      body.userId || (req as any).user?.id || (req as any).user?.sub;
     return this.authService.generateTwoFactorSecret(userId);
   }
 
   @Post('2fa/enable')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Verify 6-digit TOTP code and activate 2FA with 10 single-use emergency backup recovery codes',
+    summary:
+      'Verify 6-digit TOTP code and activate 2FA with 10 single-use emergency backup recovery codes',
   })
-  async enableTwoFactor(
-    @Body() body: TwoFactorEnableDto,
-    @Req() req: Request,
-  ) {
+  async enableTwoFactor(@Body() body: TwoFactorEnableDto, @Req() req: Request) {
     const userId =
-      body.userId ||
-      (req as any).user?.id ||
-      (req as any).user?.sub;
+      body.userId || (req as any).user?.id || (req as any).user?.sub;
     return this.authService.enableTwoFactor(userId, body.code);
   }
 
   @Post('2fa/verify')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Verify 2FA during login using 6-digit TOTP or emergency recovery code to issue full access token',
+    summary:
+      'Verify 2FA during login using 6-digit TOTP or emergency recovery code to issue full access token',
   })
   async verifyTwoFactor(@Body() body: TwoFactorVerifyDto) {
     return this.authService.verifyTwoFactorLogin(body);
@@ -283,20 +306,20 @@ export class AuthController {
     @Req() req: Request,
   ) {
     const userId =
-      body.userId ||
-      (req as any).user?.id ||
-      (req as any).user?.sub;
+      body.userId || (req as any).user?.id || (req as any).user?.sub;
     return this.authService.disableTwoFactor(userId, body.code);
   }
 
   @Get('csrf-token')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Bootstrap cryptographically signed CSRF token for Single-Page Application initialization',
+    summary:
+      'Bootstrap cryptographically signed CSRF token for Single-Page Application initialization',
   })
   @ApiResponse({
     status: 200,
-    description: 'Cryptographically signed CSRF token bootstrapped and set in cookie',
+    description:
+      'Cryptographically signed CSRF token bootstrapped and set in cookie',
   })
   getCsrfToken(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const isSecure =
@@ -305,9 +328,7 @@ export class AuthController {
       process.env.NODE_ENV === 'production';
 
     const secret =
-      process.env.CSRF_SECRET ||
-      process.env.JWT_SECRET ||
-      DEFAULT_CSRF_SECRET;
+      process.env.CSRF_SECRET || process.env.JWT_SECRET || DEFAULT_CSRF_SECRET;
 
     let token = extractCsrfCookie(req);
     if (!token || !verifyCsrfTokenSignature(token, secret)) {
@@ -323,7 +344,10 @@ export class AuthController {
 
     if (res && typeof res.cookie === 'function') {
       if (isSecure) {
-        res.cookie('__Host-csrf-token', token, { ...cookieOptions, secure: true });
+        res.cookie('__Host-csrf-token', token, {
+          ...cookieOptions,
+          secure: true,
+        });
       }
       res.cookie('csrf-token', token, cookieOptions);
     }
@@ -344,7 +368,8 @@ export class AuthController {
   @ApiOperation({ summary: 'List all active login sessions for user' })
   async getActiveSessions(@Req() req: any) {
     const userId = req.user?.id || req.user?.userId || 'usr_default';
-    const currentSessionId = (req.headers?.['x-session-id'] as string) || 'sess_current';
+    const currentSessionId =
+      (req.headers?.['x-session-id'] as string) || 'sess_current';
     if (!this.sessionService) {
       return [
         {
@@ -377,9 +402,13 @@ export class AuthController {
   @ApiOperation({ summary: 'Revoke all remote sessions except current' })
   async revokeAllOtherSessions(@Req() req: any) {
     const userId = req.user?.id || req.user?.userId || 'usr_default';
-    const currentSessionId = (req.headers?.['x-session-id'] as string) || 'sess_current';
+    const currentSessionId =
+      (req.headers?.['x-session-id'] as string) || 'sess_current';
     if (!this.sessionService) {
-      return { success: true, message: 'All other active device sessions have been revoked.' };
+      return {
+        success: true,
+        message: 'All other active device sessions have been revoked.',
+      };
     }
     return this.sessionService.revokeOtherSessions(userId, currentSessionId);
   }

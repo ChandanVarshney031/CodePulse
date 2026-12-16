@@ -1,15 +1,22 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   IsEmail,
   IsArray,
+  IsBoolean,
+  IsIn,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
   MinLength,
   ArrayMaxSize,
+  ValidateNested,
 } from 'class-validator';
+import type { AttestationVerificationInput } from '../fido2-attestation.service';
+import type { OpaEvaluationInput } from '../../../common/guards/opa-engine.service';
 
 export class GitHubLoginDto {
   @ApiProperty({
@@ -27,12 +34,18 @@ export class AuthResponseDto {
   @IsString()
   accessToken?: string;
 
-  @ApiProperty({ required: false, description: 'Rotating refresh token string' })
+  @ApiProperty({
+    required: false,
+    description: 'Rotating refresh token string',
+  })
   @IsOptional()
   @IsString()
   refreshToken?: string;
 
-  @ApiProperty({ required: false, description: 'Access token expiration lifetime in seconds' })
+  @ApiProperty({
+    required: false,
+    description: 'Access token expiration lifetime in seconds',
+  })
   @IsOptional()
   expiresIn?: number;
 
@@ -47,14 +60,16 @@ export class AuthResponseDto {
 
   @ApiProperty({
     required: false,
-    description: 'Flag indicating multi-factor TOTP verification is required before full access token issuance',
+    description:
+      'Flag indicating multi-factor TOTP verification is required before full access token issuance',
   })
   @IsOptional()
   is2faRequired?: boolean;
 
   @ApiProperty({
     required: false,
-    description: 'Temporary 5-minute scoped JWT token to authorize 2FA code verification',
+    description:
+      'Temporary 5-minute scoped JWT token to authorize 2FA code verification',
   })
   @IsOptional()
   @IsString()
@@ -62,7 +77,10 @@ export class AuthResponseDto {
 }
 
 export class TwoFactorGenerateDto {
-  @ApiProperty({ required: false, description: 'User ID requesting 2FA secret generation' })
+  @ApiProperty({
+    required: false,
+    description: 'User ID requesting 2FA secret generation',
+  })
   @IsOptional()
   @IsString()
   userId?: string;
@@ -74,7 +92,10 @@ export class TwoFactorEnableDto {
   @IsString()
   userId?: string;
 
-  @ApiProperty({ description: '6-digit TOTP passcode from Authenticator app', example: '123456' })
+  @ApiProperty({
+    description: '6-digit TOTP passcode from Authenticator app',
+    example: '123456',
+  })
   @IsString()
   @IsNotEmpty()
   @Matches(/^\d{6}$/, { message: 'Verification code must be exactly 6 digits' })
@@ -99,7 +120,8 @@ export class TwoFactorVerifyDto {
   email?: string;
 
   @ApiProperty({
-    description: '6-digit TOTP code or 8-character single-use emergency recovery code',
+    description:
+      '6-digit TOTP code or 8-character single-use emergency recovery code',
     example: '123456',
   })
   @IsString()
@@ -108,7 +130,8 @@ export class TwoFactorVerifyDto {
 
   @ApiProperty({
     required: false,
-    description: 'Device or browser client fingerprint string for session tracking',
+    description:
+      'Device or browser client fingerprint string for session tracking',
   })
   @IsOptional()
   @IsString()
@@ -129,7 +152,8 @@ export class TwoFactorDisableDto {
 
 export class RefreshTokenDto {
   @ApiProperty({
-    description: 'Rotating refresh token to exchange for new access & refresh tokens',
+    description:
+      'Rotating refresh token to exchange for new access & refresh tokens',
     example: 'd9b7f6c3a1e24567...',
   })
   @IsString()
@@ -138,7 +162,8 @@ export class RefreshTokenDto {
 
   @ApiProperty({
     required: false,
-    description: 'Device or browser client fingerprint string for session tracking',
+    description:
+      'Device or browser client fingerprint string for session tracking',
   })
   @IsOptional()
   @IsString()
@@ -148,7 +173,8 @@ export class RefreshTokenDto {
 export class LogoutDto {
   @ApiProperty({
     required: false,
-    description: 'Refresh token to revoke and blacklist along with its token family',
+    description:
+      'Refresh token to revoke and blacklist along with its token family',
   })
   @IsOptional()
   @IsString()
@@ -206,4 +232,146 @@ export class ResetPasswordDto {
   @MinLength(8)
   @MaxLength(128)
   password: string;
+}
+
+export class VerifyWebAuthnDto implements AttestationVerificationInput {
+  @ApiProperty({ description: 'Expected WebAuthn origin URL' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(512)
+  origin!: string;
+
+  @ApiProperty({ description: 'Relying Party ID (domain)' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  rpId!: string;
+
+  @ApiProperty({ description: 'Base64-encoded WebAuthn clientDataJSON' })
+  @IsString()
+  @IsNotEmpty()
+  clientDataJSON!: string;
+
+  @ApiProperty({ description: 'Base64-encoded WebAuthn authenticatorData' })
+  @IsString()
+  @IsNotEmpty()
+  authenticatorData!: string;
+
+  @ApiPropertyOptional({ description: 'Optional base64 assertion signature' })
+  @IsOptional()
+  @IsString()
+  signature?: string;
+
+  @ApiPropertyOptional({
+    description: 'Optional Authenticator Attestation GUID',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  aaguid?: string;
+}
+
+export class OpaUserDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  id!: string;
+
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @IsString({ each: true })
+  roles!: string[];
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  tenantId!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  attributes?: Record<string, unknown>;
+}
+
+export class OpaResourceDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  type!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  id?: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  tenantId!: string;
+
+  @ApiPropertyOptional({ enum: ['waiting', 'in_progress', 'completed'] })
+  @IsOptional()
+  @IsIn(['waiting', 'in_progress', 'completed'])
+  battleState?: 'waiting' | 'in_progress' | 'completed';
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  participants?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  attributes?: Record<string, unknown>;
+}
+
+export class OpaContextDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  clientIp!: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  ipWhitelist?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  timestamp?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  maintenanceWindow?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  attributes?: Record<string, unknown>;
+}
+
+export class PreviewOpaDecisionDto implements OpaEvaluationInput {
+  @ApiProperty({ type: OpaUserDto })
+  @ValidateNested()
+  @Type(() => OpaUserDto)
+  user!: OpaUserDto;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  action!: string;
+
+  @ApiProperty({ type: OpaResourceDto })
+  @ValidateNested()
+  @Type(() => OpaResourceDto)
+  resource!: OpaResourceDto;
+
+  @ApiProperty({ type: OpaContextDto })
+  @ValidateNested()
+  @Type(() => OpaContextDto)
+  context!: OpaContextDto;
 }
