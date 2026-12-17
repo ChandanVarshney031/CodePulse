@@ -8,6 +8,58 @@ import {
 
 const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
+interface GitHubUserResponse {
+  id: number;
+  login: string;
+  name?: string | null;
+  avatar_url?: string;
+  bio?: string | null;
+  location?: string | null;
+  created_at?: string;
+  followers?: number;
+  public_repos?: number;
+}
+
+interface GitHubRepoItem {
+  name: string;
+  fork?: boolean;
+  stargazers_count?: number;
+  language?: string | null;
+  description?: string | null;
+  topics?: string[];
+}
+
+interface GitHubSearchResponse {
+  total_count?: number;
+}
+
+interface ContributorStatsWeek {
+  a: number;
+  d: number;
+  c: number;
+}
+
+interface ContributorStatsEntry {
+  author?: { login?: string };
+  weeks?: ContributorStatsWeek[];
+}
+
+interface GitHubEventItem {
+  type?: string;
+  created_at?: string;
+}
+
+interface ContributionDay {
+  date: string;
+  contributionCount: number;
+}
+
+function recordPartialWarning(warnings: string[], scope: string, err: unknown): void {
+  const detail = err instanceof Error ? err.message : String(err);
+  console.warn(`[github/developer] ${scope} fetch failed:`, detail);
+  warnings.push(scope);
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const rawUsername = searchParams.get('username');
@@ -78,28 +130,29 @@ export async function GET(request: Request) {
     if (!userRes.ok) {
       return NextResponse.json({ error: "Not found" }, { status: userRes.status });
     }
-    const data = await userRes.json();
-    
+    const data = (await userRes.json()) as GitHubUserResponse;
+    const warnings: string[] = [];
+
     const KNOWN_FRAMEWORKS = ['react', 'nextjs', 'vue', 'angular', 'svelte', 'nodejs', 'express', 'django', 'flask', 'spring', 'laravel', 'tailwindcss', 'docker', 'kubernetes', 'tensorflow', 'pytorch', 'graphql', 'mongodb', 'postgresql', 'redis', 'firebase', 'supabase', 'aws', 'gcp', 'azure'];
-    
+
     let totalStars = 0;
-    let totalRepos = data.public_repos || 0;
-    let languagesMap: Record<string, number> = {};
-    let frameworksMap: Record<string, number> = {};
-    
+    const totalRepos = data.public_repos || 0;
+    const languagesMap: Record<string, number> = {};
+    const frameworksMap: Record<string, number> = {};
+
     try {
       const reposRes = await fetch(`https://api.github.com/users/${encodedUsername}/repos?per_page=100`, fetchOptions);
       if (reposRes.ok) {
         const rawRepos = await reposRes.json();
-        const repos = Array.isArray(rawRepos)
-          ? rawRepos.filter((r: any) => !r?.private)
+        const repos: GitHubRepoItem[] = Array.isArray(rawRepos)
+          ? (rawRepos as GitHubRepoItem[]).filter((r) => !r?.private)
           : [];
-        totalStars = repos.reduce((acc: number, r: any) => acc + (r.stargazers_count || 0), 0);
-        repos.forEach((r: any) => {
+        totalStars = repos.reduce((acc, r) => acc + (r.stargazers_count || 0), 0);
+        repos.forEach((r) => {
            if (r.language && !r.fork) {
               languagesMap[r.language] = (languagesMap[r.language] || 0) + 1;
            }
-           
+
            const desc = (r.description || "").toLowerCase();
            KNOWN_FRAMEWORKS.forEach(fw => {
              if ((r.topics && r.topics.includes(fw)) || desc.includes(fw)) {
@@ -107,9 +160,13 @@ export async function GET(request: Request) {
              }
            });
         });
+      } else {
+        warnings.push(`repos:${reposRes.status}`);
       }
-    } catch (e) {}
-    
+    } catch (e) {
+      recordPartialWarning(warnings, 'repos', e);
+    }
+
     const topLanguages = Object.entries(languagesMap)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)
@@ -119,24 +176,31 @@ export async function GET(request: Request) {
     try {
       const prsQuery = encodeURIComponent(`type:pr author:${username}`);
       const prsRes = await fetch(`https://api.github.com/search/issues?q=${prsQuery}`, fetchOptions);
-      if (prsRes.ok) totalPRs = (await prsRes.json()).total_count || 0;
-    } catch {}
+      if (prsRes.ok) totalPRs = ((await prsRes.json()) as GitHubSearchResponse).total_count || 0;
+      else warnings.push(`prs:${prsRes.status}`);
+    } catch (e) {
+      recordPartialWarning(warnings, 'prs', e);
+    }
 
     let totalReviews = 0;
     try {
       const query = encodeURIComponent(`type:pr reviewed-by:${data.login}`);
       const reviewsRes = await fetch(`https://api.github.com/search/issues?q=${query}&per_page=1`, fetchOptions);
-      if (reviewsRes.ok) totalReviews = (await reviewsRes.json()).total_count ?? 0;
-    } catch {
-      // Leave reviews at zero when GitHub search is unavailable.
+      if (reviewsRes.ok) totalReviews = ((await reviewsRes.json()) as GitHubSearchResponse).total_count ?? 0;
+      else warnings.push(`reviews:${reviewsRes.status}`);
+    } catch (e) {
+      recordPartialWarning(warnings, 'reviews', e);
     }
 
     let totalIssues = 0;
     try {
       const issuesQuery = encodeURIComponent(`type:issue author:${username}`);
       const issuesRes = await fetch(`https://api.github.com/search/issues?q=${issuesQuery}`, fetchOptions);
-      if (issuesRes.ok) totalIssues = (await issuesRes.json()).total_count || 0;
-    } catch {}
+      if (issuesRes.ok) totalIssues = ((await issuesRes.json()) as GitHubSearchResponse).total_count || 0;
+      else warnings.push(`issues:${issuesRes.status}`);
+    } catch (e) {
+      recordPartialWarning(warnings, 'issues', e);
+    }
 
     let totalCommits = 0;
     try {
@@ -147,9 +211,11 @@ export async function GET(request: Request) {
           extraHeaders: { Accept: 'application/vnd.github.cloak-preview' },
         }),
       );
-      if (commitsRes.ok) totalCommits = (await commitsRes.json()).total_count || 0;
-    } catch {}
-    
+      if (commitsRes.ok) totalCommits = ((await commitsRes.json()) as GitHubSearchResponse).total_count || 0;
+      else warnings.push(`commits:${commitsRes.status}`);
+    } catch (e) {
+      recordPartialWarning(warnings, 'commits', e);
+    }
     let avgAdditionsPerCommit = 42;
     let avgDeletionsPerCommit = 25;
     let hasAccurateSample = false;
@@ -157,7 +223,7 @@ export async function GET(request: Request) {
     try {
       const reposRes = await fetch(`https://api.github.com/users/${encodedUsername}/repos?per_page=3&sort=updated`, fetchOptions);
       if (reposRes.ok) {
-        const recentRepos = await reposRes.json();
+        const recentRepos = (await reposRes.json()) as GitHubRepoItem[];
         let sampleCommits = 0;
         let sampleAdditions = 0;
         let sampleDeletions = 0;
@@ -169,11 +235,13 @@ export async function GET(request: Request) {
             fetchOptions
           );
           if (statsRes.ok && statsRes.status === 200) {
-            const contributors = await statsRes.json();
+            const contributors = (await statsRes.json()) as ContributorStatsEntry[];
             if (Array.isArray(contributors)) {
-              const userStats = contributors.find((c: any) => c.author?.login.toLowerCase() === username.toLowerCase());
+              const userStats = contributors.find(
+                (c) => c.author?.login?.toLowerCase() === username.toLowerCase()
+              );
               if (userStats && userStats.weeks) {
-                userStats.weeks.forEach((w: any) => {
+                userStats.weeks.forEach((w) => {
                   sampleAdditions += w.a;
                   sampleDeletions += w.d;
                   sampleCommits += w.c;
@@ -190,18 +258,18 @@ export async function GET(request: Request) {
         }
       }
     } catch (e) {
-      console.error("Failed to fetch accurate stats sample", e);
+      recordPartialWarning(warnings, 'stats_sample', e);
     }
 
     let habit = { title: "Consistent Coder", iconName: "Coffee" };
     try {
       const eventsRes = await fetch(`https://api.github.com/users/${encodedUsername}/events/public?per_page=50`, fetchOptions);
       if (eventsRes.ok) {
-        const events = await eventsRes.json();
+        const events = (await eventsRes.json()) as GitHubEventItem[];
         let morning = 0, afternoon = 0, evening = 0, night = 0;
         for (const ev of events) {
           if (ev.type === 'PushEvent' || ev.type === 'CreateEvent') {
-            const hour = new Date(ev.created_at).getHours();
+            const hour = new Date(ev.created_at ?? 0).getHours();
             if (hour >= 5 && hour < 12) morning++;
             else if (hour >= 12 && hour < 18) afternoon++;
             else if (hour >= 18 && hour < 23) evening++;
@@ -213,8 +281,12 @@ export async function GET(request: Request) {
         else if (max === morning && morning > 0) habit = { title: "Early Bird", iconName: "Sun" };
         else if (max === evening && evening > 0) habit = { title: "Evening Coder", iconName: "Sunset" };
         else if (max === afternoon && afternoon > 0) habit = { title: "Afternoon Coder", iconName: "Coffee" };
+      } else {
+        warnings.push(`events:${eventsRes.status}`);
       }
-    } catch(e) {}
+    } catch (e) {
+      recordPartialWarning(warnings, 'events', e);
+    }
 
     let currentStreak = 0;
     let peakStreak = 0;
@@ -224,9 +296,9 @@ export async function GET(request: Request) {
         publicStreakFetchOptions,
       );
       if (streakRes.ok) {
-        const streakData = await streakRes.json();
-        const days = streakData.contributions.flat();
-        
+        const streakData = (await streakRes.json()) as { contributions?: ContributionDay[][] };
+        const days = (streakData.contributions ?? []).flat();
+
         let tempStreak = 0;
         for (const day of days) {
           if (day.contributionCount > 0) {
@@ -236,10 +308,10 @@ export async function GET(request: Request) {
             tempStreak = 0;
           }
         }
-        
+
         let activeStreak = 0;
         const today = new Date().toISOString().split('T')[0];
-        let todayIdx = days.findIndex((d: any) => d.date === today);
+        let todayIdx = days.findIndex((d) => d.date === today);
         if (todayIdx === -1) todayIdx = days.length - 1;
 
         if (todayIdx >= 0 && days[todayIdx].contributionCount === 0) {
@@ -263,7 +335,7 @@ export async function GET(request: Request) {
 
     const joinedAt = data.created_at ? new Date(data.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : 'Unknown';
     
-    const score = Math.min(100, Math.round((totalCommits * 0.01) + (totalPRs * 0.5) + (totalStars * 1) + (data.followers * 0.5)));
+    const score = Math.min(100, Math.round((totalCommits * 0.01) + (totalPRs * 0.5) + (totalStars * 1) + ((data.followers ?? 0) * 0.5)));
     
     let persona = { title: "Weekend Warrior", iconName: "Tent", type: "zinc" };
     if (score > 50) persona = { title: "Consistent Coder", iconName: "CalendarDays", type: "emerald" };
@@ -305,12 +377,13 @@ export async function GET(request: Request) {
         repos: totalRepos,
         linesAdded,
         linesDeleted,
-      }
+      },
+      ...(warnings.length > 0 ? { warnings } : {}),
     };
-    
     return NextResponse.json(devData, { headers: responseHeaders });
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error("API Route Error:", e);
-    return NextResponse.json({ error: e.message || "Failed to fetch data" }, { status: 500 });
+    const message = e instanceof Error ? e.message : "Failed to fetch data";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
