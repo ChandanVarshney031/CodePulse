@@ -22,7 +22,8 @@ describe('PrivacyService - GDPR Cryptographic Shredding Pipeline (#394)', () => 
     company: 'Nexus Cybernetics',
     website: 'https://nexus.dev',
     githubUrl: 'https://github.com/cryptodev',
-    passwordHash: '$2b$10$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW',
+    passwordHash:
+      '$2b$10$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW',
     twoFactorSecret: 'JBSWY3DPEHPK3PXP',
     twoFactorEnabled: true,
     twoFactorBackupCodes: ['12345678', '87654321'],
@@ -42,16 +43,35 @@ describe('PrivacyService - GDPR Cryptographic Shredding Pipeline (#394)', () => 
   };
 
   const mockBattles = [
-    { id: 'battle-1', challengerId: 'user-uuid-1234', opponentId: 'user-opp-1', winnerId: 'user-uuid-1234' },
-    { id: 'battle-2', challengerId: 'user-uuid-1234', opponentId: 'user-opp-2', winnerId: 'user-opp-2' },
-    { id: 'battle-3', challengerId: 'user-opp-3', opponentId: 'user-uuid-1234', winnerId: 'user-opp-3' },
+    {
+      id: 'battle-1',
+      challengerId: 'user-uuid-1234',
+      opponentId: 'user-opp-1',
+      winnerId: 'user-uuid-1234',
+    },
+    {
+      id: 'battle-2',
+      challengerId: 'user-uuid-1234',
+      opponentId: 'user-opp-2',
+      winnerId: 'user-opp-2',
+    },
+    {
+      id: 'battle-3',
+      challengerId: 'user-opp-3',
+      opponentId: 'user-uuid-1234',
+      winnerId: 'user-opp-3',
+    },
   ];
 
   beforeEach(async () => {
     const mockTx = {
       user: {
         findUnique: jest.fn().mockResolvedValue(null),
-        update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...mockUser, ...data })),
+        update: jest
+          .fn()
+          .mockImplementation(({ data }) =>
+            Promise.resolve({ ...mockUser, ...data }),
+          ),
       },
       refreshToken: {
         count: jest.fn().mockResolvedValue(2),
@@ -106,7 +126,10 @@ describe('PrivacyService - GDPR Cryptographic Shredding Pipeline (#394)', () => 
     prismaService = {
       user: {
         findUnique: jest.fn().mockImplementation(({ where }) => {
-          if (where.id === mockUser.id || where.username === mockUser.username) {
+          if (
+            where.id === mockUser.id ||
+            where.username === mockUser.username
+          ) {
             return Promise.resolve({ ...mockUser });
           }
           return Promise.resolve(null);
@@ -120,8 +143,10 @@ describe('PrivacyService - GDPR Cryptographic Shredding Pipeline (#394)', () => 
             userId: mockUser.id,
             anonymizedHandle: 'Ghost-Dev-8392',
             shreddedAt: new Date('2026-11-22T23:00:00.000Z'),
-            reason: 'User requested Right-to-be-Forgotten under GDPR Article 17',
-            sha256Signature: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+            reason:
+              'User requested Right-to-be-Forgotten under GDPR Article 17',
+            sha256Signature:
+              '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
             purgedCategories: {
               pii: ['username', 'email', 'name'],
             },
@@ -136,7 +161,8 @@ describe('PrivacyService - GDPR Cryptographic Shredding Pipeline (#394)', () => 
                 userId: mockUser.id,
                 anonymizedHandle: 'Ghost-Dev-8392',
                 executedAt: '2026-11-22T23:00:00.000Z',
-                sha256Signature: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+                sha256Signature:
+                  '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
               }),
             ).toString('base64'),
           });
@@ -203,7 +229,9 @@ describe('PrivacyService - GDPR Cryptographic Shredding Pipeline (#394)', () => 
   describe('shredUserAccount', () => {
     it('should reject deletion when confirmUsername does not match', async () => {
       await expect(
-        service.shredUserAccount(mockUser.id, { confirmUsername: 'wrongusername' }),
+        service.shredUserAccount(mockUser.id, {
+          confirmUsername: 'wrongusername',
+        }),
       ).rejects.toThrow(BadRequestException);
     });
 
@@ -216,7 +244,9 @@ describe('PrivacyService - GDPR Cryptographic Shredding Pipeline (#394)', () => 
       expect(prismaService.$transaction).toHaveBeenCalledTimes(1);
 
       // Verify certificate structure
-      expect(certificate.certificateNumber).toMatch(/^GDPR-RTBF-\d{4}-[0-9A-F]{8}$/);
+      expect(certificate.certificateNumber).toMatch(
+        /^GDPR-RTBF-\d{4}-[0-9A-F]{8}$/,
+      );
       expect(certificate.anonymizedHandle).toMatch(/^Ghost-Dev-\d+$/);
       expect(certificate.status).toBe('CRYPTOGRAPHICALLY_SHREDDED');
       expect(certificate.legalBasis).toBe('GDPR Article 17 - Right to Erasure');
@@ -260,7 +290,9 @@ describe('PrivacyService - GDPR Cryptographic Shredding Pipeline (#394)', () => 
 
   describe('getDeletionCertificate', () => {
     it('should retrieve certificate by certificateNumber or id', async () => {
-      const cert = await service.getDeletionCertificate('GDPR-RTBF-2026-A1B2C3D4');
+      const cert = await service.getDeletionCertificate(
+        'GDPR-RTBF-2026-A1B2C3D4',
+      );
 
       expect(cert.certificateNumber).toBe('GDPR-RTBF-2026-A1B2C3D4');
       expect(cert.anonymizedHandle).toBe('Ghost-Dev-8392');
@@ -268,7 +300,9 @@ describe('PrivacyService - GDPR Cryptographic Shredding Pipeline (#394)', () => 
     });
 
     it('should throw NotFoundException when certificate does not exist', async () => {
-      prismaService.gdprDeletionCertificate.findFirst.mockResolvedValueOnce(null);
+      prismaService.gdprDeletionCertificate.findFirst.mockResolvedValueOnce(
+        null,
+      );
 
       await expect(
         service.getDeletionCertificate('NON-EXISTENT-CERT'),
@@ -303,15 +337,34 @@ describe('PrivacyService - GDPR Cryptographic Shredding Pipeline (#394)', () => 
     });
 
     it('should return invalid status for non-existent certificate', async () => {
-      prismaService.gdprDeletionCertificate.findFirst.mockResolvedValueOnce(null);
+      prismaService.gdprDeletionCertificate.findFirst.mockResolvedValueOnce(
+        null,
+      );
 
       const result = await service.verifyCertificate({
         certificateNumber: 'GDPR-FAKE-1234',
       });
 
       expect(result.isValid).toBe(false);
-      expect(result.message).toContain('No matching cryptographic shredding certificate');
+      expect(result.message).toContain(
+        'No matching cryptographic shredding certificate',
+      );
+    });
+
+    it('should reject a mismatched same-length sha256Signature and accept an exact match', async () => {
+      const mismatched = await service.verifyCertificate({
+        certificateNumber: 'GDPR-RTBF-2026-A1B2C3D4',
+        sha256Signature: 'a'.repeat(64),
+      });
+      expect(mismatched.isValid).toBe(false);
+      expect(mismatched.message).toBe('Certificate signature mismatch');
+
+      const matched = await service.verifyCertificate({
+        certificateNumber: 'GDPR-RTBF-2026-A1B2C3D4',
+        sha256Signature:
+          '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      });
+      expect(matched.isValid).toBe(true);
     });
   });
 });
-

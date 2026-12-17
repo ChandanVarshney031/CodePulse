@@ -620,9 +620,10 @@ export class PrivacyService {
       };
     }
 
-    // Verify signature match
+    // Verify signature match using constant-time comparison
     const isValid =
-      !dto.sha256Signature || dto.sha256Signature === cert.sha256Signature;
+      !dto.sha256Signature ||
+      this.safeSignatureEquals(dto.sha256Signature, cert.sha256Signature);
 
     return {
       isValid,
@@ -635,6 +636,15 @@ export class PrivacyService {
         : 'Certificate signature mismatch',
       certificate: await this.getDeletionCertificate(cert.id),
     };
+  }
+
+  private safeSignatureEquals(provided: string, expected: string): boolean {
+    const providedBuf = Buffer.from(provided, 'utf8');
+    const expectedBuf = Buffer.from(expected, 'utf8');
+    if (providedBuf.length !== expectedBuf.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(providedBuf, expectedBuf);
   }
 
   /**
