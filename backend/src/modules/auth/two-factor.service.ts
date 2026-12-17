@@ -139,30 +139,48 @@ export class TwoFactorService {
    * Decrypts encrypted TOTP secret retrieved from PostgreSQL into clear base32 in ephemeral memory.
    */
   public decryptSecret(encryptedPayload: string): string {
-    if (!encryptedPayload) {
+    if (!encryptedPayload || typeof encryptedPayload !== 'string') {
       throw new BadRequestException('Empty 2FA secret payload.');
     }
 
     const parts = encryptedPayload.split(':');
-    // If payload is not in iv:tag:cipher format, return as-is for backwards compatibility
     if (parts.length !== 3) {
-      return encryptedPayload;
+      throw new BadRequestException('Invalid encrypted 2FA secret payload format.');
     }
 
     const [ivHex, authTagHex, cipherHex] = parts;
+    const hexRe = /^[0-9a-f]+$/i;
+    if (
+      !ivHex ||
+      !authTagHex ||
+      !cipherHex ||
+      !hexRe.test(ivHex) ||
+      !hexRe.test(authTagHex) ||
+      !hexRe.test(cipherHex) ||
+      ivHex.length !== 24 ||
+      authTagHex.length !== 32 ||
+      cipherHex.length % 2 !== 0
+    ) {
+      throw new BadRequestException('Invalid encrypted 2FA secret payload parameters.');
+    }
+
     const iv = Buffer.from(ivHex, 'hex');
     const authTag = Buffer.from(authTagHex, 'hex');
     const ciphertext = Buffer.from(cipherHex, 'hex');
 
-    const decipher = crypto.createDecipheriv('aes-256-gcm', this.encryptionKey, iv);
-    decipher.setAuthTag(authTag);
+    try {
+      const decipher = crypto.createDecipheriv('aes-256-gcm', this.encryptionKey, iv);
+      decipher.setAuthTag(authTag);
 
-    const decrypted = Buffer.concat([
-      decipher.update(ciphertext),
-      decipher.final(),
-    ]);
+      const decrypted = Buffer.concat([
+        decipher.update(ciphertext),
+        decipher.final(),
+      ]);
 
-    return decrypted.toString('utf8');
+      return decrypted.toString('utf8');
+    } catch {
+      throw new BadRequestException('Failed to decrypt 2FA secret payload.');
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -267,12 +285,25 @@ export class TwoFactorService {
       return { valid: false, remainingHashedCodes: storedHashedCodes || [] };
     }
 
-    const inputHash = this.hashRecoveryCode(rawCode);
-    const index = storedHashedCodes.indexOf(inputHash);
+    const inputHashBuf = Buffer.from(this.hashRecoveryCode(rawCode), 'utf8');
+    let matchedIndex = -1;
 
-    if (index !== -1) {
+    for (let i = 0; i < storedHashedCodes.length; i++) {
+      const candidate = storedHashedCodes[i];
+      if (typeof candidate !== 'string') continue;
+      const candidateBuf = Buffer.from(candidate, 'utf8');
+      if (
+        candidateBuf.length === inputHashBuf.length &&
+        crypto.timingSafeEqual(candidateBuf, inputHashBuf) &&
+        matchedIndex === -1
+      ) {
+        matchedIndex = i;
+      }
+    }
+
+    if (matchedIndex !== -1) {
       const remainingHashedCodes = [...storedHashedCodes];
-      remainingHashedCodes.splice(index, 1);
+      remainingHashedCodes.splice(matchedIndex, 1);
       return {
         valid: true,
         remainingHashedCodes,
