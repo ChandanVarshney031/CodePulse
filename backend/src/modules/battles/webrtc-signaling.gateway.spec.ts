@@ -1,3 +1,7 @@
+import { GATEWAY_OPTIONS } from '@nestjs/websockets/constants';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
+import { CrdtRelayGateway } from './crdt-relay.gateway';
+import { HypeStormGateway } from './hype-storm.gateway';
 import { WebRtcSignalingGateway, DEFAULT_ICE_SERVERS } from './webrtc-signaling.gateway';
 
 describe('WebRtcSignalingGateway (#1052)', () => {
@@ -100,5 +104,17 @@ describe('WebRtcSignalingGateway (#1052)', () => {
 
     gateway.handleDisconnect(mockSocket);
     expect(gateway.getRoomPeerCount('battle-1052')).toBe(0);
+  });
+
+  it.each([
+    ['CrdtRelayGateway', CrdtRelayGateway],
+    ['HypeStormGateway', HypeStormGateway],
+    ['WebRtcSignalingGateway', WebRtcSignalingGateway],
+  ])('%s uses restricted WS_CORS_OPTIONS instead of wildcard origin', (_name, GatewayClass) => {
+    const options = Reflect.getMetadata(GATEWAY_OPTIONS, GatewayClass) as {
+      cors?: typeof WS_CORS_OPTIONS;
+    };
+    expect(options?.cors).toBe(WS_CORS_OPTIONS);
+    expect(options?.cors?.origin).not.toBe('*');
   });
 });

@@ -10,6 +10,7 @@ import {
 } from '@nestjs/websockets';
 import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 import { RedisService } from '../../common/redis/redis.service';
 import { HypeMeterService } from './hype-meter.service';
 
@@ -51,7 +52,7 @@ interface RoomHypeInternalState {
 
 @Injectable()
 @WebSocketGateway({
-  cors: { origin: '*' },
+  cors: WS_CORS_OPTIONS,
   namespace: '/hype-storm',
 })
 export class HypeStormGateway

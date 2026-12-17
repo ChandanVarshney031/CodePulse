@@ -9,6 +9,7 @@ import {
 } from '@nestjs/websockets';
 import { Logger, Injectable } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 
 export interface IceServerConfig {
   urls: string | string[];
@@ -61,10 +62,7 @@ export const DEFAULT_ICE_SERVERS: IceServerConfig[] = [
 @Injectable()
 @WebSocketGateway({
   namespace: '/webrtc-signaling',
-  cors: {
-    origin: '*',
-    credentials: true,
-  },
+  cors: WS_CORS_OPTIONS,
 })
 export class WebRtcSignalingGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(WebRtcSignalingGateway.name);

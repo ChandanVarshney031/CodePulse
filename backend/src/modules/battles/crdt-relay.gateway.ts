@@ -9,6 +9,7 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 
 export interface CrdtRelayUpdatePayload {
   battleId: string;
@@ -37,7 +38,7 @@ export interface CrdtCursorPayload {
   };
 }
 
-@WebSocketGateway({ namespace: '/crdt-relay', cors: { origin: '*' } })
+@WebSocketGateway({ namespace: '/crdt-relay', cors: WS_CORS_OPTIONS })
 export class CrdtRelayGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server: Server;
