@@ -327,6 +327,25 @@ export class GuildsService {
     });
   }
 
+  async assertMembership(
+    guildId: string,
+    userId: string,
+    allowedRoles?: string[],
+  ): Promise<GuildMemberRecord> {
+    const membership = await this.db.guildMember.findUnique({
+      where: { guildId_userId: { guildId, userId } },
+    });
+    if (!membership) {
+      throw new ForbiddenException('You must be a member of this guild');
+    }
+    if (allowedRoles && !allowedRoles.includes(membership.role)) {
+      throw new ForbiddenException(
+        'Insufficient guild permissions for this operation',
+      );
+    }
+    return membership;
+  }
+
   async kickMember(guildId: string, actorId: string, targetUserId: string) {
     const actorMembership = await this.db.guildMember.findUnique({
       where: { guildId_userId: { guildId, userId: actorId } },
