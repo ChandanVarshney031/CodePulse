@@ -24,7 +24,7 @@ describe('ClientHsmStorageManager (HSM Storage Client #550)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => mockPayload,
-      } as any);
+      } as unknown as Response);
 
       const result = await client.getCommitDiff('repo-abc', 'sha-12345');
 
@@ -46,7 +46,7 @@ describe('ClientHsmStorageManager (HSM Storage Client #550)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => mockReplay,
-      } as any);
+      } as unknown as Response);
 
       const replay = await client.getMatchReplay('battle-xyz');
 
@@ -59,7 +59,7 @@ describe('ClientHsmStorageManager (HSM Storage Client #550)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: false,
         status: 404,
-      } as any);
+      } as unknown as Response);
 
       await expect(client.getCommitDiff('repo-missing', 'sha-none')).rejects.toThrow(
         'Failed to retrieve commit archive sha-none (status: 404)',
@@ -80,7 +80,7 @@ describe('ClientHsmStorageManager (HSM Storage Client #550)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => mockRestoreProgress,
-      } as any);
+      } as unknown as Response);
 
       const progress = await client.initiateGlacierRestore('archive-cold-1', 'Expedited');
 
@@ -104,7 +104,7 @@ describe('ClientHsmStorageManager (HSM Storage Client #550)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => mockStatus,
-      } as any);
+      } as unknown as Response);
 
       const status = await client.getRestoreStatus('archive-cold-1');
 
@@ -133,7 +133,7 @@ describe('ClientHsmStorageManager (HSM Storage Client #550)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => mockMigrationResult,
-      } as any);
+      } as unknown as Response);
 
       const result = await client.triggerLifecycleMigration();
 
@@ -162,7 +162,7 @@ describe('ClientHsmStorageManager (HSM Storage Client #550)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => mockAudit,
-      } as any);
+      } as unknown as Response);
 
       const audit = await client.getStorageTierAudit();
 
