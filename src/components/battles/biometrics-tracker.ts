@@ -25,7 +25,7 @@ export class BiometricsTracker {
   private battleId: string;
   private userId: string;
   private onFlush?: (payload: BiometricsPayload) => void;
-  private intervalTimer?: any;
+  private intervalTimer?: ReturnType<typeof setInterval>;
 
   constructor(battleId: string, userId: string, onFlush?: (payload: BiometricsPayload) => void) {
     this.battleId = battleId;

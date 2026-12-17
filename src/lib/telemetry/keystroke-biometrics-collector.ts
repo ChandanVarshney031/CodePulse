@@ -245,7 +245,7 @@ export class KeystrokeBiometricsCollector {
       if (eventsInWindow.length === 0) continue;
 
       let backspaces = 0;
-      let deletes = 0;
+      const deletes = 0;
       let transitions = 0;
       let prevIsBs = false;
 
