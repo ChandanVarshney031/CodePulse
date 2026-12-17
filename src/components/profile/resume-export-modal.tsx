@@ -1,31 +1,20 @@
 "use client";
 
 import React, { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
 import {
   Download,
-  Share2,
   CheckCircle2,
   ShieldCheck,
-  QrCode,
-  ExternalLink,
-  Printer,
-  Sparkles,
   Award,
-  Code2,
-  GitPullRequest,
-  Trophy,
   Copy,
   Check,
   Sliders,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";

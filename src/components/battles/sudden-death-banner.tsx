@@ -1,23 +1,15 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import React, { useState, useEffect } from "react";
+import { motion } from "motion/react";
 import {
   Skull,
   Swords,
   Timer,
   AlertTriangle,
-  Zap,
-  Flame,
-  CheckCircle2,
   ChevronRight,
   Code2,
-  Radio,
-  Volume2,
-  VolumeX,
-  X,
 } from "lucide-react";
-import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 export interface SuddenDeathPlayerState {
@@ -45,12 +37,10 @@ export interface SuddenDeathBannerProps {
 }
 
 export function SuddenDeathBanner({
-  battleId = "battle_arena_tiebreaker",
   endsAt,
   durationSeconds = 180,
   puzzleTitle = "Rapid-Fire Bugfix: Inverted Binary Tree Depth",
   puzzleDescription = "Fix the off-by-one leaf traversal and inverted ternary check before the countdown hits zero.",
-  puzzleLanguage = "typescript",
   player1 = {
     userId: "p1",
     username: "cyber_pulse",
@@ -64,7 +54,6 @@ export function SuddenDeathBanner({
     keystrokesCount: 162,
   },
   onTimeExpired,
-  onSolveSubmit,
   onOpenEditor,
   className,
 }: SuddenDeathBannerProps) {
@@ -77,9 +66,6 @@ export function SuddenDeathBanner({
   const [remainingMs, setRemainingMs] = useState<number>(() =>
     endsAt !== undefined ? Math.max(0, endsAt - Date.now()) : durationSeconds * 1000
   );
-  const [isMuted, setIsMuted] = useState(false);
-  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
-  const [isDismissed, setIsDismissed] = useState(false);
 
   // Countdown timer loop
   useEffect(() => {
@@ -104,8 +90,6 @@ export function SuddenDeathBanner({
   const isExpired = totalSeconds === 0;
 
   const formattedTime = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-
-  if (isDismissed) return null;
 
   return (
     <motion.div
