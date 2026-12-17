@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { User } from "@/hooks/api/use-auth";
 import SettingsPage from "./page";
 
 // Mock next-themes
@@ -77,5 +78,17 @@ describe("SettingsPage - 19 Database Preferences Tab", () => {
     expect(screen.getByTestId("db-pref-battleChallenges")).toBeInTheDocument();
     expect(screen.getByTestId("db-pref-twoFactorEnabled")).toBeInTheDocument();
     expect(screen.getByTestId("db-pref-customAccent")).toBeInTheDocument();
+  });
+
+  it("supports twoFactorEnabled on the User type without compilation errors (#7838)", () => {
+    const typedUser: User = {
+      id: "u124",
+      username: "twofa-user",
+      name: "TwoFA User",
+      avatar: null,
+      bio: null,
+      twoFactorEnabled: true,
+    };
+    expect(typedUser.twoFactorEnabled).toBe(true);
   });
 });

@@ -26,6 +26,7 @@ export interface User {
   bio: string | null;
   joinedAt?: string;
   isOnline?: boolean;
+  twoFactorEnabled?: boolean;
   location?: string | null;
   company?: string | null;
   website?: string | null;
