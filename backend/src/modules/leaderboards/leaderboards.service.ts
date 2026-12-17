@@ -1,6 +1,7 @@
 import { Injectable, Inject, Logger, Optional } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -20,7 +21,8 @@ export class LeaderboardsService {
   ) {}
 
   async getGlobalLeaderboard(cursor?: string, limit: number = 20) {
-    const cacheKey = `leaderboard:global:${cursor || 'first'}:${limit}`;
+    const safeLimit = Math.min(Math.max(1, Math.floor(Number(limit) || 20)), 100);
+    const cacheKey = `leaderboard:global:${cursor || 'first'}:${safeLimit}`;
     const cachedData = await this.cacheManager.get(cacheKey);
 
     if (cachedData) {
@@ -29,52 +31,14 @@ export class LeaderboardsService {
 
     // 1. Query PostgreSQL Materialized View with instant index scan on rank
     try {
-      let rows: any[];
-      if (cursor) {
-        rows = await this.prisma.$queryRawUnsafe<any[]>(
-          `SELECT 
-             user_id AS id,
-             username,
-             name,
-             avatar AS "avatarUrl",
-             country,
-             total_xp AS score,
-             battle_wins,
-             total_battles,
-             win_rate,
-             rank
-           FROM mv_leaderboard_global
-           WHERE rank > COALESCE((
-             SELECT rank FROM mv_leaderboard_global WHERE user_id = $1 OR username = $1 LIMIT 1
-           ), 0)
-           ORDER BY rank ASC
-           LIMIT $2;`,
-          cursor,
-          limit + 1,
-        );
-      } else {
-        rows = await this.prisma.$queryRawUnsafe<any[]>(
-          `SELECT 
-             user_id AS id,
-             username,
-             name,
-             avatar AS "avatarUrl",
-             country,
-             total_xp AS score,
-             battle_wins,
-             total_battles,
-             win_rate,
-             rank
-           FROM mv_leaderboard_global
-           ORDER BY rank ASC
-           LIMIT $1;`,
-          limit + 1,
-        );
-      }
+      const rows = await this.queryLeaderboardView({
+        cursor,
+        limit: safeLimit + 1,
+      });
 
       if (rows && rows.length > 0) {
         let nextCursor = null;
-        if (rows.length > limit) {
+        if (rows.length > safeLimit) {
           const nextItem = rows.pop();
           if (nextItem) nextCursor = nextItem.id || nextItem.username;
         }
@@ -89,7 +53,7 @@ export class LeaderboardsService {
 
     // Fallback: Query githubUser table
     const data = await this.prisma.githubUser.findMany({
-      take: limit + 1, // +1 for next cursor
+      take: safeLimit + 1, // +1 for next cursor
       ...(cursor && {
         cursor: { id: cursor },
         skip: 1,
@@ -98,7 +62,7 @@ export class LeaderboardsService {
     });
 
     let nextCursor = null;
-    if (data.length > limit) {
+    if (data.length > safeLimit) {
       const nextItem = data.pop();
       if (nextItem) nextCursor = nextItem.id;
     }
@@ -110,7 +74,8 @@ export class LeaderboardsService {
   }
 
   async getIndiaLeaderboard(cursor?: string, limit: number = 20) {
-    const cacheKey = `leaderboard:india:${cursor || 'first'}:${limit}`;
+    const safeLimit = Math.min(Math.max(1, Math.floor(Number(limit) || 20)), 100);
+    const cacheKey = `leaderboard:india:${cursor || 'first'}:${safeLimit}`;
     const cachedData = await this.cacheManager.get(cacheKey);
 
     if (cachedData) {
@@ -119,56 +84,15 @@ export class LeaderboardsService {
 
     // 1. Query PostgreSQL Materialized View with index scan on (country, rank)
     try {
-      let rows: any[];
-      if (cursor) {
-        rows = await this.prisma.$queryRawUnsafe<any[]>(
-          `SELECT 
-             user_id AS id,
-             username,
-             name,
-             avatar AS "avatarUrl",
-             country,
-             total_xp AS score,
-             battle_wins,
-             total_battles,
-             win_rate,
-             rank
-           FROM mv_leaderboard_global
-           WHERE LOWER(country) = 'india'
-             AND rank > COALESCE((
-               SELECT rank FROM mv_leaderboard_global 
-               WHERE (user_id = $1 OR username = $1) AND LOWER(country) = 'india' 
-               LIMIT 1
-             ), 0)
-           ORDER BY rank ASC
-           LIMIT $2;`,
-          cursor,
-          limit + 1,
-        );
-      } else {
-        rows = await this.prisma.$queryRawUnsafe<any[]>(
-          `SELECT 
-             user_id AS id,
-             username,
-             name,
-             avatar AS "avatarUrl",
-             country,
-             total_xp AS score,
-             battle_wins,
-             total_battles,
-             win_rate,
-             rank
-           FROM mv_leaderboard_global
-           WHERE LOWER(country) = 'india'
-           ORDER BY rank ASC
-           LIMIT $1;`,
-          limit + 1,
-        );
-      }
+      const rows = await this.queryLeaderboardView({
+        country: 'india',
+        cursor,
+        limit: safeLimit + 1,
+      });
 
       if (rows && rows.length > 0) {
         let nextCursor = null;
-        if (rows.length > limit) {
+        if (rows.length > safeLimit) {
           const nextItem = rows.pop();
           if (nextItem) nextCursor = nextItem.id || nextItem.username;
         }
@@ -203,6 +127,44 @@ export class LeaderboardsService {
     return result;
   }
 
+  private async queryLeaderboardView(options: {
+    country?: string;
+    cursor?: string;
+    limit: number;
+  }): Promise<Array<Record<string, unknown>>> {
+    const { country, cursor, limit } = options;
+    const countryFilter = country
+      ? Prisma.sql`LOWER(country) = ${country.toLowerCase()}`
+      : Prisma.sql`TRUE`;
+    const cursorFilter = cursor
+      ? Prisma.sql`AND rank > COALESCE((
+          SELECT rank FROM mv_leaderboard_global
+          WHERE (user_id = ${cursor} OR username = ${cursor})
+            AND ${countryFilter}
+          LIMIT 1
+        ), 0)`
+      : Prisma.empty;
+
+    return this.prisma.$queryRaw<Array<Record<string, unknown>>>(Prisma.sql`
+      SELECT
+        user_id AS id,
+        username,
+        name,
+        avatar AS "avatarUrl",
+        country,
+        total_xp AS score,
+        battle_wins,
+        total_battles,
+        win_rate,
+        rank
+      FROM mv_leaderboard_global
+      WHERE ${countryFilter}
+        ${cursorFilter}
+      ORDER BY rank ASC
+      LIMIT ${limit};
+    `);
+  }
+
   /**
    * Refreshes mv_leaderboard_global concurrently on PostgreSQL.
    */
@@ -210,7 +172,7 @@ export class LeaderboardsService {
     if (this.mvRefreshService) {
       return this.mvRefreshService.executeConcurrentRefresh(triggeredBy);
     }
-    await this.prisma.$executeRawUnsafe('REFRESH MATERIALIZED VIEW CONCURRENTLY mv_leaderboard_global;');
+    await this.prisma.$executeRaw`REFRESH MATERIALIZED VIEW CONCURRENTLY mv_leaderboard_global;`;
     return { success: true };
   }
 
