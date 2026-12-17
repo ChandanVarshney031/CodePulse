@@ -1,15 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { Download, Share2, Check, Sparkles, Swords, Trophy, Flame, GitCommit, GitPullRequest } from "lucide-react";
+import { Download, Share2, Check, Sparkles, Swords } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+export interface CompareShareDeveloper {
+  username: string;
+  name?: string | null;
+  avatar?: string | null;
+  score?: number;
+  globalRank?: { title?: string } | null;
+  stats?: { totalCommits?: number; totalPRs?: number; streak?: number } | null;
+}
 
 interface CompareShareCardProps {
   isOpen: boolean;
   onClose: () => void;
-  dev1: any;
-  dev2: any;
+  dev1: CompareShareDeveloper | null;
+  dev2: CompareShareDeveloper | null;
 }
 
 export function CompareShareCard({
@@ -25,7 +34,6 @@ export function CompareShareCard({
 
   const score1 = dev1.score || 0;
   const score2 = dev2.score || 0;
-  const dev1Leading = score1 >= score2;
 
   const handleDownload = () => {
     setDownloading(true);
@@ -154,7 +162,7 @@ export function CompareShareCard({
             <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <img
-                  src={dev1.avatar}
+                  src={dev1.avatar || undefined}
                   alt={dev1.username}
                   className="w-10 h-10 rounded-full border border-cyan-400/30"
                 />
@@ -182,7 +190,7 @@ export function CompareShareCard({
                   <p className="text-xs text-purple-400">@{dev2.username}</p>
                 </div>
                 <img
-                  src={dev2.avatar}
+                  src={dev2.avatar || undefined}
                   alt={dev2.username}
                   className="w-10 h-10 rounded-full border border-purple-400/30"
                 />
