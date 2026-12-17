@@ -98,13 +98,13 @@ export interface CascadeValidationResult {
 
 export interface BoundSqlStatement {
   parameterizedSql: string;
-  extractedParameters: any[];
+  extractedParameters: unknown[];
   hashKey: string;
 }
 
 export interface QueryCacheLookup {
   isHit: boolean;
-  cachedRows?: any[];
+  cachedRows?: unknown[];
   invalidatingTables: string[];
 }
 

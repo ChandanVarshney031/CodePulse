@@ -14,7 +14,7 @@ export interface StreamConsumer {
   lastHeartbeat: number;
 }
 
-export interface ScheduledTask<T = any> {
+export interface ScheduledTask<T = unknown> {
   taskId: string;
   executeAt: number;
   payload: T;
@@ -25,7 +25,7 @@ export interface BatchLimits {
   maxIntervalMs: number;
 }
 
-export interface FairTierJob<T = any> {
+export interface FairTierJob<T = unknown> {
   tier: 'enterprise' | 'pro' | 'free';
   job: T;
 }

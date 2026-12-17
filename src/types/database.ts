@@ -10,7 +10,7 @@ export interface RouteQueryResult {
   node: string;
 }
 
-export interface XFetchCacheEntry<T = any> {
+export interface XFetchCacheEntry<T = unknown> {
   value: T;
   needsRecompute: boolean;
 }
@@ -21,7 +21,7 @@ export interface MigrationValidationResult {
   shadowApplied: boolean;
 }
 
-export interface CdcEvent<T = any> {
+export interface CdcEvent<T = unknown> {
   eventId: string;
   timestamp: number;
   targetTable: string;

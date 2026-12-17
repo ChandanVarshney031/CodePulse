@@ -350,7 +350,7 @@ export interface DifficultyCalibration {
 
 export interface EdgeCaseTestFixture {
   testName: string;
-  inputArguments: any[];
+  inputArguments: unknown[];
   expectedCondition: string;
 }
 
