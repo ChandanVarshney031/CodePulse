@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
+import { createClient } from '@/lib/supabase/server';
 import { buildContentAddressableDag } from '@/lib/cache/merkleCasDag';
 import type {
     BuildArtifactKind,
@@ -7,6 +8,24 @@ import type {
     PeerCacheNodeInfo,
     WebRtcSignalMessage,
 } from '@/types/p2pBuildCache';
+
+const MAX_ARTIFACT_BASE64_LENGTH = 2_000_000;
+
+async function requireAuthenticatedUser() {
+    try {
+        const supabase = await createClient();
+        const {
+            data: { user },
+            error,
+        } = await supabase.auth.getUser();
+        if (error || !user) {
+            return null;
+        }
+        return user;
+    } catch {
+        return null;
+    }
+}
 
 // Hybrid Regional Edge CAS Store + Peer Mesh Registry + WebRTC Signaling Inbox
 const manifestRegistry = new Map<string, MerkleDagManifest>();
@@ -77,6 +96,11 @@ function seedRegionalEdgeArtifacts(): void {
  * - `?peerId=...&pollSignals=1`: Drains pending WebRTC SDP/ICE signaling messages.
  */
 export async function GET(request: NextRequest) {
+    const user = await requireAuthenticatedUser();
+    if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     seedRegionalEdgeArtifacts();
 
     const peerId = request.nextUrl.searchParams.get('peerId');
@@ -105,6 +129,11 @@ export async function GET(request: NextRequest) {
  * - `fetch_cas_blocks`: Serves verified CAS blocks from the nearest P2P browser peer or regional edge fallback.
  */
 export async function POST(request: NextRequest) {
+    const user = await requireAuthenticatedUser();
+    if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     seedRegionalEdgeArtifacts();
 
     try {
@@ -113,6 +142,9 @@ export async function POST(request: NextRequest) {
 
         if (action === 'announce_peer' && body.peer) {
             const peer = body.peer as PeerCacheNodeInfo;
+            if (!peer.peerId || typeof peer.peerId !== 'string') {
+                return NextResponse.json({ error: 'Missing peerId' }, { status: 400 });
+            }
             activePeers.set(peer.peerId, {
                 ...peer,
                 lastHeartbeat: Date.now(),
@@ -125,6 +157,12 @@ export async function POST(request: NextRequest) {
             const kind = (body.kind as BuildArtifactKind) || 'ts_transpile';
             const publisherPeerId = String(body.publisherPeerId || 'edge_ap_south_01');
             const payloadBase64 = String(body.payloadBase64 || '');
+            if (payloadBase64.length > MAX_ARTIFACT_BASE64_LENGTH) {
+                return NextResponse.json(
+                    { error: 'Artifact payload exceeds maximum allowed size' },
+                    { status: 413 }
+                );
+            }
             const payloadBytes = Uint8Array.from(atob(payloadBase64), (c) => c.charCodeAt(0));
 
             const { manifest, blockMap } = buildContentAddressableDag({
@@ -192,6 +230,11 @@ export async function POST(request: NextRequest) {
  * Relays WebRTC SDP Offers, Answers, and ICE Candidates between browser peers.
  */
 export async function PUT(request: NextRequest) {
+    const user = await requireAuthenticatedUser();
+    if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     try {
         const body = (await request.json()) as Omit<WebRtcSignalMessage, 'id' | 'createdAt'>;
         if (!body.fromPeerId || !body.toPeerId || !body.signalType) {
