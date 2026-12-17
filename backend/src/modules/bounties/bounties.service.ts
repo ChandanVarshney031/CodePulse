@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Injectable,
   BadRequestException,
@@ -107,7 +108,7 @@ export class BountiesService {
       : [];
 
     const newBounty: BountyItem = {
-      id: `bty_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      id: `bty_${Date.now()}_${randomUUID()}`,
       repoId: payload.repoId?.trim() || `repo_${repoName.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase()}`,
       repoName,
       issueNumber,
