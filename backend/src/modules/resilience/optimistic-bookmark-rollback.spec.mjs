@@ -32,4 +32,33 @@ describe('OptimisticBookmarkRollbackService [L2-ERROR-RETRY-OFFLINE-059]', () =>
     service.rollback('c3', res.previousState);
     assert.equal(service.getBookmark('c3'), undefined);
   });
+
+  test('skips stale rollback when a newer optimistic toggle has superseded it (Issue #8183)', () => {
+    const svc = new OptimisticBookmarkRollbackService();
+    svc.initialize([{ id: 'c4', title: 'Merge Sort', bookmarked: false }]);
+
+    const t1 = svc.toggleBookmarkOptimistic('c4'); // v1 -> true
+    const t2 = svc.toggleBookmarkOptimistic('c4'); // v2 -> false
+
+    // Stale failure from t1 (expectedVersion = v1) must be skipped
+    const rolledBackStale = svc.rollback('c4', t1.previousState, t1.mutationVersion);
+    assert.equal(rolledBackStale, false);
+    assert.equal(svc.getBookmark('c4')?.bookmarked, false);
+
+    // Rollback matching latest version (t2) succeeds
+    const rolledBackLatest = svc.rollback('c4', t2.previousState, t2.mutationVersion);
+    assert.equal(rolledBackLatest, true);
+    assert.equal(svc.getBookmark('c4')?.bookmarked, true);
+  });
+
+  test('clones returned items and rejects empty bookmark IDs (Issue #8183)', () => {
+    const svc = new OptimisticBookmarkRollbackService();
+    svc.initialize([{ id: 'c5', title: 'Graph BFS', bookmarked: false }]);
+
+    const snap = svc.getBookmark('c5');
+    snap.bookmarked = true;
+    assert.equal(svc.getBookmark('c5')?.bookmarked, false);
+
+    assert.throws(() => svc.toggleBookmarkOptimistic('   '), /non-empty string/);
+  });
 });
