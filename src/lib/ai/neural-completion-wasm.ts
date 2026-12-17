@@ -8,6 +8,24 @@
  * Delivers sub-10ms inline ghost text completions directly in Monaco Editor without cloud API calls.
  */
 
+export interface MonacoInlineCompletionProviderLike {
+  provideInlineCompletions: (
+    model: { getLineContent: (lineNumber: number) => string; getLanguageId?: () => string },
+    position: { lineNumber: number; column: number },
+  ) => Promise<{
+    items: Array<{
+      insertText: string;
+      range?: {
+        startLineNumber: number;
+        startColumn: number;
+        endLineNumber: number;
+        endColumn: number;
+      };
+    }>;
+  }>;
+  freeInlineCompletions: () => void;
+}
+
 export interface NeuralCompletionResult {
   completionText: string;
   latencyMs: number;
@@ -179,19 +197,20 @@ export class NeuralCompletionWasmEngine {
    */
   private predictStructuralContinuation(prefix: string, language = 'typescript'): string {
     const trimmed = prefix.trim();
+    const isPython = language === 'python';
     if (trimmed.endsWith('{')) {
-      return '\n    return true;\n}';
+      return isPython ? '\n    return True' : '\n    return true;\n}';
     }
     if (trimmed.endsWith('(')) {
       return ')';
     }
     if (trimmed.endsWith('=')) {
-      return ' 0;';
+      return isPython ? ' 0' : ' 0;';
     }
     if (trimmed.endsWith('return')) {
-      return ' null;';
+      return isPython ? ' None' : ' null;';
     }
-    if (trimmed.endsWith(':')) {
+    if (trimmed.endsWith(':') || (isPython && trimmed.startsWith('def '))) {
       return '\n    pass';
     }
     return '';
@@ -200,13 +219,20 @@ export class NeuralCompletionWasmEngine {
   /**
    * Registers this WASM neural engine as an inline completion provider with Monaco Editor.
    */
-  public registerWithMonaco(monaco: any): { dispose: () => void } {
+  public registerWithMonaco(monaco: {
+    languages?: {
+      registerInlineCompletionsProvider?: (
+        selector: string,
+        provider: MonacoInlineCompletionProviderLike,
+      ) => { dispose: () => void };
+    };
+  } | null | undefined): { dispose: () => void } {
     if (!monaco || !monaco.languages || !monaco.languages.registerInlineCompletionsProvider) {
       return { dispose: () => {} };
     }
 
-    const provider = {
-      provideInlineCompletions: async (model: any, position: any) => {
+    const provider: MonacoInlineCompletionProviderLike = {
+      provideInlineCompletions: async (model, position) => {
         const lineContent = model.getLineContent(position.lineNumber);
         const prefix = lineContent.substring(0, position.column - 1);
 
@@ -253,8 +279,8 @@ export class NeuralCompletionWasmEngine {
     return new Promise((resolve) => {
       try {
         const req = window.indexedDB.open(NeuralCompletionWasmEngine.DB_NAME, 1);
-        req.onupgradeneeded = (e: any) => {
-          const db = e.target.result;
+        req.onupgradeneeded = (e: IDBVersionChangeEvent) => {
+          const db = (e.target as IDBOpenDBRequest).result;
           if (!db.objectStoreNames.contains(NeuralCompletionWasmEngine.STORE_NAME)) {
             db.createObjectStore(NeuralCompletionWasmEngine.STORE_NAME);
           }

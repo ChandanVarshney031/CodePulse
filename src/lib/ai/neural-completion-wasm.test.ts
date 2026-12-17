@@ -67,10 +67,13 @@ describe('NeuralCompletionWasmEngine Offline Sub-10ms Completion Suite (#1077)',
 
   describe('Monaco Editor Provider Registration', () => {
     it('registers inline completion provider with Monaco API and returns disposable', () => {
-      let registeredProvider: any = null;
+      let registeredProvider: import('./neural-completion-wasm').MonacoInlineCompletionProviderLike | null = null;
       const mockMonaco = {
         languages: {
-          registerInlineCompletionsProvider: (lang: string, provider: any) => {
+          registerInlineCompletionsProvider: (
+            _lang: string,
+            provider: import('./neural-completion-wasm').MonacoInlineCompletionProviderLike,
+          ) => {
             registeredProvider = provider;
             return { dispose: () => {} };
           },
@@ -80,7 +83,7 @@ describe('NeuralCompletionWasmEngine Offline Sub-10ms Completion Suite (#1077)',
       const disposable = engine.registerWithMonaco(mockMonaco);
       expect(disposable).toBeDefined();
       expect(registeredProvider).toBeDefined();
-      expect(typeof registeredProvider.provideInlineCompletions).toBe('function');
+      expect(typeof registeredProvider?.provideInlineCompletions).toBe('function');
     });
   });
 });
