@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Swords, Loader2, X, CheckCircle, Users } from "lucide-react";
+import { Swords, CheckCircle, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,36 +11,49 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 
+export interface BattleQueueOpponent {
+  username: string;
+  name: string;
+  avatar: string;
+  score: number;
+  tier: string;
+}
+
 interface BattleQueueDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  currentUser: any;
-  onMatchFound?: (opponent: any) => void;
+  currentUser?: unknown;
+  onMatchFound?: (opponent: BattleQueueOpponent) => void;
 }
 
 export function BattleQueueDialog({
   isOpen,
   onClose,
-  currentUser,
   onMatchFound,
 }: BattleQueueDialogProps) {
   const [elapsed, setElapsed] = useState(0);
   const [queueStatus, setQueueStatus] = useState<"searching" | "found">("searching");
+  const [prevOpen, setPrevOpen] = useState(isOpen);
 
-  useEffect(() => {
+  if (isOpen !== prevOpen) {
+    setPrevOpen(isOpen);
     if (!isOpen) {
       setElapsed(0);
       setQueueStatus("searching");
-      return;
     }
+  }
 
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let matchTimer: ReturnType<typeof setTimeout> | undefined;
     const timer = setInterval(() => {
       setElapsed((prev) => {
         if (prev === 4) {
           // Simulate match finding at 5 seconds
           setQueueStatus("found");
           if (onMatchFound) {
-            setTimeout(() => {
+            matchTimer = setTimeout(() => {
               onMatchFound({
                 username: "alexdev99",
                 name: "Alex Rivera",
@@ -55,11 +68,16 @@ export function BattleQueueDialog({
       });
     }, 1000);
 
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      if (matchTimer) {
+        clearTimeout(matchTimer);
+      }
+    };
   }, [isOpen, onMatchFound]);
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-md bg-slate-950 border-white/10 text-white p-6 rounded-3xl text-center">
         <DialogHeader className="space-y-2">
           <div className="mx-auto w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
