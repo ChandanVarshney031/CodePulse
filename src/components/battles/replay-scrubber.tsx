@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   Play,
   Pause,
@@ -9,9 +9,6 @@ import {
   SkipForward,
   FastForward,
   History,
-  Code2,
-  Clock,
-  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -83,7 +80,10 @@ export function ReplayScrubber({
   }, [isPlaying, playbackSpeed, deltas.length]);
 
   return (
-    <div className="flex flex-col border border-border rounded-xl bg-card overflow-hidden shadow-lg w-full">
+    <div
+      data-battle-id={battleId}
+      className="flex flex-col border border-border rounded-xl bg-card overflow-hidden shadow-lg w-full"
+    >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-2.5 bg-muted/40 border-b border-border">
         <div className="flex items-center gap-2">
@@ -121,9 +121,9 @@ export function ReplayScrubber({
             value={[currentStep]}
             max={deltas.length}
             step={1}
-            onValueChange={(val: any) => {
-              const step = Array.isArray(val) ? val[0] : (typeof val === 'number' ? val : 0);
-              setCurrentStep(step);
+            onValueChange={(val: number | readonly number[]) => {
+              const step = Array.isArray(val) ? val[0] : val;
+              setCurrentStep(typeof step === "number" ? step : 0);
             }}
             className="flex-1 cursor-pointer"
           />

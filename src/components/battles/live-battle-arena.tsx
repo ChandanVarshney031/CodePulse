@@ -1,15 +1,25 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Swords, Clock, Zap, CheckCircle2, Shield, Flame, Trophy } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useState, useEffect, useRef } from "react";
+import { Clock, Trophy } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+export interface LiveBattlePlayer {
+  username?: string;
+}
+
+export interface LiveBattleMatchResult {
+  roomId: string;
+  p1Score: number;
+  p2Score: number;
+  winner: "player1" | "player2" | "draw";
+}
 
 interface LiveBattleArenaProps {
   roomId: string;
-  currentUser: any;
-  opponent: any;
-  onMatchComplete?: (result: any) => void;
+  currentUser: LiveBattlePlayer | null | undefined;
+  opponent: LiveBattlePlayer | null | undefined;
+  onMatchComplete?: (result: LiveBattleMatchResult) => void;
 }
 
 export function LiveBattleArena({ roomId, currentUser, opponent, onMatchComplete }: LiveBattleArenaProps) {
@@ -20,6 +30,15 @@ export function LiveBattleArena({ roomId, currentUser, opponent, onMatchComplete
   const [p1Score, setP1Score] = useState(0);
   const [p2Score, setP2Score] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const completedRef = useRef(false);
+
+  useEffect(() => {
+    if (phase === "RESULT" && !completedRef.current) {
+      completedRef.current = true;
+      const winner = p1Score > p2Score ? "player1" : p2Score > p1Score ? "player2" : "draw";
+      onMatchComplete?.({ roomId, p1Score, p2Score, winner });
+    }
+  }, [phase, roomId, p1Score, p2Score, onMatchComplete]);
 
   const trivia = [
     {

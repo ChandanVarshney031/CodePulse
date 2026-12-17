@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import {
   AdaptiveQualityThrottler,
@@ -75,11 +75,17 @@ export function Arena3DCanvas({
     }
 
     // Hologram Grid Shader Material
+    const themeColors =
+      activeTheme === "crimson-danger"
+        ? { primary: 0xff2a55, secondary: 0x991b1b }
+        : activeTheme === "cyber-purple"
+        ? { primary: 0xa855f7, secondary: 0x3b82f6 }
+        : { primary: 0x00f0ff, secondary: 0x7928ca };
     const uniforms = {
       uTime: { value: 0 },
       uWpmPulse: { value: player1Wpm },
-      uPrimaryColor: { value: new THREE.Color(0x00f0ff) },
-      uSecondaryColor: { value: new THREE.Color(0x7928ca) },
+      uPrimaryColor: { value: new THREE.Color(themeColors.primary) },
+      uSecondaryColor: { value: new THREE.Color(themeColors.secondary) },
       uHealthRatio: { value: player1Health / 100 },
     };
 
@@ -141,7 +147,7 @@ export function Arena3DCanvas({
     window.addEventListener("resize", handleResize);
 
     // Animation Loop
-    let clock = new THREE.Clock();
+    const clock = new THREE.Clock();
     const animate = () => {
       animationFrameId = requestAnimationFrame(animate);
 
@@ -200,7 +206,7 @@ export function Arena3DCanvas({
         renderer.forceContextLoss();
       }
     };
-  }, [player1Wpm, player2Wpm, player1Health, player2Health, isCombatHit]);
+  }, [player1Wpm, player2Wpm, player1Health, player2Health, activeTheme, isCombatHit]);
 
   return (
     <div
