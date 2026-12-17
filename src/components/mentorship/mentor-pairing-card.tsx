@@ -28,8 +28,8 @@ export interface MentorPairingProfile {
 
 export interface MentorPairingCardProps {
   mentor: MentorPairingProfile | Mentor;
-  onLaunchShadowCoding?: (mentor: any) => void;
-  onRequestMentorship?: (mentor: any) => void;
+  onLaunchShadowCoding?: (mentor: MentorPairingProfile | Mentor) => void;
+  onRequestMentorship?: (mentor: MentorPairingProfile | Mentor) => void;
   className?: string;
 }
 

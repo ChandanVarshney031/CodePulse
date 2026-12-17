@@ -6,8 +6,14 @@ import { Star, Zap, Target, TrendingUp } from "lucide-react";
 import { AnimatedCounter } from "@/components/animations/animated-counter";
 import { formatNumber, cn } from "@/lib/utils";
 
+export interface RepoStarGrowthInput {
+  stars?: number;
+  repoCreatedAt?: string | Date;
+  createdAt?: string | Date;
+}
+
 interface RepoStarGrowthChartProps {
-  repo: any;
+  repo: RepoStarGrowthInput;
   className?: string;
 }
 
@@ -75,7 +81,7 @@ export function RepoStarGrowthChart({ repo, className }: RepoStarGrowthChartProp
         borderWidth: 1,
         padding: [10, 14],
         textStyle: { color: "#fff", fontSize: 13 },
-        formatter: (params: any[]) => {
+        formatter: (params: Array<{ name?: string; value?: number | null; seriesName?: string }>) => {
           const point = params.find((p) => p.value !== null && p.value !== undefined);
           if (!point) return "";
           const isProjection = point.seriesName === "Forecast (30d)";

@@ -57,6 +57,15 @@ export function selectAdaptiveQualityProfile(
   };
 }
 
+export interface RtpSendParametersLike {
+  encodings?: Array<{
+    maxBitrate?: number;
+    maxFramerate?: number;
+    [key: string]: unknown;
+  }>;
+  [key: string]: unknown;
+}
+
 export interface ScreenShareDebugProps {
   roomId: string;
   codecPreference?: VideoCodecPreference;
@@ -67,8 +76,8 @@ export interface ScreenShareDebugProps {
     addTrack?: (track: MediaStreamTrack, stream: MediaStream) => void;
     getSenders?: () => Array<{
       track?: MediaStreamTrack | null;
-      getParameters?: () => any;
-      setParameters?: (params: any) => Promise<void> | void;
+      getParameters?: () => RtpSendParametersLike;
+      setParameters?: (params: RtpSendParametersLike) => Promise<void> | void;
     }>;
   }>;
   onStreamStateChange?: (active: boolean) => void;
@@ -158,7 +167,7 @@ export const ScreenShareDebug: React.FC<ScreenShareDebugProps> = ({
 
     displayStreamRef.current = stream;
     if (videoRef.current) {
-      (videoRef.current as any).srcObject = stream;
+      videoRef.current.srcObject = stream;
     }
 
     for (const pc of peerConnections) {
