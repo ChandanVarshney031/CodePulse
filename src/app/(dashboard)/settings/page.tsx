@@ -47,7 +47,8 @@ import { SoundSettingsCard } from "@/components/settings/sound-settings-card";
 import { WebhookDashboardSection } from "@/components/settings/webhook-dashboard";
 import { ActiveSessionsTable } from "@/components/settings/active-sessions-table";
 import { DatabasePreferencesTab } from "@/components/settings/database-preferences-tab";
-import { useCurrentUser } from "@/hooks/api/use-auth";
+import { useCurrentUser, type UserRatingSummary } from "@/hooks/api/use-auth";
+import type { DeveloperRating, DeveloperStats } from "@/types";
 import { toggleBecomeMentor } from "@/services/mentorship";
 import {
   buildUserDataExport,
@@ -93,6 +94,57 @@ function playThemeChimePreview() {
   } catch {
     // Audio Context might be suspended or unavailable in headless environments
   }
+}
+
+const VALID_TIERS: ReadonlyArray<DeveloperRating["tier"]> = [
+  "Bronze",
+  "Silver",
+  "Gold",
+  "Platinum",
+  "Diamond",
+  "Master",
+  "Grandmaster",
+];
+
+function normalizeRatingForExport(
+  rating: UserRatingSummary | undefined,
+): DeveloperRating | undefined {
+  if (!rating) return undefined;
+  const tier = VALID_TIERS.includes(rating.tier as DeveloperRating["tier"])
+    ? (rating.tier as DeveloperRating["tier"])
+    : "Bronze";
+  return {
+    overall: rating.overall ?? 0,
+    level: rating.level ?? 1,
+    xp: rating.xp ?? 0,
+    xpToNextLevel: rating.xpToNextLevel ?? 100,
+    rank: rating.rank ?? 0,
+    totalDevelopers: rating.totalDevelopers ?? 0,
+    tier,
+    growthScore: rating.growthScore ?? 0,
+  };
+}
+
+function normalizeStatsForExport(
+  stats: Partial<DeveloperStats> | undefined,
+): DeveloperStats | undefined {
+  if (!stats) return undefined;
+  return {
+    totalCommits: stats.totalCommits ?? 0,
+    totalPRs: stats.totalPRs ?? 0,
+    totalIssues: stats.totalIssues ?? 0,
+    totalReviews: stats.totalReviews ?? 0,
+    totalStars: stats.totalStars ?? 0,
+    totalForks: stats.totalForks ?? 0,
+    totalRepos: stats.totalRepos ?? 0,
+    followers: stats.followers ?? 0,
+    following: stats.following ?? 0,
+    contributions: stats.contributions ?? 0,
+    streak: stats.streak ?? 0,
+    longestStreak: stats.longestStreak ?? 0,
+    avgCommitsPerDay: stats.avgCommitsPerDay ?? 0,
+    activeDays: stats.activeDays ?? 0,
+  };
 }
 
 export default function SettingsPage() {
@@ -201,8 +253,8 @@ export default function SettingsPage() {
 
       const payload = buildUserDataExport({
         user: displayUser,
-        rating: user?.rating,
-        stats: user?.stats,
+        rating: normalizeRatingForExport(user?.rating),
+        stats: normalizeStatsForExport(user?.stats),
         repositories: user?.repositories,
       });
 
