@@ -37,6 +37,8 @@ export class AdaptiveFecTransport {
 
   // Active FEC parameters
   private currentPacketLossPct = 1.5;
+  private currentRttMs = 24;
+  private currentJitterMs = 3.2;
   private fecGroupSize = 4; // 1 parity per 4 packets by default
 
   // Packet buffering for parity generation & recovery
@@ -59,9 +61,14 @@ export class AdaptiveFecTransport {
   private isDualPathEnabled = true;
 
   private onPacketReceivedCallback?: (data: Uint8Array) => void;
+  private onTransportErrorCallback?: (channel: 'webrtc' | 'webtransport', error: Error) => void;
 
-  constructor(onPacketReceived?: (data: Uint8Array) => void) {
+  constructor(
+    onPacketReceived?: (data: Uint8Array) => void,
+    onTransportError?: (channel: 'webrtc' | 'webtransport', error: Error) => void,
+  ) {
     this.onPacketReceivedCallback = onPacketReceived;
+    this.onTransportErrorCallback = onTransportError;
   }
 
   public setWebRtcChannel(channel: RTCDataChannel | null): void {
@@ -84,13 +91,19 @@ export class AdaptiveFecTransport {
    */
   public updateNetworkMetrics(packetLossPct: number, rttMs: number, jitterMs: number): void {
     this.currentPacketLossPct = packetLossPct;
+    this.currentRttMs = rttMs;
+    this.currentJitterMs = jitterMs;
 
-    // Dynamically adjust FEC Group Size based on network loss
-    if (packetLossPct < 2.0) {
+    // Incorporate RTT & jitter instability into effective redundancy pressure
+    const latencyPenalty = (rttMs > 250 ? 2.0 : 0) + (jitterMs > 25 ? 2.0 : 0);
+    const effectiveLossPct = packetLossPct + latencyPenalty;
+
+    // Dynamically adjust FEC Group Size based on network loss & jitter/RTT
+    if (effectiveLossPct < 2.0) {
       this.fecGroupSize = 8; // 12.5% redundancy
-    } else if (packetLossPct < 6.0) {
+    } else if (effectiveLossPct < 6.0) {
       this.fecGroupSize = 4; // 25% redundancy
-    } else if (packetLossPct < 15.0) {
+    } else if (effectiveLossPct < 15.0) {
       this.fecGroupSize = 2; // 50% redundancy
     } else {
       this.fecGroupSize = 1; // 100% duplicate parity for extreme packet loss
@@ -158,6 +171,12 @@ export class AdaptiveFecTransport {
     return parity;
   }
 
+  private reportTransportError(channel: 'webrtc' | 'webtransport', err: unknown): void {
+    const error = err instanceof Error ? err : new Error(String(err));
+    console.warn(`[AdaptiveFecTransport] ${channel} send failed:`, error.message);
+    this.onTransportErrorCallback?.(channel, error);
+  }
+
   /**
    * Sends packet over both WebRTC and WebTransport concurrently for high reliability
    */
@@ -166,14 +185,20 @@ export class AdaptiveFecTransport {
     if (this.webRtcDataChannel && this.webRtcDataChannel.readyState === 'open') {
       try {
         this.webRtcDataChannel.send(frame.buffer as ArrayBuffer);
-      } catch {}
+      } catch (err: unknown) {
+        this.reportTransportError('webrtc', err);
+      }
     }
 
     // Secondary / Fallback: WebTransport over HTTP/3 QUIC
     if (this.isDualPathEnabled && this.webTransportStream) {
       try {
-        void this.webTransportStream.write(frame);
-      } catch {}
+        void this.webTransportStream.write(frame).catch((err: unknown) => {
+          this.reportTransportError('webtransport', err);
+        });
+      } catch (err: unknown) {
+        this.reportTransportError('webtransport', err);
+      }
     }
   }
 
@@ -291,8 +316,8 @@ export class AdaptiveFecTransport {
       currentFecRatioPct: Number(((1 / this.fecGroupSize) * 100).toFixed(1)),
       packetsRecoveredByFec: this.packetsRecovered,
       duplicatePacketsDropped: this.duplicatesDropped,
-      averageRttMs: 24,
-      jitterMs: 3.2,
+      averageRttMs: Math.round(this.currentRttMs),
+      jitterMs: Number(this.currentJitterMs.toFixed(1)),
     };
   }
 }
