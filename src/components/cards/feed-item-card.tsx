@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { motion } from "motion/react";
 import { Trophy, Swords, Flame, Sparkles, Clock, ExternalLink } from "lucide-react";
 
@@ -89,9 +90,12 @@ export function FeedItemCard({ item }: FeedItemCardProps) {
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-3">
           <Link href={`/profile/${item.user.username}`}>
-            <img
+            <Image
               src={item.user.avatar || `https://github.com/${item.user.username}.png`}
               alt={item.user.username}
+              width={44}
+              height={44}
+              unoptimized
               className="w-11 h-11 rounded-xl object-cover border border-white/10 hover:border-primary transition-colors cursor-pointer"
             />
           </Link>

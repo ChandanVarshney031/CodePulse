@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import { motion } from 'motion/react';
 import {
   Sparkles,
@@ -40,8 +41,8 @@ export interface MentorCardProps {
     sessionsCompleted?: number;
     availableSlots?: number;
   };
-  onRequestMentorship?: (mentor: any) => void;
-  onLaunchShadowCoding?: (mentor: any) => void;
+  onRequestMentorship?: (mentor: MentorCardProps['mentor']) => void;
+  onLaunchShadowCoding?: (mentor: MentorCardProps['mentor']) => void;
   className?: string;
 }
 
@@ -82,9 +83,12 @@ export const MentorCard: React.FC<MentorCardProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative shrink-0">
-              <img
+              <Image
                 src={mentor.avatarUrl}
                 alt={mentor.name}
+                width={52}
+                height={52}
+                unoptimized
                 className="w-13 h-13 rounded-full border border-white/15 object-cover shadow-md"
               />
               {mentor.isAvailableNow && (

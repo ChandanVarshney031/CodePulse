@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
+import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/utils";
 import {
@@ -161,9 +162,12 @@ export function LeaderboardPreview({
 
                   {/* Avatar */}
                   <div className="relative flex-shrink-0">
-                    <img
+                    <Image
                       src={entry.developer.avatar}
                       alt={entry.developer.name}
+                      width={36}
+                      height={36}
+                      unoptimized
                       className="h-9 w-9 rounded-full bg-white/[0.06] ring-1 ring-white/[0.08]"
                     />
                     {entry.developer.isOnline && (
