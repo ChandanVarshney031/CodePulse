@@ -5,6 +5,8 @@ export interface LanguageMastery {
   color?: string;
 }
 
+import { apiClient } from '@/lib/api-client';
+
 export interface Mentor {
   id: string;
   username: string;
@@ -209,38 +211,22 @@ export async function fetchMentors(params?: { search?: string; language?: string
 export async function submitMentorshipRequest(
   data: MentorshipRequestInput
 ): Promise<MentorshipRequestResponse> {
-  const response = await fetch('/api/v1/mentorship/request', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(data),
-  });
-
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => null);
-    throw new Error(errorData?.message || 'Failed to submit mentorship request');
-  }
-
-  return response.json();
+  const response = await apiClient.post<MentorshipRequestResponse>(
+    '/api/v1/mentorship/request',
+    data,
+    { baseURL: '' },
+  );
+  return response.data;
 }
 
 export async function toggleBecomeMentor(data: {
   isMentor: boolean;
   availableSlots?: number;
 }): Promise<{ success: boolean; isMentor: boolean; availableSlots: number }> {
-  const response = await fetch('/api/v1/mentorship/become-mentor', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(data),
-  });
-
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => null);
-    throw new Error(errorData?.message || 'Failed to update mentor status');
-  }
-
-  return response.json();
+  const response = await apiClient.post<{
+    success: boolean;
+    isMentor: boolean;
+    availableSlots: number;
+  }>('/api/v1/mentorship/become-mentor', data, { baseURL: '' });
+  return response.data;
 }
