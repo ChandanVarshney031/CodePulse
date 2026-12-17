@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
-import { createHash } from 'crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import Redis from 'ioredis';
 import { PowService } from './pow.service';
@@ -780,7 +780,7 @@ export class ThreatDetectorService implements OnModuleInit, OnModuleDestroy {
     nowMs: number,
   ): Promise<{ requestCount: number; uniqueEndpointCount: number }> {
     const minScore = nowMs - this.slidingWindowMs;
-    const member = `${nowMs}:${createHash('sha1').update(`${path}:${Math.random()}`).digest('hex').slice(0, 8)}:${path}`;
+    const member = `${nowMs}:${createHash('sha1').update(`${path}:${randomUUID()}`).digest('hex').slice(0, 8)}:${path}`;
 
     if (this.redisClient) {
       try {
@@ -950,7 +950,7 @@ export class ThreatDetectorService implements OnModuleInit, OnModuleDestroy {
     if (anomalyScore >= 50 || action !== 'ALLOW') {
       this.recentEvents.unshift({
         id: createHash('sha1')
-          .update(`${ip}:${Date.now()}:${Math.random()}`)
+          .update(`${ip}:${Date.now()}:${randomUUID()}`)
           .digest('hex')
           .slice(0, 12),
         timestamp: new Date(input.timestampMs ?? Date.now()).toISOString(),

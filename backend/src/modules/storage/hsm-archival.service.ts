@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import * as zlib from 'zlib';
 import { promisify } from 'util';
@@ -112,7 +113,7 @@ export class HsmArchivalService {
     const footprintReductionPercent = Number(((bytesSaved / originalSizeBytes) * 100).toFixed(1));
     const compressionRatio = Number((originalSizeBytes / compressedSizeBytes).toFixed(2));
 
-    const batchId = `batch-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const batchId = `batch-${Date.now()}-${randomUUID()}`;
     const s3Key = `archives/battles/${new Date().getFullYear()}/${batchId}.parquet.gz`;
 
     const glacierTransitionDate = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000); // +60 days (90 total)
@@ -170,7 +171,7 @@ export class HsmArchivalService {
       throw new NotFoundException(`Archival batch ${batchId} not found`);
     }
 
-    const jobId = `restore-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const jobId = `restore-${Date.now()}-${randomUUID()}`;
 
     if (batch.storageTier === 'S3_STANDARD') {
       // Instant retrieval from S3 Standard
