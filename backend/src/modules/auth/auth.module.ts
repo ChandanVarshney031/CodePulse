@@ -14,6 +14,7 @@ import { WebAuthnService } from './webauthn.service';
 import { WebAuthnController } from './webauthn.controller';
 import { SamlSsoService } from './saml-sso.service';
 import { Fido2AttestationService } from './fido2-attestation.service';
+import { GithubOAuthStateService } from './github-oauth-state.service';
 import { TwoFactorService } from './two-factor.service';
 
 import { CryptoModule } from '../crypto/crypto.module';
@@ -75,6 +76,7 @@ import { SessionService } from './session.service';
     PasskeyService,
     SamlSsoService,
     Fido2AttestationService,
+    GithubOAuthStateService,
     TwoFactorService,
     PostQuantumJwtService,
     PreKeyService,
@@ -100,6 +102,7 @@ import { SessionService } from './session.service';
     AttestationValidatorService,
     PasskeyService,
     SamlSsoService,
+    GithubOAuthStateService,
     PostQuantumJwtService,
     PreKeyService,
     ApiKeyService,
