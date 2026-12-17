@@ -1,17 +1,53 @@
-import { Controller, Get, Post, Delete, Param, Query } from '@nestjs/common';
+import {
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  Param,
+  Post,
+  Query,
+  Request,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
   ApiBearerAuth,
   ApiQuery,
 } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { FriendsService } from './friends.service';
 import type { GraphRecommendationResult } from '../graph/developer-graph.service';
 
+interface AuthenticatedRequest {
+  user?: {
+    id?: string;
+    userId?: string;
+    sub?: string;
+  };
+}
+
 @ApiTags('friends')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller(['friends', 'api/v1/friends'])
 export class FriendsController {
   constructor(private readonly friendsService: FriendsService) {}
+
+  private resolveVerifiedUserId(
+    req: AuthenticatedRequest | undefined,
+    requestedUserId?: string,
+  ): string {
+    const authUserId = req?.user?.id ?? req?.user?.userId ?? req?.user?.sub;
+    if (!authUserId) {
+      throw new UnauthorizedException('Authenticated user claim is required');
+    }
+    if (requestedUserId && requestedUserId !== authUserId) {
+      throw new ForbiddenException('Cannot act on behalf of another user');
+    }
+    return authUserId;
+  }
 
   @Get('recommendations/graph')
   @ApiOperation({
@@ -21,10 +57,11 @@ export class FriendsController {
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'userId', required: false, type: String })
   async getGraphRecommendations(
+    @Request() req: AuthenticatedRequest,
     @Query('userId') userId?: string,
     @Query('limit') limit?: number,
   ): Promise<GraphRecommendationResult[]> {
-    const currentUserId = userId || '123';
+    const currentUserId = this.resolveVerifiedUserId(req, userId);
     return this.friendsService.getGraphRecommendations(
       currentUserId,
       limit ? Number(limit) : 10,
@@ -36,31 +73,36 @@ export class FriendsController {
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'offset', required: false, type: Number })
   async getActivityFeed(
+    @Request() req: AuthenticatedRequest,
     @Query('limit') limit?: number,
     @Query('offset') offset?: number,
   ) {
-    const mockUserId = '123';
+    const currentUserId = this.resolveVerifiedUserId(req);
     return this.friendsService.getActivityFeed(
-      mockUserId,
+      currentUserId,
       limit ? Number(limit) : 20,
       offset ? Number(offset) : 0,
     );
   }
 
   @Post('follow/:id')
-  @ApiBearerAuth()
   @ApiOperation({ summary: 'Follow a user' })
-  async followUser(@Param('id') id: string) {
-    const mockUserId = '123';
-    return this.friendsService.followUser(mockUserId, id);
+  async followUser(
+    @Request() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    const currentUserId = this.resolveVerifiedUserId(req);
+    return this.friendsService.followUser(currentUserId, id);
   }
 
   @Delete('follow/:id')
-  @ApiBearerAuth()
   @ApiOperation({ summary: 'Unfollow a user' })
-  async unfollowUser(@Param('id') id: string) {
-    const mockUserId = '123';
-    return this.friendsService.unfollowUser(mockUserId, id);
+  async unfollowUser(
+    @Request() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    const currentUserId = this.resolveVerifiedUserId(req);
+    return this.friendsService.unfollowUser(currentUserId, id);
   }
 
   @Get(':id/followers')
