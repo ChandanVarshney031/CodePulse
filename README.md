@@ -666,9 +666,11 @@ sequenceDiagram
     participant GitHub as GitHub OAuth
 
     User->>Frontend: Click "Login with GitHub"
-    Frontend->>GitHub: Redirect to github.com/login/oauth/authorize
-    GitHub->>Frontend: Redirect back with ?code=xxx
-    Frontend->>Backend: POST /api/v1/auth/github (code)
+    Frontend->>Backend: GET /api/v1/auth/github (issues random state + HttpOnly cookie)
+    Frontend->>GitHub: Redirect to github.com/login/oauth/authorize?client_id=...&state=yyy
+    GitHub->>Frontend: Redirect back with ?code=xxx&state=yyy
+    Frontend->>Backend: POST /api/v1/auth/github (code, state) + state cookie
+    Backend->>Backend: Verify state matches cookie, not expired, and single-use
     Backend->>GitHub: Exchange code for access_token
     GitHub-->>Backend: access_token
     Backend->>GitHub: GET /user (with access_token)

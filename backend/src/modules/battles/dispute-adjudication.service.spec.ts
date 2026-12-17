@@ -1,3 +1,8 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { DisputeAdjudicationService } from './dispute-adjudication.service';
 
 describe('DisputeAdjudicationService (Audit Traces, ms Timeline Scrubbing, Rulings & Audit Log)', () => {
@@ -35,5 +40,51 @@ describe('DisputeAdjudicationService (Audit Traces, ms Timeline Scrubbing, Rulin
     expect(ruling.notifiedPlayers).toEqual(['player-a', 'player-b']);
     expect(service.getImmutableAuditLog()).toHaveLength(1);
     expect(service.getDispatchedNotifications()).toHaveLength(2);
+  });
+
+  it('rejects double-adjudication, self-adjudication, and empty judge metadata (Issue #8102)', async () => {
+    service.createDisputeTrace({
+      disputeId: 'disp-sec-1',
+      matchId: 'match-sec-1',
+      playerAId: 'alice',
+      playerBId: 'bob',
+      reason: 'Contested timeout',
+    });
+
+    await expect(
+      service.adjudicateDispute({
+        disputeId: 'disp-sec-1',
+        rulingAction: 'AWARD_WIN_PLAYER_A',
+        judgeId: 'alice',
+        judgeReason: 'Self ruling',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      service.adjudicateDispute({
+        disputeId: 'disp-sec-1',
+        rulingAction: 'AWARD_WIN_PLAYER_A',
+        judgeId: 'mod-1',
+        judgeReason: '   ',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await service.adjudicateDispute({
+      disputeId: 'disp-sec-1',
+      rulingAction: 'AWARD_WIN_PLAYER_A',
+      judgeId: 'mod-1',
+      judgeReason: 'Verified server logs.',
+    });
+
+    await expect(
+      service.adjudicateDispute({
+        disputeId: 'disp-sec-1',
+        rulingAction: 'AWARD_WIN_PLAYER_B',
+        judgeId: 'mod-2',
+        judgeReason: 'Conflicting override',
+      }),
+    ).rejects.toThrow(ConflictException);
+
+    expect(service.getImmutableAuditLog()).toHaveLength(1);
   });
 });

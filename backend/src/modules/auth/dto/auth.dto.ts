@@ -19,6 +19,14 @@ export class GitHubLoginDto {
   @IsString()
   @IsNotEmpty()
   code: string;
+
+  @ApiProperty({
+    description: 'Anti-CSRF OAuth state token bound to the browser session cookie',
+    example: 'N8pX2qR9vT4wZ7yB1cE5fH0jK3mN6pQ8sU2vX4yZ7aB0',
+  })
+  @IsString()
+  @IsNotEmpty()
+  state: string;
 }
 
 export class AuthResponseDto {

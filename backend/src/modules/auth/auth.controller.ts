@@ -13,9 +13,11 @@ import {
   Query,
   Req,
   Res,
+  ServiceUnavailableException,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
@@ -36,6 +38,7 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { SamlSsoService } from './saml-sso.service';
 import type { SamlTenantIdpConfig } from './saml-sso.service';
 import { Fido2AttestationService } from './fido2-attestation.service';
+import { GithubOAuthStateService } from './github-oauth-state.service';
 import { SessionService } from './session.service';
 import { PowChallengeGuard } from '../../common/guards/pow-challenge.guard';
 import { BruteForceGuard } from './guards/brute-force.guard';
@@ -62,6 +65,8 @@ export class AuthController {
     @Optional() private readonly samlSsoService?: SamlSsoService,
     @Optional() private readonly fido2Service?: Fido2AttestationService,
     @Optional() private readonly sessionService?: SessionService,
+    @Optional() private readonly githubOAuthStateService?: GithubOAuthStateService,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
 
   @Post('webauthn/verify-attestation')
@@ -74,15 +79,133 @@ export class AuthController {
     return this.fido2Service.verifyAttestation(body);
   }
 
-  @Post('github')
+  private async prepareGithubAuthorize(
+    req: Request,
+    res: Response,
+  ): Promise<{ authorizeUrl: string; state: string; expiresIn: number }> {
+    if (!this.githubOAuthStateService) {
+      throw new ServiceUnavailableException(
+        'GitHub OAuth state service is not initialized.',
+      );
+    }
+    const clientId =
+      this.configService?.get<string>('GITHUB_CLIENT_ID') ||
+      process.env.GITHUB_CLIENT_ID;
+    if (!clientId) {
+      throw new ServiceUnavailableException('GitHub sign-in is not configured.');
+    }
+    const redirectUri =
+      this.configService?.get<string>('GITHUB_CALLBACK_URL') ||
+      process.env.GITHUB_CALLBACK_URL ||
+      undefined;
+
+    const issued = await this.githubOAuthStateService.issueState();
+    this.githubOAuthStateService.attachStateCookie(
+      req,
+      res,
+      issued.cookieValue,
+      issued.ttlMs,
+    );
+
+    const authorizeUrl = this.githubOAuthStateService.buildAuthorizeUrl(
+      clientId,
+      issued.state,
+      { redirectUri },
+    );
+
+    return {
+      authorizeUrl,
+      state: issued.state,
+      expiresIn: Math.floor(issued.ttlMs / 1000),
+    };
+  }
+
+  private async verifyGithubOAuthState(
+    req: Request,
+    res: Response,
+    state?: string,
+  ): Promise<void> {
+    if (!this.githubOAuthStateService) {
+      throw new ServiceUnavailableException(
+        'GitHub OAuth state service is not initialized.',
+      );
+    }
+    const cookieValue = this.githubOAuthStateService.extractStateCookie(req);
+    this.githubOAuthStateService.clearStateCookie(req, res);
+    await this.githubOAuthStateService.verifyAndConsumeState({
+      state,
+      cookieValue,
+    });
+  }
+
+  @Get('github')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Authenticate using GitHub OAuth code' })
+  @ApiOperation({
+    summary: 'Initiate GitHub OAuth flow with single-use state bound to an HttpOnly cookie',
+  })
+  async getGithubAuthorizeUrl(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ authorizeUrl: string; state: string; expiresIn: number }> {
+    return this.prepareGithubAuthorize(req, res);
+  }
+
+  @Get('github/login')
+  @ApiOperation({
+    summary: 'Redirect browser to GitHub OAuth with single-use state bound to an HttpOnly cookie',
+  })
+  async redirectGithubLogin(@Req() req: Request, @Res() res: Response) {
+    const { authorizeUrl } = await this.prepareGithubAuthorize(req, res);
+    res.redirect(HttpStatus.FOUND, authorizeUrl);
+  }
+
+  @Get('github/callback')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Handle GitHub OAuth callback, verify single-use state cookie, and exchange code',
+  })
   @ApiResponse({
     status: 200,
     description: 'Successful authentication',
     type: AuthResponseDto,
   })
-  @ApiResponse({ status: 401, description: 'Invalid or expired GitHub code' })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing, mismatched, expired, or replayed OAuth state or invalid code',
+  })
+  async githubCallback(
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') oauthError: string | undefined,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponseDto> {
+    await this.verifyGithubOAuthState(req, res, state);
+    if (oauthError) {
+      throw new UnauthorizedException(
+        'GitHub OAuth authorization was denied or failed.',
+      );
+    }
+    if (!code || !code.trim()) {
+      throw new UnauthorizedException('Missing GitHub authorization code.');
+    }
+    return this.authService.authenticateWithGitHub(code.trim());
+  }
+
+  @Post('github')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Authenticate using GitHub OAuth code and verified anti-CSRF state',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Successful authentication',
+    type: AuthResponseDto,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing, mismatched, expired, or replayed OAuth state or invalid code',
+  })
   async githubLogin(
     @Body() loginDto: GitHubLoginDto,
     @Req() req: Request,
@@ -91,6 +214,8 @@ export class AuthController {
     const result = await this.authService.authenticateWithGitHub(loginDto.code);
     setAuthCookies(req, res, result);
     return sanitizeAuthResponse(result);
+    await this.verifyGithubOAuthState(req, res, loginDto.state);
+    return this.authService.authenticateWithGitHub(loginDto.code);
   }
 
   @Post('register')

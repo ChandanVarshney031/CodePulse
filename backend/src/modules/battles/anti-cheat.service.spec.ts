@@ -51,4 +51,34 @@ describe('BattleAntiCheatService', () => {
     expect(verdict.isSuspicious).toBe(true);
     expect(verdict.action).toBe('SHADOW_BAN');
   });
+
+  it('detects IPv6-mapped IPv4 collisions and prevents NaN reaction time evasion (Issue #8098)', () => {
+    const ipBypass = service.evaluateBattle({
+      battleId: 'b_4',
+      challengerId: 'usr_1',
+      opponentId: 'usr_2',
+      challengerIp: '203.0.113.195',
+      opponentIp: '::FFFF:203.0.113.195 ',
+      reactionTimesMs: [1200, 1500, 1800],
+      recentMatchHistory: [],
+    });
+
+    expect(ipBypass.isSuspicious).toBe(true);
+    expect(ipBypass.action).toBe('SHADOW_BAN');
+
+    const nanBot = service.evaluateBattle({
+      battleId: 'b_5',
+      challengerId: 'usr_1',
+      opponentId: 'usr_2',
+      challengerIp: '198.51.100.1',
+      opponentIp: '198.51.100.2',
+      reactionTimesMs: [110, 115, 112, NaN],
+      recentMatchHistory: [],
+    });
+
+    expect(nanBot.isSuspicious).toBe(true);
+    expect(nanBot.quarantined).toBe(true);
+    expect(nanBot.reasons.some((r) => r.includes('Tampered reaction time'))).toBe(true);
+    expect(nanBot.reasons.some((r) => r.includes('Inhuman average reaction time'))).toBe(true);
+  });
 });

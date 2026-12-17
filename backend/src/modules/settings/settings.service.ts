@@ -2,9 +2,17 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  DIGEST_UNSUBSCRIBE_TYPE,
+  resolveDigestUnsubscribeSecret,
+  signDigestUnsubscribeToken,
+  verifyDigestUnsubscribeToken,
+} from './digest-unsubscribe-token';
 
 type SettingsRecord = Record<string, unknown>;
 const THEMES = ['default', 'cyberpunk', 'synthwave', 'nord', 'dracula'];
@@ -37,6 +45,34 @@ function record(value: unknown): SettingsRecord | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as SettingsRecord)
     : null;
+}
+
+/**
+ * Returns true only when the user has explicitly opted in to the weekly digest
+ * and has not opted out in either User.settings JSON or UserSettings.
+ */
+export function isWeeklyDigestOptedIn(
+  user:
+    | {
+        settings?: unknown;
+        userSettings?: { weeklyDigest?: boolean | null } | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!user) return false;
+  const settingsObj = record(user.settings);
+  const notifications = record(settingsObj?.notifications);
+  if (
+    notifications?.weeklyDigest === false ||
+    user.userSettings?.weeklyDigest === false
+  ) {
+    return false;
+  }
+  return (
+    notifications?.weeklyDigest === true ||
+    user.userSettings?.weeklyDigest === true
+  );
 }
 
 function readableAccent(value: string): boolean {
@@ -105,7 +141,10 @@ function validateNotifications(value: unknown): SettingsRecord {
 
 @Injectable()
 export class SettingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly configService?: ConfigService,
+  ) {}
 
   async getUserSettings(userId: string) {
     const user = await this.prisma.user.findUnique({
@@ -167,7 +206,7 @@ export class SettingsService {
             emailAlerts: Boolean(notifications.weeklyDigest ?? false),
             soundEffectsEnabled: true,
             battleChallenges: Boolean(notifications.battleChallenges ?? true),
-            weeklyDigest: Boolean(notifications.weeklyDigest ?? true),
+            weeklyDigest: Boolean(notifications.weeklyDigest ?? false),
             achievementUnlocks: Boolean(notifications.achievementUnlocks ?? true),
             leaderboardUpdates: Boolean(notifications.leaderboardUpdates ?? true),
             challengeReminders: Boolean(notifications.challengeReminders ?? true),
@@ -198,5 +237,80 @@ export class SettingsService {
     }
 
     return updated.settings;
+  }
+
+  /**
+   * Explicitly sets weekly digest opt-in state for a user and syncs UserSettings.
+   */
+  async setWeeklyDigestOptIn(userId: string, enabled: boolean) {
+    if (typeof enabled !== 'boolean') {
+      throw new BadRequestException('enabled must be a boolean');
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, settings: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const previous = record(user.settings) ?? {};
+    const prevNotifications = record(previous.notifications) ?? {};
+    const next = {
+      ...previous,
+      notifications: {
+        ...prevNotifications,
+        weeklyDigest: enabled,
+      },
+    };
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { settings: next as Prisma.InputJsonValue },
+      select: { settings: true },
+    });
+
+    try {
+      const prismaAny = this.prisma as any;
+      if (prismaAny.userSettings) {
+        await prismaAny.userSettings.upsert({
+          where: { userId },
+          create: {
+            userId,
+            weeklyDigest: enabled,
+            emailAlerts: enabled,
+          },
+          update: {
+            weeklyDigest: enabled,
+            emailAlerts: enabled,
+          },
+        });
+      }
+    } catch {
+      // Graceful fallback to User.settings JSON when UserSettings is unavailable
+    }
+
+    return { userId, weeklyDigest: enabled };
+  }
+
+  /**
+   * Generates a signed one-click unsubscribe token for weekly digest emails.
+   */
+  createWeeklyDigestUnsubscribeToken(userId: string): string {
+    const secret = resolveDigestUnsubscribeSecret(this.configService);
+    return signDigestUnsubscribeToken(userId, secret);
+  }
+
+  /**
+   * Verifies a signed one-click unsubscribe token and immediately opts the user out.
+   */
+  async unsubscribeWithToken(token: string) {
+    const secret = resolveDigestUnsubscribeSecret(this.configService);
+    const payload = verifyDigestUnsubscribeToken(token, secret);
+    await this.setWeeklyDigestOptIn(payload.sub, false);
+    return {
+      unsubscribed: true,
+      type: DIGEST_UNSUBSCRIBE_TYPE,
+      userId: payload.sub,
+      message: 'You have been unsubscribed from CodePulse weekly digest emails.',
+    };
   }
 }
