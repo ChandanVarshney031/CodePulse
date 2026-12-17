@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import {
@@ -419,9 +420,12 @@ export default function SettingsPage() {
                   </motion.button>
                 </div>
                 <div className="flex items-center gap-4 mb-6">
-                  <img
+                  <Image
                     src={displayUser.avatar || "https://github.com/ghost.png"}
                     alt={displayUser.name || "User"}
+                    width={80}
+                    height={80}
+                    unoptimized
                     className="w-20 h-20 rounded-2xl bg-muted object-cover"
                   />
                   <div>
