@@ -1,4 +1,4 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -32,7 +32,7 @@ export class XpLedgerService {
     amount: number,
     source: string,
     timestamp: number,
-    sequenceNumber: number
+    sequenceNumber: number,
   ): string {
     const payload = `${previousHash}|${userId}|${amount}|${source}|${timestamp}|${sequenceNumber}`;
     return crypto.createHash('sha256').update(payload).digest('hex');
@@ -45,8 +45,9 @@ export class XpLedgerService {
     userId: string,
     amount: number,
     source: string,
-    description: string
+    description: string,
   ): Promise<LedgerEntry> {
+    await Promise.resolve();
     const chain = XpLedgerService.userChains.get(userId) || [];
     const sequenceNumber = chain.length + 1;
     const previousHash =
@@ -59,7 +60,7 @@ export class XpLedgerService {
       amount,
       source,
       now,
-      sequenceNumber
+      sequenceNumber,
     );
 
     const entry: LedgerEntry = {
@@ -78,7 +79,7 @@ export class XpLedgerService {
     XpLedgerService.userChains.set(userId, chain);
 
     this.logger.log(
-      `[XP Ledger] Appended tx #${sequenceNumber} for ${userId}. Hash: ${currentHash.substring(0, 16)}...`
+      `[XP Ledger] Appended tx #${sequenceNumber} for ${userId}. Hash: ${currentHash.substring(0, 16)}...`,
     );
 
     return entry;
@@ -88,7 +89,11 @@ export class XpLedgerService {
    * Verifies the cryptographic integrity of a user's ledger chain.
    * Detects retroactive DB tampering or fabricated transactions.
    */
-  verifyChainIntegrity(userId: string): { valid: boolean; errorIndex?: number; reason?: string } {
+  verifyChainIntegrity(userId: string): {
+    valid: boolean;
+    errorIndex?: number;
+    reason?: string;
+  } {
     const chain = XpLedgerService.userChains.get(userId) || [];
     if (chain.length === 0) return { valid: true };
 
@@ -96,7 +101,7 @@ export class XpLedgerService {
       const current = chain[i];
       const expectedPrev = i === 0 ? '0'.repeat(64) : chain[i - 1].currentHash;
 
-      if (current.previousHash !== expectedPrev) {
+      if (!this.safeHashEquals(current.previousHash, expectedPrev)) {
         return {
           valid: false,
           errorIndex: i,
@@ -110,10 +115,10 @@ export class XpLedgerService {
         current.amount,
         current.source,
         current.createdAt.getTime(),
-        current.sequenceNumber
+        current.sequenceNumber,
       );
 
-      if (recalculated !== current.currentHash) {
+      if (!this.safeHashEquals(recalculated, current.currentHash)) {
         return {
           valid: false,
           errorIndex: i,
@@ -123,5 +128,17 @@ export class XpLedgerService {
     }
 
     return { valid: true };
+  }
+
+  private safeHashEquals(a: string, b: string): boolean {
+    if (typeof a !== 'string' || typeof b !== 'string') {
+      return false;
+    }
+    const bufA = Buffer.from(a, 'utf8');
+    const bufB = Buffer.from(b, 'utf8');
+    if (bufA.length !== bufB.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(bufA, bufB);
   }
 }
