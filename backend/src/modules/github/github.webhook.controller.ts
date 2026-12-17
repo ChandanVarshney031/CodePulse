@@ -12,20 +12,31 @@ import {
   Optional,
   OnModuleInit,
   Res,
+  UseGuards,
+  UsePipes,
+  ValidationPipe,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
-import * as crypto from 'crypto';
+import { ApiBearerAuth, ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Roles, RolesGuard, UserRole } from '../../common/guards/roles.guard';
+import {
+  GithubWebhookGuard,
+  resolveGithubWebhookSecret,
+  verifyGithubWebhookSignature,
+} from './guards/github-webhook.guard';
+import {
+  GithubWebhookPayloadDto,
+  ReplayWebhooksDto,
+} from './dto/github-webhook.dto';
 import { GithubWebhookService } from './github.webhook.service';
 import { DoraMetricsService } from '../analytics/dora-metrics.service';
 import { EventBridgeService } from '../messaging/event-bridge.service';
 
 @ApiTags('github-webhooks')
-@Controller('api/v1/github/webhooks')
+@Controller('github/webhooks')
 export class GithubWebhookController implements OnModuleInit {
   private readonly logger = new Logger(GithubWebhookController.name);
-  private readonly webhookSecret =
-    process.env.GITHUB_WEBHOOK_SECRET || 'codepulse-webhook-secret';
 
   constructor(
     private readonly webhookService: GithubWebhookService,
@@ -45,17 +56,22 @@ export class GithubWebhookController implements OnModuleInit {
   }
 
   private verifySignature(payload: string, signature: string): boolean {
-    if (!signature) return false;
-    const hmac = crypto.createHmac('sha256', this.webhookSecret);
-    const digest = `sha256=${hmac.update(payload).digest('hex')}`;
-    try {
-      return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(digest));
-    } catch {
-      return false;
-    }
+    return verifyGithubWebhookSignature(
+      payload,
+      signature,
+      resolveGithubWebhookSecret(),
+    );
   }
 
   @Post()
+  @UseGuards(GithubWebhookGuard)
+  @UsePipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: false,
+      transform: true,
+    }),
+  )
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'High-throughput async webhook ingestion bridge for GitHub events (#373)',
@@ -68,10 +84,10 @@ export class GithubWebhookController implements OnModuleInit {
     @Headers('x-hub-signature-256') signature: string,
     @Headers('x-github-event') event: string,
     @Headers('x-github-delivery') deliveryId: string,
-    @Body() body: any,
+    @Body() body: GithubWebhookPayloadDto,
     @Res({ passthrough: true }) res?: Response,
-  ): Promise<any> {
-    const rawPayload = JSON.stringify(body);
+  ): Promise<unknown> {
+    const rawPayload = JSON.stringify(body ?? {});
 
     // Validate HMAC signature (reject if signature missing or invalid)
     if (!signature || !this.verifySignature(rawPayload, signature)) {
@@ -174,8 +190,11 @@ export class GithubWebhookController implements OnModuleInit {
   }
 
   @Get('bridge/metrics')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Retrieve event ingestion bridge metrics and Prometheus format (#373)' })
-  async getBridgeMetrics(@Res({ passthrough: true }) res?: Response) {
+  async getBridgeMetrics() {
     if (!this.eventBridge) {
       return { enabled: false, message: 'EventBridgeService is not active.' };
     }
@@ -183,10 +202,11 @@ export class GithubWebhookController implements OnModuleInit {
   }
 
   @Post('bridge/replay')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Replay failed dead-letter webhook messages (#373)' })
-  async replayFailedWebhooks(
-    @Body() body: { partitionKey?: string; eventType?: string; limit?: number },
-  ) {
+  async replayFailedWebhooks(@Body() body: ReplayWebhooksDto) {
     if (!this.eventBridge) {
       return { replayedCount: 0, message: 'EventBridgeService is not active.' };
     }
