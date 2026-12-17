@@ -72,7 +72,8 @@ export class SpatialAudioEngine {
   public async ensureContext(): Promise<AudioContext> {
     if (!this.ctx) {
       const AudioCtxClass =
-        window.AudioContext || (window as any).webkitAudioContext;
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtxClass) {
         throw new Error('Web Audio API is not supported in this environment');
       }
@@ -119,7 +120,11 @@ export class SpatialAudioEngine {
       this.ctx.listener.positionY.setValueAtTime(0, this.ctx.currentTime);
       this.ctx.listener.positionZ.setValueAtTime(0, this.ctx.currentTime);
     } else {
-      (this.ctx.listener as any).setPosition(0, 0, 0);
+      (
+        this.ctx.listener as AudioListener & {
+          setPosition?: (x: number, y: number, z: number) => void;
+        }
+      ).setPosition?.(0, 0, 0);
     }
 
     // 5. Create Left & Right Spatial PannerNodes
@@ -144,7 +149,11 @@ export class SpatialAudioEngine {
       panner.positionY.setValueAtTime(pos.y, this.ctx!.currentTime);
       panner.positionZ.setValueAtTime(pos.z, this.ctx!.currentTime);
     } else {
-      (panner as any).setPosition(pos.x, pos.y, pos.z);
+      (
+        panner as PannerNode & {
+          setPosition?: (x: number, y: number, z: number) => void;
+        }
+      ).setPosition?.(pos.x, pos.y, pos.z);
     }
 
     panner.connect(this.sfxGain!);
