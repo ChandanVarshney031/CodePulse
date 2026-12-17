@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 export interface QueuedRequest {
   id: string;
   retry: (newToken: string) => Promise<any>;
@@ -22,7 +24,7 @@ export class AuthTokenRefreshInterceptorService {
     if (this.isRefreshing) {
       return new Promise(resolve => {
         this.enqueueRequest({
-          id: Math.random().toString(),
+          id: randomUUID(),
           retry: async (token) => {
             resolve({ refreshed: true, newToken: token });
           },

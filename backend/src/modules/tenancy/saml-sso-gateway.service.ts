@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { SamlUserAssertion, ProvisionedUser } from '../../types/tenancy';
 
 export class SamlSsoGateway {
@@ -18,7 +19,7 @@ export class SamlSsoGateway {
 
     const role = assertion.groups.includes('Admins') ? 'admin' : 'member';
     const newUser: ProvisionedUser = {
-      userId: `usr_${Math.random().toString(36).substring(2, 10)}`,
+      userId: `usr_${randomUUID()}`,
       email: assertion.email.toLowerCase(),
       name: `${assertion.firstName} ${assertion.lastName}`.trim(),
       tenantId,
