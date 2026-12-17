@@ -1,15 +1,29 @@
 "use client";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { ExternalLink, Star, GitFork, Activity, Code, Eye, AlertCircle, Calendar, Scan } from "lucide-react";
+import { ExternalLink, Star, GitFork, Activity, Code, AlertCircle, Calendar, Scan } from "lucide-react";
 import { formatNumber } from "@/lib/utils";
 import { useRouter } from "next/navigation";
-import { motion } from "motion/react";
 import { RepoSparkline } from "@/components/charts/repo-sparkline";
 import { RepoCloneDropdown } from "@/components/repositories/repo-clone-dropdown";
 
+export interface RepoQuickViewItem {
+  name: string;
+  fullName?: string;
+  url?: string;
+  description?: string | null;
+  language?: string;
+  languageColor?: string | null;
+  stars?: number;
+  forks?: number;
+  commits?: number;
+  issues?: number;
+  createdAt?: string | Date;
+  repoCreatedAt?: string | Date;
+}
+
 interface RepoQuickViewProps {
-  repo: any | null;
+  repo: RepoQuickViewItem | null;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -18,10 +32,13 @@ export function RepoQuickView({ repo, isOpen, onClose }: RepoQuickViewProps) {
   const router = useRouter();
   if (!repo) return null;
 
-  const getRankBadge = (r: any) => {
-    if (r.stars > 50) return { label: "Legendary", color: "from-amber-400 to-orange-500", shadow: "shadow-amber-500/50" };
-    if (r.commits > 100 || r.forks > 10) return { label: "On Fire", color: "from-rose-500 to-pink-500", shadow: "shadow-rose-500/50" };
-    if (r.commits > 50 && r.stars < 10) return { label: "Hidden Gem", color: "from-emerald-400 to-teal-500", shadow: "shadow-emerald-500/50" };
+  const getRankBadge = (r: RepoQuickViewItem) => {
+    const stars = r.stars ?? 0;
+    const commits = r.commits ?? 0;
+    const forks = r.forks ?? 0;
+    if (stars > 50) return { label: "Legendary", color: "from-amber-400 to-orange-500", shadow: "shadow-amber-500/50" };
+    if (commits > 100 || forks > 10) return { label: "On Fire", color: "from-rose-500 to-pink-500", shadow: "shadow-rose-500/50" };
+    if (commits > 50 && stars < 10) return { label: "Hidden Gem", color: "from-emerald-400 to-teal-500", shadow: "shadow-emerald-500/50" };
     return null;
   };
 
@@ -60,7 +77,10 @@ export function RepoQuickView({ repo, isOpen, onClose }: RepoQuickViewProps) {
                   {repo.name}
                 </DialogTitle>
                 <DialogDescription className="text-slate-400 flex items-center gap-2 mt-1">
-                  <Calendar className="w-3.5 h-3.5" /> Created {new Date(repo.createdAt || repo.repoCreatedAt).toLocaleDateString()}
+                  <Calendar className="w-3.5 h-3.5" /> Created{" "}
+                  {repo.createdAt || repo.repoCreatedAt
+                    ? new Date(repo.createdAt || repo.repoCreatedAt || "").toLocaleDateString()
+                    : "N/A"}
                 </DialogDescription>
               </div>
             </div>
@@ -77,7 +97,7 @@ export function RepoQuickView({ repo, isOpen, onClose }: RepoQuickViewProps) {
                 <Star className="w-4 h-4 fill-amber-400" />
                 <span className="text-xs font-semibold uppercase tracking-wider">Stars</span>
               </div>
-              <div className="text-2xl font-black">{formatNumber(repo.stars)}</div>
+              <div className="text-2xl font-black">{formatNumber(repo.stars ?? 0)}</div>
             </div>
             
             <div className="glass-card rounded-2xl p-4 border border-white/5 bg-white/[0.02]">
@@ -85,7 +105,7 @@ export function RepoQuickView({ repo, isOpen, onClose }: RepoQuickViewProps) {
                 <GitFork className="w-4 h-4" />
                 <span className="text-xs font-semibold uppercase tracking-wider">Forks</span>
               </div>
-              <div className="text-2xl font-black">{formatNumber(repo.forks)}</div>
+              <div className="text-2xl font-black">{formatNumber(repo.forks ?? 0)}</div>
             </div>
 
             <div className="glass-card rounded-2xl p-4 border border-white/5 bg-white/[0.02]">
@@ -93,7 +113,7 @@ export function RepoQuickView({ repo, isOpen, onClose }: RepoQuickViewProps) {
                 <Activity className="w-4 h-4" />
                 <span className="text-xs font-semibold uppercase tracking-wider">Commits</span>
               </div>
-              <div className="text-2xl font-black">{formatNumber(repo.commits)}</div>
+              <div className="text-2xl font-black">{formatNumber(repo.commits ?? 0)}</div>
             </div>
 
             <div className="glass-card rounded-2xl p-4 border border-white/5 bg-white/[0.02]">
@@ -101,7 +121,7 @@ export function RepoQuickView({ repo, isOpen, onClose }: RepoQuickViewProps) {
                 <AlertCircle className="w-4 h-4" />
                 <span className="text-xs font-semibold uppercase tracking-wider">Issues</span>
               </div>
-              <div className="text-2xl font-black">{formatNumber(repo.issues)}</div>
+              <div className="text-2xl font-black">{formatNumber(repo.issues ?? 0)}</div>
             </div>
           </div>
 

@@ -96,7 +96,11 @@ export default function AchievementsPage() {
     );
   }
 
-  const achievements: Achievement[] = (currentUser as any).achievements || [];
+  const achievements: Achievement[] =
+    'achievements' in currentUser &&
+    Array.isArray((currentUser as { achievements?: Achievement[] }).achievements)
+      ? ((currentUser as { achievements?: Achievement[] }).achievements ?? [])
+      : [];
 
   const unlockedCount = achievements.filter((a) => a.isUnlocked).length;
   const totalCount = achievements.length;
