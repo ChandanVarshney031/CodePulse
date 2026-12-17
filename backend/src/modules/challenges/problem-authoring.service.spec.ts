@@ -569,4 +569,57 @@ describe('ProblemAuthoringService & Property-Based Fuzzing', () => {
       expect(Array.isArray(list)).toBe(true);
     });
   });
+
+  describe('7. Hardened VM Isolation for Custom Generators & Invariants (#7942)', () => {
+    it('evaluates valid customGenerator and invariants inside isolated VM context', async () => {
+      const generatedCases = service.generateEdgeCases(
+        undefined,
+        'return [index + 1];',
+        40,
+      );
+      expect(
+        generatedCases.some(
+          (c) => c.category === 'CUSTOM_GENERATED' && c.inputs[0] === 1,
+        ),
+      ).toBe(true);
+
+      const result = await service.executePropertyFuzzing(
+        'function solve(n) { return typeof n === "number" ? n * 2 : 0; }',
+        {
+          parameters: [{ name: 'n', type: 'number', min: -100, max: 100 }],
+          invariants: ['typeof result === "number"', 'Array.isArray(args)'],
+        },
+        'return [index + 1];',
+        40,
+      );
+
+      expect(result.totalCasesExecuted).toBe(40);
+      expect(result.passedCases).toBe(40);
+      expect(result.failedCases).toBe(0);
+    });
+
+    it('blocks host process and Function constructor escapes in invariants and generators', async () => {
+      const cases = service.generateEdgeCases(
+        undefined,
+        'return process.env.SECRET ? [1] : [2];',
+        40,
+      );
+      expect(cases.some((c) => c.category === 'CUSTOM_GENERATED')).toBe(false);
+
+      const invResult = await service.executePropertyFuzzing(
+        'function solve(x) { return x; }',
+        {
+          parameters: [{ name: 'x', type: 'number', min: 0, max: 10 }],
+          invariants: [
+            '(function(){ return Boolean(this.constructor.constructor("return process")()); })()',
+          ],
+        },
+        undefined,
+        15,
+      );
+
+      expect(invResult.failedCases).toBeGreaterThan(0);
+      expect(invResult.passedCases).toBe(0);
+    });
+  });
 });

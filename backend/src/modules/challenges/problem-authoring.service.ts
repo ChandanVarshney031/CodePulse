@@ -384,27 +384,16 @@ export class ProblemAuthoringService {
       unicodeTested: false,
     };
 
-    // Prepare reusable sandbox context to avoid allocating 1,000 separate V8 contexts
-    const sandbox: Record<string, any> = {
+    // Prepare reusable hardened sandbox context (no host prototypes or string codegen)
+    const { sandbox, context } = this.createHardenedVmContext<{
+      __inputArgs: unknown[];
+      __output: unknown;
+      console: { log: () => void; error: () => void; warn: () => void };
+    }>({
       __inputArgs: [],
       __output: undefined,
-      console: { log: () => {}, error: () => {}, warn: () => {} },
-      Math,
-      Number,
-      String,
-      Array,
-      Object,
-      Boolean,
-      Date,
-      RegExp,
-      Map,
-      Set,
-      parseInt,
-      parseFloat,
-      isNaN,
-      isFinite,
-    };
-    const context = vm.createContext(sandbox);
+      console: Object.freeze({ log: () => {}, error: () => {}, warn: () => {} }),
+    });
     const initialHeap = process.memoryUsage().heapUsed;
 
     // 4. Run test cases sequentially in sandboxed VM
@@ -436,13 +425,26 @@ export class ProblemAuthoringService {
         // Invariant checks if schema specified
         if (schema?.invariants && schema.invariants.length > 0) {
           const result = sandbox.__output;
+          const resultIsObj = typeof result === 'object' && result !== null;
+          const { context: invContext } = this.createHardenedVmContext({
+            __rawResult: resultIsObj ? undefined : result,
+            __resultJson: resultIsObj ? JSON.stringify(result) : null,
+            __argsJson: JSON.stringify(tc.inputs),
+            console: Object.freeze({
+              log: () => {},
+              error: () => {},
+              warn: () => {},
+            }),
+          });
           for (const inv of schema.invariants) {
-            const checkFn = new Function(
-              'result',
-              'args',
-              `return Boolean(${inv});`,
+            const checkScript = new vm.Script(
+              `Boolean((function(result, args) { return (${inv}); })(__resultJson !== null ? JSON.parse(__resultJson) : __rawResult, JSON.parse(__argsJson)))`,
+              { filename: 'invariant-check.js' },
             );
-            if (!checkFn(result, tc.inputs)) {
+            const passed = checkScript.runInContext(invContext, {
+              timeout: ProblemAuthoringService.MAX_EXECUTION_TIMEOUT_MS,
+            });
+            if (!passed) {
               throw new Error(
                 `Invariant check failed: '${inv}' for result ${JSON.stringify(result)}`,
               );
@@ -617,12 +619,27 @@ export class ProblemAuthoringService {
       'ASCII null and unprintable controls',
     );
 
-    // 6. Custom generator script evaluation if provided
+    // 6. Custom generator script evaluation if provided (isolated VM context)
     if (customGenerator && customGenerator.trim()) {
       try {
-        const genFn = new Function('index', customGenerator);
+        const { sandbox: genSandbox, context: genContext } =
+          this.createHardenedVmContext({
+            __index: 0,
+            console: Object.freeze({
+              log: () => {},
+              error: () => {},
+              warn: () => {},
+            }),
+          });
+        const genScript = new vm.Script(
+          `(function(index) { ${customGenerator}\n })(__index)`,
+          { filename: 'custom-generator.js' },
+        );
         for (let i = 0; i < 50 && cases.length < targetCount; i++) {
-          const generated = genFn(i);
+          genSandbox.__index = i;
+          const generated = genScript.runInContext(genContext, {
+            timeout: ProblemAuthoringService.MAX_EXECUTION_TIMEOUT_MS,
+          });
           const args = Array.isArray(generated) ? generated : [generated];
           addCase(
             'CUSTOM_GENERATED',
@@ -630,8 +647,9 @@ export class ProblemAuthoringService {
             `Custom generated input case #${i}`,
           );
         }
-      } catch (err: any) {
-        this.logger.warn(`Custom test generator error: ${err.message}`);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.logger.warn(`Custom test generator error: ${msg}`);
       }
     }
 
@@ -1045,6 +1063,19 @@ export class ProblemAuthoringService {
       fuzzingResult: row.fuzzingResult as unknown as FuzzingResult,
       qualityScore: row.qualityScore as unknown as ProblemQualityScore,
     };
+  }
+
+  /**
+   * Creates a null-prototype VM context with string/WASM code generation disabled.
+   */
+  private createHardenedVmContext<T extends Record<string, unknown>>(
+    bindings: T,
+  ): { sandbox: T; context: vm.Context } {
+    const sandbox = Object.assign(Object.create(null) as object, bindings) as T;
+    const context = vm.createContext(sandbox, {
+      codeGeneration: { strings: false, wasm: false },
+    });
+    return { sandbox, context };
   }
 
   /**
