@@ -1,48 +1,158 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
+  ChevronRight,
   Play,
   Sparkles,
-  ChevronRight,
-  Trophy,
-  Zap,
-  TrendingUp,
 } from "lucide-react";
 import { GithubIcon } from "@/components/icons/github";
+import { HeroStaticVisual } from "./hero-static-visual";
 import styles from "./hero-3d.module.css";
 
-// Deterministic heatmap data to avoid hydration mismatch
-const HEATMAP_DATA = [
-  [0, 1, 2, 3, 1, 0, 2], [1, 3, 1, 2, 0, 1, 3], [2, 0, 3, 1, 2, 3, 0],
-  [0, 2, 1, 3, 3, 1, 2], [3, 1, 0, 2, 1, 0, 3], [1, 0, 2, 0, 3, 2, 1],
-  [2, 3, 1, 3, 0, 1, 0], [0, 1, 3, 2, 2, 3, 1], [3, 2, 0, 1, 1, 0, 2],
-  [1, 0, 2, 3, 0, 2, 3], [0, 3, 1, 0, 2, 1, 0], [2, 1, 3, 2, 3, 0, 1],
-  [3, 0, 0, 1, 1, 3, 2], [1, 2, 3, 0, 2, 1, 3], [0, 1, 2, 3, 0, 2, 1],
-  [2, 3, 0, 1, 3, 0, 2], [1, 0, 3, 2, 1, 3, 0], [3, 2, 1, 0, 0, 1, 3],
-  [0, 1, 2, 3, 2, 0, 1], [2, 3, 0, 1, 3, 2, 0],
-];
+const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)";
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-const INTENSITY_COLORS = [
-  "rgba(56, 189, 248, 0.06)",
-  "rgba(56, 189, 248, 0.15)",
-  "rgba(56, 189, 248, 0.35)",
-  "rgba(56, 189, 248, 0.65)",
-];
+const DynamicHero3DScene = dynamic(
+  () => import("./hero-3d-scene").then((mod) => mod.Hero3DScene),
+  {
+    ssr: false,
+    loading: () => <HeroStaticVisual />,
+  },
+);
 
-const CHART_DOTS: [number, number][] = [[60, 65], [120, 40], [180, 55], [240, 25], [300, 35], [360, 15]];
+const DynamicHero3DParticles = dynamic(
+  () => import("./hero-3d-scene").then((mod) => mod.Hero3DParticles),
+  {
+    ssr: false,
+  },
+);
+
+/**
+ * Evaluates whether the interactive 3D hero should be loaded for the current device/session.
+ * Skips 3D loading on small screens (< 1024px), when prefers-reduced-motion is set,
+ * when Save-Data is enabled, or on low-core devices.
+ */
+export function shouldEnableInteractiveHero(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  if (typeof window.matchMedia === "function") {
+    if (window.matchMedia(REDUCED_MOTION_QUERY).matches) {
+      return false;
+    }
+    const desktopQuery = window.matchMedia(DESKTOP_MEDIA_QUERY);
+    if (!desktopQuery.matches) {
+      return false;
+    }
+  } else if (window.innerWidth < 1024) {
+    return false;
+  }
+
+  const nav = typeof navigator !== "undefined" ? navigator : undefined;
+  const connection = (nav as { connection?: { saveData?: boolean } } | undefined)
+    ?.connection;
+  if (connection?.saveData) {
+    return false;
+  }
+
+  if (
+    typeof nav?.hardwareConcurrency === "number" &&
+    nav.hardwareConcurrency > 0 &&
+    nav.hardwareConcurrency <= 2
+  ) {
+    return false;
+  }
+
+  return true;
+}
 
 export function Hero3D() {
-  const shouldReduceMotion = useReducedMotion();
+  const [enableInteractive3D, setEnableInteractive3D] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let rafId: number | null = null;
+    let idleId: number | null = null;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const evaluateAndSchedule = () => {
+      if (!shouldEnableInteractiveHero()) {
+        setEnableInteractive3D(false);
+        return;
+      }
+
+      const activate = () => {
+        if (!cancelled && shouldEnableInteractiveHero()) {
+          setEnableInteractive3D(true);
+        }
+      };
+
+      // Defer dynamic 3D bundle load until after first paint
+      if (typeof window.requestAnimationFrame === "function") {
+        rafId = window.requestAnimationFrame(() => {
+          const win = window as Window & {
+            requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+          };
+          if (typeof win.requestIdleCallback === "function") {
+            idleId = win.requestIdleCallback(activate, { timeout: 1500 });
+          } else {
+            fallbackTimer = setTimeout(activate, 0);
+          }
+        });
+      } else {
+        fallbackTimer = setTimeout(activate, 0);
+      }
+    };
+
+    evaluateAndSchedule();
+
+    const reducedMotionMq =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia(REDUCED_MOTION_QUERY)
+        : null;
+    const desktopMq =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia(DESKTOP_MEDIA_QUERY)
+        : null;
+
+    const handlePreferenceChange = () => {
+      if (!shouldEnableInteractiveHero()) {
+        setEnableInteractive3D(false);
+      } else {
+        evaluateAndSchedule();
+      }
+    };
+
+    reducedMotionMq?.addEventListener?.("change", handlePreferenceChange);
+    desktopMq?.addEventListener?.("change", handlePreferenceChange);
+
+    return () => {
+      cancelled = true;
+      if (rafId !== null && typeof window.cancelAnimationFrame === "function") {
+        window.cancelAnimationFrame(rafId);
+      }
+      const win = window as Window & { cancelIdleCallback?: (id: number) => void };
+      if (idleId !== null && typeof win.cancelIdleCallback === "function") {
+        win.cancelIdleCallback(idleId);
+      }
+      if (fallbackTimer !== null) {
+        clearTimeout(fallbackTimer);
+      }
+      reducedMotionMq?.removeEventListener?.("change", handlePreferenceChange);
+      desktopMq?.removeEventListener?.("change", handlePreferenceChange);
+    };
+  }, []);
 
   return (
     <section
       aria-label="Hero Overview"
       className={`${styles.heroRoot} relative min-h-screen flex items-center pt-16 overflow-hidden`}
     >
-
       {/* Background glow effects */}
       <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
         <div
@@ -51,11 +161,17 @@ export function Hero3D() {
         />
         <div
           className="absolute bottom-1/3 left-1/4 w-[400px] h-[400px] rounded-full blur-[160px] hero-glow"
-          style={{ background: "rgba(14, 165, 233, 0.06)", animationDelay: "2s" }}
+          style={{
+            background: "rgba(14, 165, 233, 0.06)",
+            animationDelay: "2s",
+          }}
         />
         <div
           className="absolute top-2/3 right-1/4 w-[300px] h-[300px] rounded-full blur-[120px] hero-glow"
-          style={{ background: "rgba(56, 189, 248, 0.05)", animationDelay: "3s" }}
+          style={{
+            background: "rgba(56, 189, 248, 0.05)",
+            animationDelay: "3s",
+          }}
         />
       </div>
 
@@ -69,34 +185,15 @@ export function Hero3D() {
         }}
       />
 
-      {/* Floating Particles */}
-      {!shouldReduceMotion && (
-        <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-          {[...Array(20)].map((_, i) => (
-            <div
-              key={i}
-              className="absolute w-1 h-1 bg-sky-400 rounded-full hero-particle"
-              style={{
-                left: `${((i * 37 + 17) % 96) + 2}%`,
-                bottom: "-20px",
-                animationDuration: `${5 + ((i * 7) % 10)}s`,
-                animationDelay: `${((i * 1.3) % 5).toFixed(2)}s`,
-                boxShadow: "0 0 10px 2px rgba(56, 189, 248, 0.6)",
-              }}
-            />
-          ))}
-        </div>
-      )}
+      {/* Floating Particles (dynamically loaded only when interactive 3D is active) */}
+      {enableInteractive3D ? <DynamicHero3DParticles /> : null}
 
       {/* Content */}
       <div className="relative z-10 max-w-7xl mx-auto px-6 w-full grid lg:grid-cols-2 gap-8 lg:gap-16 items-center">
-        {/* Left - Text Content */}
+        {/* Left - Text Content (always immediate, zero 3D JS dependency) */}
         <div className="order-2 lg:order-1">
           {/* Badge */}
-          <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={shouldReduceMotion ? { duration: 0 } : { delay: 0.1 }}
+          <div
             className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-sm mb-8"
             style={{
               background: "rgba(56, 189, 248, 0.08)",
@@ -107,48 +204,31 @@ export function Hero3D() {
             <Sparkles className="w-4 h-4" aria-hidden="true" />
             <span>Now tracking 250,000+ developers worldwide</span>
             <ChevronRight className="w-4 h-4" aria-hidden="true" />
-          </motion.div>
+          </div>
 
           {/* Headline */}
-          <motion.h1
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={shouldReduceMotion ? { duration: 0 } : { delay: 0.2 }}
-            className="text-5xl sm:text-6xl lg:text-7xl font-bold leading-[0.95] tracking-tight mb-6"
-          >
+          <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold leading-[0.95] tracking-tight mb-6">
             Your GitHub,{" "}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-400 to-blue-500">
               Gamified
             </span>
-          </motion.h1>
+          </h1>
 
           {/* Subtitle */}
-          <motion.p
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={shouldReduceMotion ? { duration: 0 } : { delay: 0.3 }}
-            className="text-lg text-slate-400 max-w-lg mb-10"
-          >
+          <p className="text-lg text-slate-400 max-w-lg mb-10">
             Track your coding journey with beautiful analytics. Compete with
             developers worldwide. Earn achievements and climb the leaderboard.
-          </motion.p>
+          </p>
 
           {/* CTA Buttons */}
-          <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={shouldReduceMotion ? { duration: 0 } : { delay: 0.4 }}
-            className="flex flex-col sm:flex-row items-start gap-4"
-          >
+          <div className="flex flex-col sm:flex-row items-start gap-4">
             <Link
               href="/dashboard"
               aria-label="Start with GitHub - Track and gamify your coding journey"
               className="rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#020617]"
             >
-              <motion.div
-                whileHover={shouldReduceMotion ? undefined : { scale: 1.03 }}
-                whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
-                className="flex items-center gap-2 px-8 py-4 rounded-2xl text-white font-semibold text-lg transition-shadow"
+              <div
+                className="flex items-center gap-2 px-8 py-4 rounded-2xl text-white font-semibold text-lg transition-transform hover:scale-[1.03] active:scale-[0.97]"
                 style={{
                   background: "linear-gradient(135deg, #0ea5e9, #3b82f6)",
                   boxShadow: "0 8px 32px rgba(14, 165, 233, 0.3)",
@@ -157,17 +237,15 @@ export function Hero3D() {
                 <GithubIcon className="w-5 h-5" aria-hidden="true" />
                 Start with GitHub
                 <ArrowRight className="w-5 h-5" aria-hidden="true" />
-              </motion.div>
+              </div>
             </Link>
             <Link
               href="/dashboard"
               aria-label="View interactive demo of developer analytics"
               className="rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#020617]"
             >
-              <motion.div
-                whileHover={shouldReduceMotion ? undefined : { scale: 1.03 }}
-                whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
-                className="flex items-center gap-2 px-8 py-4 rounded-2xl font-semibold text-lg transition-colors text-slate-200 hover:text-white"
+              <div
+                className="flex items-center gap-2 px-8 py-4 rounded-2xl font-semibold text-lg transition-all text-slate-200 hover:text-white hover:scale-[1.03] active:scale-[0.97]"
                 style={{
                   background: "rgba(56, 189, 248, 0.08)",
                   border: "1px solid rgba(56, 189, 248, 0.2)",
@@ -175,352 +253,13 @@ export function Hero3D() {
               >
                 <Play className="w-5 h-5" aria-hidden="true" />
                 View Demo
-              </motion.div>
+              </div>
             </Link>
-          </motion.div>
+          </div>
         </div>
 
-        {/* Right - 3D Analytics Dashboard */}
-        <motion.div
-          initial={shouldReduceMotion ? false : { opacity: 0, x: 60 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={
-            shouldReduceMotion
-              ? { duration: 0 }
-              : {
-                  delay: 0.5,
-                  type: "spring",
-                  stiffness: 80,
-                  damping: 20,
-                }
-          }
-          className="order-1 lg:order-2 relative"
-          style={{ perspective: shouldReduceMotion ? "none" : "1200px" }}
-          aria-hidden="true"
-          role="presentation"
-        >
-          {/* ====== Main Dashboard Card (3D Tilted + Floating) ====== */}
-          <div
-            className="hero-dashboard relative"
-            style={{ transformStyle: shouldReduceMotion ? "flat" : "preserve-3d" }}
-          >
-            <div
-              className="relative rounded-2xl p-6 backdrop-blur-xl overflow-hidden hero-border-glow"
-              style={{
-                background:
-                  "linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.85))",
-                border: "1px solid rgba(56, 189, 248, 0.15)",
-                boxShadow:
-                  "0 25px 60px rgba(0, 0, 0, 0.5), 0 0 40px rgba(56, 189, 248, 0.08), inset 0 1px 0 rgba(56, 189, 248, 0.1)",
-              }}
-            >
-              {/* Scanline effect */}
-              <div className="absolute left-0 right-0 h-24 hero-scan-line pointer-events-none -z-10" style={{ background: "linear-gradient(to bottom, transparent, rgba(56, 189, 248, 0.05), transparent)" }} />
-              {/* Window controls */}
-              <div className="flex items-center justify-between mb-5" aria-hidden="true">
-                <div className="flex items-center gap-2">
-                  <div className="w-3 h-3 rounded-full bg-red-500/80" />
-                  <div className="w-3 h-3 rounded-full bg-yellow-500/80" />
-                  <div className="w-3 h-3 rounded-full bg-green-500/80" />
-                </div>
-                <span
-                  className="text-xs font-medium"
-                  style={{ color: "rgba(56, 189, 248, 0.6)" }}
-                >
-                  CodePulse Analytics
-                </span>
-              </div>
-
-              {/* Stats row */}
-              <div className="grid grid-cols-3 gap-3 mb-5">
-                {[
-                  { label: "Total Commits", value: "12,847", trend: "+23%" },
-                  { label: "Pull Requests", value: "834", trend: "+12%" },
-                  { label: "Current Streak", value: "47 days", trend: "🔥" },
-                ].map((stat, i) => (
-                  <div
-                    key={i}
-                    className="rounded-xl p-3 hero-stat-pulse"
-                    style={{
-                      background: "rgba(56, 189, 248, 0.05)",
-                      border: "1px solid rgba(56, 189, 248, 0.1)",
-                      animationDelay: `${i * 1.5}s`,
-                    }}
-                  >
-                    <div className="text-[10px] text-slate-500 mb-1">
-                      {stat.label}
-                    </div>
-                    <div className="text-sm font-bold text-white">
-                      {stat.value}
-                    </div>
-                    <div className="text-[10px] text-emerald-400 mt-0.5 hero-trend-arrow inline-block" style={{ animationDelay: `${i * 0.2}s` }}>
-                      {stat.trend}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Line Chart */}
-              <div
-                className="rounded-xl p-4 mb-4"
-                style={{
-                  background: "rgba(56, 189, 248, 0.03)",
-                  border: "1px solid rgba(56, 189, 248, 0.08)",
-                }}
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-medium text-slate-400">
-                    Contribution Activity
-                  </span>
-                  <span className="text-[10px] text-sky-400">
-                    Last 6 months
-                  </span>
-                </div>
-                <svg viewBox="0 0 400 100" className="w-full h-20">
-                  <defs>
-                    <linearGradient
-                      id="hero-chart-fill"
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <stop
-                        offset="0%"
-                        stopColor="rgba(56, 189, 248, 0.3)"
-                      />
-                      <stop
-                        offset="100%"
-                        stopColor="rgba(56, 189, 248, 0)"
-                      />
-                    </linearGradient>
-                    <linearGradient
-                      id="hero-chart-line"
-                      x1="0"
-                      y1="0"
-                      x2="1"
-                      y2="0"
-                    >
-                      <stop offset="0%" stopColor="#0ea5e9" />
-                      <stop offset="100%" stopColor="#38bdf8" />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d="M 0 80 Q 30 60, 60 65 T 120 40 T 180 55 T 240 25 T 300 35 T 360 15 L 400 20 L 400 100 L 0 100 Z"
-                    fill="url(#hero-chart-fill)"
-                  />
-                  <path
-                    d="M 0 80 Q 30 60, 60 65 T 120 40 T 180 55 T 240 25 T 300 35 T 360 15 L 400 20"
-                    fill="none"
-                    stroke="url(#hero-chart-line)"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    className="hero-chart-line"
-                  />
-                  {CHART_DOTS.map(([cx, cy], i) => (
-                    <circle
-                      key={i}
-                      cx={cx}
-                      cy={cy}
-                      r="3"
-                      fill="#38bdf8"
-                      opacity="0.8"
-                      className="hero-chart-dot"
-                      style={{ animationDelay: `${i * 0.3}s` }}
-                    />
-                  ))}
-                </svg>
-              </div>
-
-              {/* Contribution Heatmap */}
-              <div>
-                <div className="text-xs font-medium text-slate-400 mb-2">
-                  Contribution Heatmap
-                </div>
-                <div className="flex gap-[3px]">
-                  {HEATMAP_DATA.map((col, colIdx) => (
-                    <div key={colIdx} className="flex flex-col gap-[3px]">
-                      {col.map((intensity, rowIdx) => (
-                        <div
-                          key={rowIdx}
-                          className="w-[10px] h-[10px] rounded-[2px] hero-heatmap-wave"
-                          style={{
-                            background: INTENSITY_COLORS[intensity],
-                            animationDelay: `${(colIdx + rowIdx) * 0.05}s`,
-                          }}
-                        />
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* ====== Floating Card: Bar Chart ====== */}
-          <div
-            className="absolute -left-8 top-[20%] hero-card-1 hidden md:block"
-          >
-            <div
-              className="rounded-xl p-4"
-              style={{
-                background:
-                  "linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.92))",
-                border: "1px solid rgba(56, 189, 248, 0.15)",
-                boxShadow:
-                  "0 15px 40px rgba(0, 0, 0, 0.4), 0 0 30px rgba(56, 189, 248, 0.06)",
-              }}
-            >
-              <div className="text-[10px] text-slate-500 mb-2">
-                Weekly Stats
-              </div>
-              <div className="flex items-end gap-1.5 h-16">
-                {[1, 2, 3, 4, 5, 6, 7].map((n) => (
-                  <div
-                    key={n}
-                    className={`w-4 rounded-t hero-bar-${n}`}
-                    style={{
-                      background:
-                        "linear-gradient(to top, rgba(14, 165, 233, 0.4), rgba(56, 189, 248, 0.8))",
-                      boxShadow: "0 0 8px rgba(56, 189, 248, 0.2)",
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* ====== Floating Card: Donut Chart ====== */}
-          <div
-            className="absolute -right-4 top-0 hero-card-2 hidden md:block"
-          >
-            <div
-              className="rounded-xl p-4"
-              style={{
-                background:
-                  "linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.92))",
-                border: "1px solid rgba(56, 189, 248, 0.15)",
-                boxShadow:
-                  "0 15px 40px rgba(0, 0, 0, 0.4), 0 0 20px rgba(56, 189, 248, 0.05)",
-              }}
-            >
-              <svg width="60" height="60" viewBox="0 0 60 60" className="hero-donut-ring">
-                <circle
-                  cx="30"
-                  cy="30"
-                  r="22"
-                  fill="none"
-                  stroke="rgba(56, 189, 248, 0.1)"
-                  strokeWidth="6"
-                />
-                <circle
-                  cx="30"
-                  cy="30"
-                  r="22"
-                  fill="none"
-                  stroke="#0ea5e9"
-                  strokeWidth="6"
-                  strokeDasharray="90 138.2"
-                  strokeLinecap="round"
-                  transform="rotate(-90 30 30)"
-                />
-                <circle
-                  cx="30"
-                  cy="30"
-                  r="22"
-                  fill="none"
-                  stroke="#38bdf8"
-                  strokeWidth="6"
-                  strokeDasharray="35 138.2"
-                  strokeDashoffset="-90"
-                  strokeLinecap="round"
-                  transform="rotate(-90 30 30)"
-                />
-              </svg>
-              <div className="text-center mt-1">
-                <div className="text-xs font-bold text-white">65%</div>
-                <div className="text-[9px] text-slate-500">Score</div>
-              </div>
-            </div>
-          </div>
-
-          {/* ====== Floating Badge: Rank ====== */}
-          <div
-            className="absolute -right-2 bottom-[25%] hero-card-3 hidden md:block"
-          >
-            <div
-              className="rounded-full px-4 py-2.5 flex items-center gap-2"
-              style={{
-                background:
-                  "linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.92))",
-                border: "1px solid rgba(56, 189, 248, 0.2)",
-                boxShadow:
-                  "0 10px 30px rgba(0, 0, 0, 0.3), 0 0 15px rgba(56, 189, 248, 0.08)",
-              }}
-            >
-              <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-xs font-bold text-white">Rank #42</span>
-              <Trophy className="w-3 h-3 text-amber-400" />
-            </div>
-          </div>
-
-          {/* ====== Floating Card: Achievement ====== */}
-          <div
-            className="absolute left-4 -bottom-4 hero-card-4 hidden md:block"
-          >
-            <div
-              className="rounded-xl px-4 py-3 flex items-center gap-3"
-              style={{
-                background:
-                  "linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.92))",
-                border: "1px solid rgba(56, 189, 248, 0.15)",
-                boxShadow: "0 10px 30px rgba(0, 0, 0, 0.3)",
-              }}
-            >
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shrink-0">
-                <Zap className="w-4 h-4 text-white" />
-              </div>
-              <div>
-                <div className="text-[10px] text-slate-500">
-                  Achievement Unlocked
-                </div>
-                <div className="text-xs font-bold text-white">
-                  100 Day Streak! 🎉
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* ====== Floating Card: Trending ====== */}
-          <div
-            className="absolute -left-12 bottom-[10%] hero-card-2 hidden lg:block"
-            style={{ animationDelay: "3s" }}
-          >
-            <div
-              className="rounded-xl px-3 py-2 flex items-center gap-2"
-              style={{
-                background:
-                  "linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.92))",
-                border: "1px solid rgba(56, 189, 248, 0.15)",
-                boxShadow: "0 10px 25px rgba(0, 0, 0, 0.3)",
-              }}
-            >
-              <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="text-[11px] font-semibold text-white">
-                +2,341 commits
-              </span>
-            </div>
-          </div>
-
-          {/* Glow behind dashboard */}
-          <div
-            className="absolute inset-0 -z-10 rounded-3xl blur-3xl"
-            style={{
-              background:
-                "radial-gradient(ellipse at center, rgba(56, 189, 248, 0.1), transparent 70%)",
-            }}
-          />
-        </motion.div>
+        {/* Right - Static lightweight image initially / on mobile / reduced-motion; dynamic 3D scene after first paint on desktop */}
+        {enableInteractive3D ? <DynamicHero3DScene /> : <HeroStaticVisual />}
       </div>
     </section>
   );

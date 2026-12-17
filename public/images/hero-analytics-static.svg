@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 420" width="560" height="420" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="560" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#1e293b" stop-opacity="0.92"/>
+    </linearGradient>
+    <linearGradient id="area" x1="0" y1="160" x2="0" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="line" x1="40" y1="200" x2="520" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="1" y="1" width="558" height="418" rx="18" fill="url(#bg)" stroke="#38bdf8" stroke-opacity="0.2" stroke-width="1.5"/>
+
+  <!-- Window controls -->
+  <circle cx="28" cy="26" r="5" fill="#ef4444" fill-opacity="0.8"/>
+  <circle cx="46" cy="26" r="5" fill="#eab308" fill-opacity="0.8"/>
+  <circle cx="64" cy="26" r="5" fill="#22c55e" fill-opacity="0.8"/>
+  <text x="532" y="30" text-anchor="end" fill="#38bdf8" fill-opacity="0.7" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600">CodePulse Analytics</text>
+
+  <!-- Stats Cards -->
+  <rect x="24" y="52" width="162" height="72" rx="10" fill="#38bdf8" fill-opacity="0.06" stroke="#38bdf8" stroke-opacity="0.14"/>
+  <text x="38" y="73" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="11">Total Commits</text>
+  <text x="38" y="96" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700">12,847</text>
+  <text x="38" y="113" fill="#34d399" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600">+23%</text>
+
+  <rect x="199" y="52" width="162" height="72" rx="10" fill="#38bdf8" fill-opacity="0.06" stroke="#38bdf8" stroke-opacity="0.14"/>
+  <text x="213" y="73" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="11">Pull Requests</text>
+  <text x="213" y="96" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700">834</text>
+  <text x="213" y="113" fill="#34d399" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600">+12%</text>
+
+  <rect x="374" y="52" width="162" height="72" rx="10" fill="#38bdf8" fill-opacity="0.06" stroke="#38bdf8" stroke-opacity="0.14"/>
+  <text x="388" y="73" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="11">Current Streak</text>
+  <text x="388" y="96" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700">47 days</text>
+  <text x="388" y="113" fill="#38bdf8" font-family="system-ui, -apple-system, sans-serif" font-size="11" font-weight="600">Active</text>
+
+  <!-- Activity Chart -->
+  <rect x="24" y="140" width="512" height="140" rx="12" fill="#38bdf8" fill-opacity="0.04" stroke="#38bdf8" stroke-opacity="0.12"/>
+  <text x="40" y="164" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600">Contribution Activity</text>
+  <text x="520" y="164" text-anchor="end" fill="#38bdf8" font-family="system-ui, -apple-system, sans-serif" font-size="11">Last 6 months</text>
+
+  <path d="M 40 245 Q 90 220 130 225 T 220 198 T 310 212 T 400 182 T 480 192 L 520 174 L 520 264 L 40 264 Z" fill="url(#area)"/>
+  <path d="M 40 245 Q 90 220 130 225 T 220 198 T 310 212 T 400 182 T 480 192 L 520 174" stroke="url(#line)" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="130" cy="225" r="3.5" fill="#38bdf8"/>
+  <circle cx="220" cy="198" r="3.5" fill="#38bdf8"/>
+  <circle cx="310" cy="212" r="3.5" fill="#38bdf8"/>
+  <circle cx="400" cy="182" r="3.5" fill="#38bdf8"/>
+  <circle cx="480" cy="192" r="3.5" fill="#38bdf8"/>
+
+  <!-- Contribution Heatmap & Rank -->
+  <text x="24" y="306" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600">Contribution Heatmap</text>
+  <g transform="translate(24, 318)">
+    <rect x="0" y="0" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.15"/>
+    <rect x="16" y="0" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.35"/>
+    <rect x="32" y="0" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.65"/>
+    <rect x="48" y="0" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.25"/>
+    <rect x="64" y="0" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.55"/>
+    <rect x="80" y="0" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.12"/>
+    <rect x="96" y="0" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.65"/>
+    <rect x="112" y="0" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.35"/>
+    <rect x="128" y="0" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.65"/>
+    <rect x="144" y="0" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.25"/>
+
+    <rect x="0" y="16" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.55"/>
+    <rect x="16" y="16" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.12"/>
+    <rect x="32" y="16" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.35"/>
+    <rect x="48" y="16" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.65"/>
+    <rect x="64" y="16" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.25"/>
+    <rect x="80" y="16" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.65"/>
+    <rect x="96" y="16" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.35"/>
+    <rect x="112" y="16" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.65"/>
+    <rect x="128" y="16" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.25"/>
+    <rect x="144" y="16" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.55"/>
+
+    <rect x="0" y="32" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.25"/>
+    <rect x="16" y="32" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.65"/>
+    <rect x="32" y="32" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.12"/>
+    <rect x="48" y="32" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.35"/>
+    <rect x="64" y="32" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.65"/>
+    <rect x="80" y="32" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.25"/>
+    <rect x="96" y="32" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.55"/>
+    <rect x="112" y="32" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.15"/>
+    <rect x="128" y="32" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.35"/>
+    <rect x="144" y="32" width="12" height="12" rx="2" fill="#38bdf8" fill-opacity="0.65"/>
+  </g>
+
+  <rect x="356" y="318" width="180" height="44" rx="22" fill="#0f172a" stroke="#38bdf8" stroke-opacity="0.25"/>
+  <circle cx="380" cy="340" r="4" fill="#34d399"/>
+  <text x="394" y="344" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700">Rank #42 · Top 1%</text>
+</svg>
