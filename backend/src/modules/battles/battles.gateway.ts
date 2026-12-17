@@ -10,6 +10,7 @@ import {
 } from '@nestjs/websockets';
 import { Inject, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 import { MetricsService } from '../metrics/metrics.service';
 import { ZkpVerifierService } from '../crypto/zkp-verifier.service';
 import type { ZkpVerificationRequest } from '../crypto/zkp-verifier.service';
@@ -94,9 +95,7 @@ export interface BattleIngestEvent {
 }
 
 @WebSocketGateway({
-  cors: {
-    origin: '*',
-  },
+  cors: WS_CORS_OPTIONS,
   namespace: '/battles',
 })
 export class BattlesGateway
