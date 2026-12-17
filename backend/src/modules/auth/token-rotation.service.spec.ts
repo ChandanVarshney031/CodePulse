@@ -9,10 +9,17 @@ describe('TokenRotationService.verifyAccessToken timing-safe verification', () =
     service = new TokenRotationService();
   });
 
-  function signJwt(payload: Record<string, unknown>, signingSecret = secret): string {
-    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  function signJwt(
+    payload: Record<string, unknown>,
+    signingSecret = secret,
+  ): string {
+    const header = Buffer.from(
+      JSON.stringify({ alg: 'HS256', typ: 'JWT' }),
+    ).toString('base64url');
     const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
-    const sig = createHmac('sha256', signingSecret).update(`${header}.${body}`).digest('base64url');
+    const sig = createHmac('sha256', signingSecret)
+      .update(`${header}.${body}`)
+      .digest('base64url');
     return `${header}.${body}.${sig}`;
   }
 
@@ -54,10 +61,49 @@ describe('TokenRotationService.verifyAccessToken timing-safe verification', () =
       error: 'Malformed JWT format',
     });
 
-    const expiredToken = signJwt({ sub: 'user-1', exp: Math.floor(Date.now() / 1000) - 10 });
+    const expiredToken = signJwt({
+      sub: 'user-1',
+      exp: Math.floor(Date.now() / 1000) - 10,
+    });
     expect(service.verifyAccessToken(expiredToken, secret)).toEqual({
       valid: false,
       error: 'Token expired',
     });
+  });
+
+  it('fails fast in non-test environments when JWT_SECRET is missing', () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevJwtSecret = process.env.JWT_SECRET;
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.JWT_SECRET;
+      expect(() => new TokenRotationService()).toThrow('JWT_SECRET');
+    } finally {
+      process.env.NODE_ENV = prevNodeEnv;
+      if (prevJwtSecret === undefined) {
+        delete process.env.JWT_SECRET;
+      } else {
+        process.env.JWT_SECRET = prevJwtSecret;
+      }
+    }
+  });
+
+  it('does not share a hardcoded default secret across instances in test mode', () => {
+    const prevJwtSecret = process.env.JWT_SECRET;
+    try {
+      delete process.env.JWT_SECRET;
+      const instanceA = new TokenRotationService();
+      const instanceB = new TokenRotationService();
+      const pair = instanceA.issueInitialTokenPair('user-1');
+
+      expect(instanceA.verifyAccessToken(pair.accessToken).valid).toBe(true);
+      expect(instanceB.verifyAccessToken(pair.accessToken).valid).toBe(false);
+    } finally {
+      if (prevJwtSecret === undefined) {
+        delete process.env.JWT_SECRET;
+      } else {
+        process.env.JWT_SECRET = prevJwtSecret;
+      }
+    }
   });
 });

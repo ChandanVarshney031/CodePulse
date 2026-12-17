@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
   Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { RedisService } from '../../common/redis/redis.service';
 
@@ -32,8 +33,41 @@ export class TokenRotationService {
   private readonly logger = new Logger(TokenRotationService.name);
   private readonly families = new Map<string, StoredTokenFamily>();
   private readonly tokenHashToFamily = new Map<string, string>(); // tokenHash -> familyId
+  private readonly ephemeralTestSecret: string | null;
 
-  constructor(@Optional() private readonly redis?: RedisService) {}
+  constructor(
+    @Optional() private readonly redis?: RedisService,
+    @Optional() private readonly configService?: ConfigService,
+  ) {
+    const configured =
+      this.configService?.get<string>('JWT_SECRET') || process.env.JWT_SECRET;
+    if (!configured && process.env.NODE_ENV !== 'test') {
+      if (this.configService) {
+        this.configService.getOrThrow<string>('JWT_SECRET');
+      }
+      throw new Error(
+        'JWT_SECRET must be configured; hardcoded TokenRotationService fallback secrets are disabled.',
+      );
+    }
+    this.ephemeralTestSecret = configured
+      ? null
+      : randomBytes(32).toString('hex');
+  }
+
+  private getSigningSecret(secretOverride?: string): string {
+    if (secretOverride) {
+      return secretOverride;
+    }
+    const configured =
+      this.configService?.get<string>('JWT_SECRET') || process.env.JWT_SECRET;
+    if (configured) {
+      return configured;
+    }
+    if (process.env.NODE_ENV === 'test' && this.ephemeralTestSecret) {
+      return this.ephemeralTestSecret;
+    }
+    throw new Error('JWT_SECRET must be configured for TokenRotationService.');
+  }
 
   private hashToken(rawToken: string): string {
     return createHash('sha256').update(rawToken).digest('hex');
@@ -163,7 +197,7 @@ export class TokenRotationService {
         exp: Math.floor(Date.now() / 1000) + 900,
       }),
     ).toString('base64url');
-    const secret = process.env.JWT_SECRET || 'codepulse-token-family-default-secret-key';
+    const secret = this.getSigningSecret();
     const sig = createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
     return `${header}.${payload}.${sig}`;
   }
@@ -178,7 +212,7 @@ export class TokenRotationService {
         return { valid: false, error: 'Malformed JWT format' };
       }
       const [header, payload, sig] = parts;
-      const secret = secretOverride || process.env.JWT_SECRET || 'codepulse-token-family-default-secret-key';
+      const secret = this.getSigningSecret(secretOverride);
       const expectedSig = createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
       const sigBuffer = Buffer.from(sig, 'utf8');
       const expectedSigBuffer = Buffer.from(expectedSig, 'utf8');
