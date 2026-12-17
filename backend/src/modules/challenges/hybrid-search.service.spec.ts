@@ -61,4 +61,48 @@ describe('HybridSearchService (Reciprocal Rank Fusion BM25 + Dense Vector)', () 
     const ndcg = service.calculateNdcgAt10(results, groundTruth);
     expect(ndcg).toBe(1.0); // Perfect ranking matches ideal DCG
   });
+
+  describe('Parameterized $queryRaw Search Guards (#7936)', () => {
+    it('uses tagged $queryRaw with clamped limit for sparse and dense search without $queryRawUnsafe', async () => {
+      const queryRaw = jest.fn().mockResolvedValue([
+        {
+          id: 'ch-1',
+          title: 'Graph Challenge',
+          description: 'Shortest path',
+          difficulty: 'MEDIUM',
+          category: 'GRAPHS',
+        },
+      ]);
+      const queryRawUnsafe = jest.fn();
+      const dbService = new HybridSearchService({
+        $queryRaw: queryRaw,
+        $queryRawUnsafe: queryRawUnsafe,
+      } as unknown as ConstructorParameters<typeof HybridSearchService>[0]);
+
+      const sparseRows = await dbService.executeSparseSearch('dijkstra:*', 999);
+      expect(sparseRows).toHaveLength(1);
+      expect(queryRawUnsafe).not.toHaveBeenCalled();
+      expect(queryRaw).toHaveBeenCalledTimes(1);
+      expect(queryRaw.mock.calls[0].slice(1)).toContain(200);
+
+      const denseRows = await dbService.executeDenseSearch([0.1, 0.2, 0.3], 15);
+      expect(denseRows).toHaveLength(1);
+      expect(queryRawUnsafe).not.toHaveBeenCalled();
+      expect(queryRaw).toHaveBeenCalledTimes(2);
+      expect(queryRaw.mock.calls[1].slice(1)).toEqual(['[0.1,0.2,0.3]', 15]);
+    });
+
+    it('rejects non-finite embedding values before querying database', async () => {
+      const queryRaw = jest.fn();
+      const dbService = new HybridSearchService({
+        $queryRaw: queryRaw,
+      } as unknown as ConstructorParameters<typeof HybridSearchService>[0]);
+
+      expect(await dbService.executeDenseSearch([0.1, Number.NaN])).toEqual([]);
+      expect(
+        await dbService.executeDenseSearch([0.1, Number.POSITIVE_INFINITY]),
+      ).toEqual([]);
+      expect(queryRaw).not.toHaveBeenCalled();
+    });
+  });
 });

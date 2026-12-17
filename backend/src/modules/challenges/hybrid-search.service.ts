@@ -84,21 +84,28 @@ export class HybridSearchService {
       return [];
     }
 
+    const safeLimit = Math.min(
+      Math.max(1, Math.floor(Number(limit) || 50)),
+      200,
+    );
+
     try {
-      const rows = await this.prisma.$queryRawUnsafe<
-        Array<{ id: string; title: string; description: string; difficulty: string; category: string | null }>
-      >(
-        `
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          id: string;
+          title: string;
+          description: string;
+          difficulty: string;
+          category: string | null;
+        }>
+      >`
         SELECT id, title, description, difficulty, category
         FROM "challenges"
-        WHERE "searchVector" @@ to_tsquery('english', $1)
-           OR to_tsvector('english', title || ' ' || description) @@ to_tsquery('english', $1)
-        ORDER BY ts_rank_cd(to_tsvector('english', title || ' ' || description), to_tsquery('english', $1)) DESC
-        LIMIT $2
-      `,
-        tsquery,
-        limit,
-      );
+        WHERE "searchVector" @@ to_tsquery('english', ${tsquery})
+           OR to_tsvector('english', title || ' ' || description) @@ to_tsquery('english', ${tsquery})
+        ORDER BY ts_rank_cd(to_tsvector('english', title || ' ' || description), to_tsquery('english', ${tsquery})) DESC
+        LIMIT ${safeLimit}
+      `;
       return rows;
     } catch (err) {
       this.logger.warn(`Sparse query fallback due to database state: ${(err as Error).message}`);
@@ -113,25 +120,36 @@ export class HybridSearchService {
     embedding: number[],
     limit = 50,
   ): Promise<Array<{ id: string; title: string; description: string; difficulty: string; category: string | null }>> {
-    if (!this.prisma || embedding.length === 0) {
+    if (
+      !this.prisma ||
+      embedding.length === 0 ||
+      !embedding.every((val) => typeof val === 'number' && Number.isFinite(val))
+    ) {
       return [];
     }
 
+    const safeLimit = Math.min(
+      Math.max(1, Math.floor(Number(limit) || 50)),
+      200,
+    );
+
     try {
       const vectorLiteral = `[${embedding.join(',')}]`;
-      const rows = await this.prisma.$queryRawUnsafe<
-        Array<{ id: string; title: string; description: string; difficulty: string; category: string | null }>
-      >(
-        `
+      const rows = await this.prisma.$queryRaw<
+        Array<{
+          id: string;
+          title: string;
+          description: string;
+          difficulty: string;
+          category: string | null;
+        }>
+      >`
         SELECT id, title, description, difficulty, category
         FROM "challenges"
         WHERE embedding IS NOT NULL
-        ORDER BY embedding <=> $1::vector
-        LIMIT $2
-      `,
-        vectorLiteral,
-        limit,
-      );
+        ORDER BY embedding <=> ${vectorLiteral}::vector
+        LIMIT ${safeLimit}
+      `;
       return rows;
     } catch (err) {
       this.logger.warn(`Dense query fallback: ${(err as Error).message}`);
