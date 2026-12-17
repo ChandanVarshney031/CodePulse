@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useMemo, useState, useRef } from "react";
 import Link from "next/link";
 import {
   Award,
@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { useCurrentUser } from "@/hooks/api/use-auth";
+import { useCurrentUser, type User } from "@/hooks/api/use-auth";
 import {
   ResumePreview,
   ResumeData,
@@ -38,27 +38,64 @@ import {
   DEFAULT_CUSTOMIZER_OPTIONS,
 } from "@/components/profile/resume-preview";
 
+function buildResumeDataFromUser(user: User | null | undefined): ResumeData {
+  return {
+    ...DEFAULT_RESUME_DATA,
+    fullName: user?.name || DEFAULT_RESUME_DATA.fullName,
+    email: user?.email || DEFAULT_RESUME_DATA.email,
+    username: user?.username || DEFAULT_RESUME_DATA.username,
+    location: user?.location || DEFAULT_RESUME_DATA.location,
+    githubUrl:
+      user?.githubUrl ||
+      (user?.username
+        ? `https://github.com/${user.username}`
+        : DEFAULT_RESUME_DATA.githubUrl),
+    headline: user?.bio || DEFAULT_RESUME_DATA.headline,
+    eloRating: user?.rating?.overall || DEFAULT_RESUME_DATA.eloRating,
+    tier: user?.rating?.tier || DEFAULT_RESUME_DATA.tier,
+    totalStars: user?.stats?.totalStars || DEFAULT_RESUME_DATA.totalStars,
+    totalPrs: user?.stats?.totalPRs || DEFAULT_RESUME_DATA.totalPrs,
+    totalCommits: user?.stats?.totalCommits || DEFAULT_RESUME_DATA.totalCommits,
+  };
+}
+
 export default function ResumeBuilderPage() {
   const { data: user } = useCurrentUser();
   const printRef = useRef<HTMLDivElement>(null);
 
-  // Initialize resume data using logged in user info with comprehensive fallbacks
-  const [resumeData, setResumeData] = useState<ResumeData>(() => {
-    return {
-      ...DEFAULT_RESUME_DATA,
-      fullName: user?.name || DEFAULT_RESUME_DATA.fullName,
-      email: user?.email || user?.authEmail || DEFAULT_RESUME_DATA.email,
-      username: user?.username || DEFAULT_RESUME_DATA.username,
-      location: user?.location || DEFAULT_RESUME_DATA.location,
-      githubUrl: user?.githubUrl || (user?.username ? `https://github.com/${user.username}` : DEFAULT_RESUME_DATA.githubUrl),
-      headline: user?.bio || DEFAULT_RESUME_DATA.headline,
-      eloRating: user?.rating?.overall || DEFAULT_RESUME_DATA.eloRating,
-      tier: user?.rating?.tier || DEFAULT_RESUME_DATA.tier,
-      totalStars: user?.stats?.totalStars || DEFAULT_RESUME_DATA.totalStars,
-      totalPrs: user?.stats?.totalPRs || DEFAULT_RESUME_DATA.totalPrs,
-      totalCommits: user?.stats?.totalCommits || DEFAULT_RESUME_DATA.totalCommits,
-    };
-  });
+  const [draftOverrides, setDraftOverrides] = useState<Partial<ResumeData>>({});
+  const [isResetToDefaults, setIsResetToDefaults] = useState(false);
+
+  const baseResumeData = useMemo(
+    () => (isResetToDefaults ? DEFAULT_RESUME_DATA : buildResumeDataFromUser(user)),
+    [isResetToDefaults, user],
+  );
+
+  const resumeData: ResumeData = useMemo(
+    () => ({ ...baseResumeData, ...draftOverrides }),
+    [baseResumeData, draftOverrides],
+  );
+
+  const setResumeData = (
+    updater: ResumeData | ((prev: ResumeData) => ResumeData),
+  ) => {
+    if (typeof updater === "function") {
+      setDraftOverrides((prevOverrides) => {
+        const current = { ...baseResumeData, ...prevOverrides };
+        const next = updater(current);
+        const changed: Partial<ResumeData> = { ...prevOverrides };
+        (Object.keys(next) as Array<keyof ResumeData>).forEach((key) => {
+          if (next[key] !== current[key]) {
+            (changed as Record<string, unknown>)[key] = next[key];
+          }
+        });
+        return changed;
+      });
+    } else {
+      setIsResetToDefaults(true);
+      setDraftOverrides(updater);
+    }
+  };
 
   const [options, setOptions] = useState<ResumeCustomizerOptions>(DEFAULT_CUSTOMIZER_OPTIONS);
   const [activeTab, setActiveTab] = useState<"layout" | "content" | "sections">("layout");
@@ -96,7 +133,8 @@ export default function ResumeBuilderPage() {
 
   const handleResetDefaults = () => {
     setOptions(DEFAULT_CUSTOMIZER_OPTIONS);
-    setResumeData(DEFAULT_RESUME_DATA);
+    setIsResetToDefaults(true);
+    setDraftOverrides({});
     toast.info("Customizer reset to standard ATS defaults.");
   };
 

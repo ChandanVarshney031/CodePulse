@@ -11,23 +11,26 @@ vi.mock("sonner", () => ({
   },
 }));
 
+const mockUseCurrentUser = vi.fn();
+
 vi.mock("@/hooks/api/use-auth", () => ({
-  useCurrentUser: () => ({
-    data: {
-      name: "Pratik Giri",
-      username: "pratik-dev",
-      email: "pratik@codepulse.dev",
-      bio: "Distributed Cloud Architect",
-      rating: { overall: 2450, tier: "Grandmaster" },
-      stats: { totalStars: 3200, totalPRs: 65, totalCommits: 1200 },
-    },
-    isLoading: false,
-  }),
+  useCurrentUser: () => mockUseCurrentUser(),
 }));
 
 describe("ResumeBuilderPage - Interactive Resume Customizer & Live Preview", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUseCurrentUser.mockReturnValue({
+      data: {
+        name: "Pratik Giri",
+        username: "pratik-dev",
+        email: "pratik@codepulse.dev",
+        bio: "Distributed Cloud Architect",
+        rating: { overall: 2450, tier: "Grandmaster" },
+        stats: { totalStars: 3200, totalPRs: 65, totalCommits: 1200 },
+      },
+      isLoading: false,
+    });
   });
 
   it("renders customizer controls and live resume sheet side by side", () => {
@@ -131,5 +134,40 @@ describe("ResumeBuilderPage - Interactive Resume Customizer & Live Preview", () 
     fireEvent.click(resetBtn);
 
     expect(screen.getByTestId("resume-candidate-name")).toHaveTextContent("Alex Chen");
+  });
+
+  it("hydrates resume fields when useCurrentUser finishes loading without overwriting manual edits (#7836)", () => {
+    mockUseCurrentUser.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+    });
+
+    const { rerender } = render(<ResumeBuilderPage />);
+    expect(screen.getByTestId("resume-candidate-name")).toHaveTextContent("Alex Chen");
+
+    // Simulate user editing fullName before user data finishes loading
+    fireEvent.click(screen.getByTestId("tab-content"));
+    fireEvent.change(screen.getByTestId("input-candidate-name"), {
+      target: { value: "Custom Manual Name" },
+    });
+
+    // User finishes loading
+    mockUseCurrentUser.mockReturnValue({
+      data: {
+        name: "Loaded Name",
+        username: "loaded-dev",
+        email: "loaded@codepulse.dev",
+        bio: "Loaded Architect",
+        rating: { overall: 1999, tier: "Diamond" },
+        stats: { totalStars: 100, totalPRs: 20, totalCommits: 300 },
+      },
+      isLoading: false,
+    });
+
+    rerender(<ResumeBuilderPage />);
+
+    // Manual edit preserved while loaded user stats/rating populate
+    expect(screen.getByTestId("resume-candidate-name")).toHaveTextContent("Custom Manual Name");
+    expect(screen.getByTestId("resume-elo-val")).toHaveTextContent("1999 ELO");
   });
 });
