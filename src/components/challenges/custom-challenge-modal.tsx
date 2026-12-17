@@ -8,16 +8,12 @@ import {
   Code2,
   Play,
   CheckCircle2,
-  XCircle,
   Plus,
   Trash2,
   ArrowRight,
   ArrowLeft,
   Check,
-  Eye,
   FileCode,
-  Layers,
-  Award,
 } from 'lucide-react';
 import { addCustomChallenge } from '@/lib/custom-challenges';
 import { toast } from 'sonner';
@@ -288,7 +284,7 @@ export const CustomChallengeModal: React.FC<CustomChallengeModalProps> = ({
                     <select
                       value={category}
                       data-testid="challenge-category-select"
-                      onChange={(e) => setCategory(e.target.value as any)}
+                      onChange={(e) => setCategory(e.target.value as 'Frontend' | 'Backend' | 'Algorithm' | 'DevOps' | 'Documentation')}
                       className="w-full mt-1.5 px-3.5 py-2.5 rounded-xl border border-white/10 bg-black/40 text-white text-xs focus:outline-none focus:border-indigo-500"
                     >
                       <option value="Frontend">Frontend</option>
@@ -304,7 +300,7 @@ export const CustomChallengeModal: React.FC<CustomChallengeModalProps> = ({
                     <select
                       value={difficulty}
                       data-testid="challenge-difficulty-select"
-                      onChange={(e) => setDifficulty(e.target.value as any)}
+                      onChange={(e) => setDifficulty(e.target.value as 'Easy' | 'Medium' | 'Hard')}
                       className="w-full mt-1.5 px-3.5 py-2.5 rounded-xl border border-white/10 bg-black/40 text-white text-xs focus:outline-none focus:border-indigo-500"
                     >
                       <option value="Easy">Easy (50 XP)</option>
@@ -389,7 +385,7 @@ export const CustomChallengeModal: React.FC<CustomChallengeModalProps> = ({
                     <label className="text-xs font-semibold text-slate-300">Starter Boilerplate Code</label>
                     <select
                       value={language}
-                      onChange={(e) => setLanguage(e.target.value as any)}
+                      onChange={(e) => setLanguage(e.target.value as 'TypeScript' | 'JavaScript' | 'Python' | 'Go')}
                       className="px-2 py-1 rounded-lg border border-white/10 bg-black/40 text-[11px] text-indigo-400 font-semibold outline-none"
                     >
                       <option value="TypeScript">TypeScript</option>
@@ -448,6 +444,14 @@ export const CustomChallengeModal: React.FC<CustomChallengeModalProps> = ({
                       <Play className="w-3.5 h-3.5" />
                       {isRunningTests ? 'Running Sandbox...' : 'Run Test Cases'}
                     </button>
+                    {testsRan && (
+                      <span
+                        data-testid="sandbox-tests-ran-badge"
+                        className="text-[11px] font-semibold text-emerald-400"
+                      >
+                        Verified
+                      </span>
+                    )}
                   </div>
                 </div>
 
