@@ -5,10 +5,11 @@ import {
   MessageBody,
 } from '@nestjs/websockets';
 import { Server } from 'socket.io';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 import { KanbanService, KanbanTask } from './kanban.service';
 
 @WebSocketGateway({
-  cors: { origin: '*' },
+  cors: WS_CORS_OPTIONS,
   namespace: '/war-room',
 })
 export class WarRoomGateway {
@@ -19,12 +20,18 @@ export class WarRoomGateway {
 
   @SubscribeMessage('kanban:card_moved')
   async handleCardMoved(
-    @MessageBody() payload: { warRoomId: string; taskId: string; targetColumn: KanbanTask['column']; position: number }
+    @MessageBody()
+    payload: {
+      warRoomId: string;
+      taskId: string;
+      targetColumn: KanbanTask['column'];
+      position: number;
+    },
   ) {
     const updated = await this.kanbanService.moveTask(
       payload.taskId,
       payload.targetColumn,
-      payload.position
+      payload.position,
     );
 
     if (updated) {

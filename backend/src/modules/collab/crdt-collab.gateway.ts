@@ -9,6 +9,7 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 import {
   CrdtCollabService,
   CollabRole,
@@ -17,9 +18,7 @@ import {
 } from './crdt-collab.service';
 
 @WebSocketGateway({
-  cors: {
-    origin: '*',
-  },
+  cors: WS_CORS_OPTIONS,
   namespace: '/collab/pair',
 })
 export class CrdtCollabGateway implements OnGatewayConnection, OnGatewayDisconnect {

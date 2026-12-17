@@ -9,15 +9,15 @@ import {
 } from '@nestjs/websockets';
 import { Logger } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 
 @WebSocketGateway({
   namespace: '/webrtc-signaling',
-  cors: {
-    origin: '*',
-    credentials: true,
-  },
+  cors: WS_CORS_OPTIONS,
 })
-export class SignalingGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class SignalingGateway
+  implements OnGatewayConnection, OnGatewayDisconnect
+{
   private readonly logger = new Logger(SignalingGateway.name);
 
   @WebSocketServer()
@@ -32,13 +32,21 @@ export class SignalingGateway implements OnGatewayConnection, OnGatewayDisconnec
   }
 
   @SubscribeMessage('signal:join-battle')
-  handleJoin(@ConnectedSocket() client: Socket, @MessageBody() payload: { battleId: string }) {
+  handleJoin(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { battleId: string },
+  ) {
     client.join(payload.battleId);
-    client.to(payload.battleId).emit('signal:peer-joined', { peerId: client.id });
+    client
+      .to(payload.battleId)
+      .emit('signal:peer-joined', { peerId: client.id });
   }
 
   @SubscribeMessage('signal:offer-answer')
-  handleSignal(@ConnectedSocket() client: Socket, @MessageBody() payload: { battleId: string; signal: any }) {
+  handleSignal(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { battleId: string; signal: any },
+  ) {
     client.to(payload.battleId).emit('signal:offer-answer', {
       senderId: client.id,
       signal: payload.signal,

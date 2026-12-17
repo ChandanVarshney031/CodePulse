@@ -9,12 +9,11 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 import { WhiteboardService, VectorShape } from './whiteboard.service';
 
 @WebSocketGateway({
-  cors: {
-    origin: '*',
-  },
+  cors: WS_CORS_OPTIONS,
   namespace: '/whiteboard',
 })
 export class WhiteboardGateway implements OnGatewayConnection, OnGatewayDisconnect {

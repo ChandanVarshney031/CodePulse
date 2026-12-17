@@ -1,6 +1,11 @@
+import { GATEWAY_OPTIONS } from '@nestjs/websockets/constants';
 import { Test, TestingModule } from '@nestjs/testing';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 import { CrdtCollabGateway } from './crdt-collab.gateway';
 import { CrdtCollabService } from './crdt-collab.service';
+import { SignalingGateway } from './signaling.gateway';
+import { WarRoomGateway } from './war-room.gateway';
+import { WhiteboardGateway } from './whiteboard.gateway';
 import { PrismaService } from '../../prisma/prisma.service';
 
 describe('CrdtCollabGateway', () => {
@@ -171,5 +176,18 @@ describe('CrdtCollabGateway', () => {
       'collab:participant_left',
       expect.objectContaining({ clientId: 5 }),
     );
+  });
+
+  it.each([
+    ['CrdtCollabGateway', CrdtCollabGateway],
+    ['SignalingGateway', SignalingGateway],
+    ['WarRoomGateway', WarRoomGateway],
+    ['WhiteboardGateway', WhiteboardGateway],
+  ])('%s uses restricted WS_CORS_OPTIONS instead of wildcard origin', (_name, GatewayClass) => {
+    const options = Reflect.getMetadata(GATEWAY_OPTIONS, GatewayClass) as {
+      cors?: typeof WS_CORS_OPTIONS;
+    };
+    expect(options?.cors).toBe(WS_CORS_OPTIONS);
+    expect(options?.cors?.origin).not.toBe('*');
   });
 });
