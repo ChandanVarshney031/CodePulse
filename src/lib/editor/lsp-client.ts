@@ -35,6 +35,9 @@ export interface MonacoDefinition {
 
 export class MonacoLspClient {
   private sessionId: string;
+  private wsUrl?: string;
+  private activeLanguage = 'typescript';
+  private lastCompletionElapsedMs: number | null = null;
   private messageIdCounter = 1;
   private isConnected = false;
   private changeDebounceTimer?: ReturnType<typeof setTimeout>;
@@ -45,6 +48,7 @@ export class MonacoLspClient {
   }
 
   connect(wsUrl?: string): void {
+    this.wsUrl = wsUrl;
     this.isConnected = true;
   }
 
@@ -78,6 +82,7 @@ export class MonacoLspClient {
     language = 'typescript',
   ): Promise<MonacoCompletionItem[]> {
     const start = performance.now();
+    this.activeLanguage = language;
 
     // Standard high-priority suggestions
     const suggestions: MonacoCompletionItem[] = [
@@ -116,6 +121,7 @@ export class MonacoLspClient {
     }
 
     const elapsed = performance.now() - start;
+    this.lastCompletionElapsedMs = elapsed;
     return suggestions;
   }
 
@@ -168,5 +174,17 @@ export class MonacoLspClient {
 
   getSessionId(): string {
     return this.sessionId;
+  }
+
+  getConnectionUrl(): string | undefined {
+    return this.wsUrl;
+  }
+
+  getActiveLanguage(): string {
+    return this.activeLanguage;
+  }
+
+  getLastCompletionLatencyMs(): number | null {
+    return this.lastCompletionElapsedMs;
   }
 }

@@ -353,9 +353,7 @@ export class DeterministicProtobufSerializer {
           break;
         }
         case 9: {
-          const evBytesLen = Number(reader.readVarint());
-          // Fast-parse event
-          const evReader = new ProtobufReader(bytes.subarray(0, bytes.length));
+          reader.skipWire(tag.wireType);
           // In fallback/simplified parse, push parsed structure
           timeline.events.push({
             seq: timeline.events.length + 1,

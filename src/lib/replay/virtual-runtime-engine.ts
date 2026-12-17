@@ -8,10 +8,8 @@
 import {
   BattleReplayTimeline,
   ReplayTimelineEvent,
-  ReplayEventType,
   CrdtTransformEvent,
   ReplayTestExecutionEvent,
-  ReplayVoiceMarkerEvent,
 } from './deterministic-protobuf-serializer';
 
 export type PlaybackSpeed = 0.25 | 0.5 | 1.0 | 1.5 | 2.0 | 4.0 | 10.0;

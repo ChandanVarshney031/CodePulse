@@ -60,4 +60,17 @@ describe('MonacoLspClient (LSP Protocol Client Adapter)', () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(callCount).toBe(1); // Debounced to single execution
   });
+
+  it('tracks wsUrl, active language, and completion latency telemetry', async () => {
+    const customClient = new MonacoLspClient('session-telemetry');
+    customClient.connect('wss://lsp.codepulse.dev/ws');
+
+    expect(customClient.getConnectionUrl()).toBe('wss://lsp.codepulse.dev/ws');
+    await customClient.requestCompletions('def solve():\n  pass', { lineNumber: 1, column: 1 }, 'python');
+
+    expect(customClient.getActiveLanguage()).toBe('python');
+    const latency = customClient.getLastCompletionLatencyMs();
+    expect(latency).not.toBeNull();
+    expect(latency as number).toBeGreaterThanOrEqual(0);
+  });
 });
