@@ -241,7 +241,7 @@ export function subscribeToCustomChallenges(onChange: () => void): () => void {
   };
 }
 
-export function addCustomChallenge(challenge: any): void {
+export function addCustomChallenge(challenge: CustomChallenge | Record<string, unknown>): void {
   if (typeof window !== "undefined") {
     saveCustomChallenge(challenge as CustomChallenge);
   }

@@ -80,7 +80,7 @@ export function buildUserDataExport(params?: {
       id: baseUser.id || fallbackUser.id,
       username,
       name: baseUser.name ?? fallbackUser.name,
-      email: baseUser.email ?? (fallbackUser as any).email ?? null,
+      email: baseUser.email ?? ('email' in fallbackUser ? (fallbackUser as { email?: string | null }).email : undefined) ?? null,
       avatar: baseUser.avatar ?? fallbackUser.avatar,
       bio: baseUser.bio ?? fallbackUser.bio,
       location: baseUser.location ?? fallbackUser.location,

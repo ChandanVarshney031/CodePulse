@@ -211,7 +211,7 @@ export class TreeSitterWasmEngine {
     private readonly cache: PersistentWasmCache = new BrowserPersistentWasmCache(),
     private readonly fetcher: typeof fetch = typeof fetch !== 'undefined'
       ? fetch.bind(globalThis)
-      : (async () => ({ ok: false }) as any),
+      : (async () => ({ ok: false }) as unknown as Response),
   ) {}
 
   getSupportedLanguages(): readonly LanguageGrammarSpec[] {
