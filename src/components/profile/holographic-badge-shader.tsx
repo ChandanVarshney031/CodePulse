@@ -1,13 +1,32 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Sparkles } from "lucide-react";
 import {
-  BadgeTier,
   buildBadgeShaderUniforms,
   getBadgeTierConfig,
   HolographicBadgeMetadata,
 } from "../../types/badge";
+
+function subscribeReducedMotion(callback: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return () => {};
+  }
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener?.("change", callback);
+  return () => mq.removeEventListener?.("change", callback);
+}
+
+function getReducedMotionSnapshot(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return Boolean(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+
+function getServerReducedMotionSnapshot(): boolean {
+  return false;
+}
 
 export const HOLOGRAM_VERTEX_SHADER = `
 attribute vec2 aPosition;
@@ -111,19 +130,12 @@ export const HolographicBadgeShader: React.FC<HolographicBadgeShaderProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const tiltRef = useRef<[number, number]>([0, 0]);
   const [tilt, setTilt] = useState<[number, number]>([0, 0]);
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const prefersReducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getServerReducedMotionSnapshot,
+  );
   const [webglUnsupported, setWebglUnsupported] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
-    }
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setPrefersReducedMotion(Boolean(mq.matches));
-    const listener = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
-    mq.addEventListener?.("change", listener);
-    return () => mq.removeEventListener?.("change", listener);
-  }, []);
 
   const useFallbackSvg = forceFallback2D || prefersReducedMotion || webglUnsupported;
 
