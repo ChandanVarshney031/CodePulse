@@ -33,13 +33,23 @@ import {
   TabsContent,
 } from "@/components/ui/tabs";
 
+export interface BattleStatsSummary {
+  totalCommits: number;
+  totalPRs: number;
+  totalIssues: number;
+  totalStars: number;
+  followers: number;
+  streak: number;
+  repos: number;
+}
+
 interface DevData {
   username: string;
   name: string;
   avatar: string;
   score: number;
-  stats: any;
-  topLanguages: any[];
+  stats: BattleStatsSummary;
+  topLanguages: { name: string; count: number }[];
 }
 
 export interface CodeSolutionData {
@@ -346,7 +356,7 @@ export function BattleReport({
   }, []);
 
   // Score calculation for final report
-  const calculateScore = (stats: any) =>
+  const calculateScore = (stats: BattleStatsSummary) =>
     (stats.totalCommits || 0) * 1 +
     (stats.totalPRs || 0) * 5 +
     (stats.totalStars || 0) * 10 +
@@ -761,7 +771,7 @@ export function BattleReport({
   );
 }
 
-function SummaryCard({ icon: Icon, label, value, color }: { icon: any; label: string; value: string; color: string }) {
+function SummaryCard({ icon: Icon, label, value, color }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string; color: string }) {
   return (
     <div className="bg-card/50 backdrop-blur-xl border border-border rounded-2xl p-4 flex flex-col items-center justify-center text-center">
       <Icon className={cn("w-6 h-6 mb-2", color)} />

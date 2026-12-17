@@ -12,11 +12,16 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DeveloperAvatar } from "@/components/leaderboard/developer-avatar";
+import type { BotDevData } from "@/lib/bot-archetypes";
+
+export interface BattleHistoryParticipant extends BotDevData {
+  tier?: string;
+}
 
 export interface HistoricalBattle {
   id: string;
-  player1: any;
-  player2: any;
+  player1: BattleHistoryParticipant;
+  player2: BattleHistoryParticipant;
   battleType: string;
   winner: "p1" | "p2" | "draw";
   p1Score: number;

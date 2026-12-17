@@ -1,6 +1,5 @@
 "use client";
 
-import type { ElementType } from "react";
 import React, { useMemo, useState, useEffect, useCallback } from "react";
 import { Line, LineChart, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import {
@@ -16,8 +15,8 @@ import {
   SkipBack,
   SkipForward,
   Gauge,
-  FastForward,
 } from "lucide-react";
+import type { BattleStatsSummary } from "./battle-report";
 import {
   Accordion,
   AccordionItem,
@@ -32,8 +31,8 @@ interface DevData {
   name: string;
   avatar: string;
   score: number;
-  stats: any;
-  topLanguages: any[];
+  stats: Partial<BattleStatsSummary>;
+  topLanguages: { name: string; count: number }[];
 }
 
 interface RoundStat {

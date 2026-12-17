@@ -151,7 +151,13 @@ export function BattleRounds({ player1, player2, battleType, onComplete, isMuted
   );
 }
 
-function RoundDisplay({ round, p1, p2, isMuted, selectedBot = null, isBotBattle = false }: { round: any, p1: DevData, p2: DevData, isMuted: boolean, selectedBot?: BotArchetype | null, isBotBattle?: boolean }) {
+interface BattleRoundMeta {
+  id: string;
+  title: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+function RoundDisplay({ round, p1, p2, isMuted, selectedBot = null, isBotBattle = false }: { round: BattleRoundMeta, p1: DevData, p2: DevData, isMuted: boolean, selectedBot?: BotArchetype | null, isBotBattle?: boolean }) {
   // Deterministic mocking for missing fields based on actual stats
   const botAccuracy = isBotBattle && selectedBot ? selectedBot.accuracy : 1;
 
