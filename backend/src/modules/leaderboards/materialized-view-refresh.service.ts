@@ -1,7 +1,14 @@
 import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+
+export const READONLY_ALLOWED_VIEWS = new Set([
+  'mv_leaderboard_global',
+] as const);
+
+export type AllowedLeaderboardView = 'mv_leaderboard_global';
 
 export interface FastRefreshTriggerPayload {
   matchId: string;
@@ -155,7 +162,11 @@ export class MaterializedViewRefreshService {
    */
   async executeConcurrentRefresh(
     triggeredBy: 'cron' | 'event_top10' | 'event_high_stakes' | 'manual' = 'manual',
+    viewName: AllowedLeaderboardView = 'mv_leaderboard_global',
   ): Promise<RefreshResult> {
+    if (!READONLY_ALLOWED_VIEWS.has(viewName)) {
+      throw new Error(`Disallowed materialized view: ${String(viewName)}`);
+    }
     if (this.isRefreshing) {
       return {
         success: false,
@@ -173,21 +184,27 @@ export class MaterializedViewRefreshService {
 
     try {
       this.logger.log(
-        `[Materialized View Invalidation Engine] Executing REFRESH MATERIALIZED VIEW CONCURRENTLY mv_leaderboard_global...`,
+        `[Materialized View Invalidation Engine] Executing REFRESH MATERIALIZED VIEW CONCURRENTLY ${viewName}...`,
       );
 
+      const viewIdentifier = Prisma.raw(viewName);
+
       try {
-        await this.prisma.$executeRawUnsafe(
-          'REFRESH MATERIALIZED VIEW CONCURRENTLY mv_leaderboard_global;',
+        await this.prisma.$executeRaw(
+          Prisma.sql`REFRESH MATERIALIZED VIEW CONCURRENTLY ${viewIdentifier};`,
         );
-      } catch (concurrentErr: any) {
+      } catch (concurrentErr: unknown) {
+        const msg =
+          concurrentErr instanceof Error
+            ? concurrentErr.message
+            : String(concurrentErr);
         // If concurrent refresh fails (e.g. view not populated yet or unique index missing), fallback to non-concurrent
         this.logger.warn(
-          `Concurrent refresh failed (${concurrentErr.message}). Falling back to standard non-concurrent refresh...`,
+          `Concurrent refresh failed (${msg}). Falling back to standard non-concurrent refresh...`,
         );
         isConcurrent = false;
-        await this.prisma.$executeRawUnsafe(
-          'REFRESH MATERIALIZED VIEW mv_leaderboard_global;',
+        await this.prisma.$executeRaw(
+          Prisma.sql`REFRESH MATERIALIZED VIEW ${viewIdentifier};`,
         );
       }
 
