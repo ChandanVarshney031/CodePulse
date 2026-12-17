@@ -116,5 +116,21 @@ describe('AstMutatorEngine & MutationTestingService', () => {
       expect(report.totalMutants).toBeGreaterThanOrEqual(10);
       expect(durationMs).toBeLessThan(3000); // Sub-3 second requirement
     });
+
+    it('isolates mutant execution from host process and Function escapes (#7941)', () => {
+      const maliciousCode = `function solve(x) {
+  if (typeof process !== 'undefined') return 999;
+  if (x === 0) return 0;
+  return this.constructor.constructor('return 42')();
+}`;
+      const report = service.evaluateTestSuite(
+        'sandbox-escape-prob',
+        maliciousCode,
+        [{ input: [1], expectedOutput: 1 }],
+        'solve',
+      );
+      expect(report.totalMutants).toBeGreaterThan(0);
+      expect(report.survivedCount).toBe(0);
+    });
   });
 });

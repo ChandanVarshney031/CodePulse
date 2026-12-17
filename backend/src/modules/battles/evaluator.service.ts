@@ -82,9 +82,8 @@ export class EvaluatorService {
   // Bug: reverses all characters instead of word order
   return s.split('').reverse().join('');
 }`,
-      testFunction: `(function(userCode) {
-  const fn = new Function('s', userCode + '; return reverseWords(s);');
-  const res = fn('world hello');
+      testFunction: `(function() {
+  const res = reverseWords('world hello');
   if (res !== 'hello world') throw new Error('Expected "hello world" but got ' + res);
   return true;
 })`,
@@ -103,10 +102,9 @@ export class EvaluatorService {
   }
   return true;
 }`,
-      testFunction: `(function(userCode) {
-  const fn = new Function('str', userCode + '; return isPalindrome(str);');
-  if (!fn('Racecar')) throw new Error('Failed on "Racecar"');
-  if (fn('hello')) throw new Error('Failed on "hello"');
+      testFunction: `(function() {
+  if (!isPalindrome('Racecar')) throw new Error('Failed on "Racecar"');
+  if (isPalindrome('hello')) throw new Error('Failed on "hello"');
   return true;
 })`,
     },
@@ -121,11 +119,10 @@ export class EvaluatorService {
   if (val > max) return min;
   return val;
 }`,
-      testFunction: `(function(userCode) {
-  const fn = new Function('val', 'min', 'max', userCode + '; return clamp(val, min, max);');
-  if (fn(5, 10, 20) !== 10) throw new Error('Failed min clamp');
-  if (fn(25, 10, 20) !== 20) throw new Error('Failed max clamp');
-  if (fn(15, 10, 20) !== 15) throw new Error('Failed inside range');
+      testFunction: `(function() {
+  if (clamp(5, 10, 20) !== 10) throw new Error('Failed min clamp');
+  if (clamp(25, 10, 20) !== 20) throw new Error('Failed max clamp');
+  if (clamp(15, 10, 20) !== 15) throw new Error('Failed inside range');
   return true;
 })`,
     },
@@ -138,9 +135,8 @@ export class EvaluatorService {
   // Bug: returns undefined elements
   return arr.filter((x, i) => arr.indexOf(x) !== i);
 }`,
-      testFunction: `(function(userCode) {
-  const fn = new Function('arr', userCode + '; return unique(arr);');
-  const res = fn([1, 2, 2, 3, 1, 4]);
+      testFunction: `(function() {
+  const res = unique([1, 2, 2, 3, 1, 4]);
   if (JSON.stringify(res) !== JSON.stringify([1, 2, 3, 4])) throw new Error('Failed dedup check');
   return true;
 })`,
@@ -372,18 +368,25 @@ export class EvaluatorService {
     code: string,
   ): { passed: boolean; error?: string } {
     try {
-      const sandbox = { userCode: code, result: false };
-      const script = new vm.Script(`
-        const tester = ${puzzle.testFunction};
-        result = tester(userCode);
-      `);
+      const sandbox = Object.create(null) as Record<string, unknown>;
+      const context = vm.createContext(sandbox, {
+        codeGeneration: { strings: false, wasm: false },
+      });
 
-      const context = vm.createContext(sandbox);
-      script.runInContext(context, { timeout: 1000 });
+      const userScript = new vm.Script(`"use strict";\n${code}`, {
+        filename: 'sudden-death-submission.js',
+      });
+      userScript.runInContext(context, { timeout: 500 });
 
-      return { passed: sandbox.result === true };
-    } catch (err: any) {
-      return { passed: false, error: err.message || 'Execution error' };
+      const testScript = new vm.Script(`(${puzzle.testFunction})()`, {
+        filename: 'sudden-death-test.js',
+      });
+      const result = testScript.runInContext(context, { timeout: 500 });
+
+      return { passed: result === true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Execution error';
+      return { passed: false, error: message };
     }
   }
 

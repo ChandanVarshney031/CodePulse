@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import * as vm from 'node:vm';
 import { AstMutatorEngine, CodeMutant, astMutatorEngine } from './ast-mutators';
 
 export interface TestCaseSpec {
@@ -103,39 +104,65 @@ export class MutationTestingService {
     functionName: string,
   ): MutantEvaluationResult {
     const start = performance.now();
-    let fn: any;
+
+    if (!/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(functionName)) {
+      return {
+        mutant,
+        status: 'KILLED',
+        errorMessage: `Invalid target function identifier: ${functionName}`,
+        executionDurationMs: performance.now() - start,
+      };
+    }
+
+    const sandbox = Object.assign(Object.create(null) as object, {
+      __isArray: false,
+      __inputJson: 'undefined',
+    }) as { __isArray: boolean; __inputJson: string };
+    const context = vm.createContext(sandbox, {
+      codeGeneration: { strings: false, wasm: false },
+    });
 
     try {
-      // Create isolated closure for mutated function
-      const wrappedCode = `
-        ${mutant.mutatedSourceCode}
-        return typeof ${functionName} === 'function' ? ${functionName} : undefined;
-      `;
-      fn = new Function(wrappedCode)();
-    } catch (syntaxErr: any) {
+      const defineScript = new vm.Script(
+        `${mutant.mutatedSourceCode}\n; typeof ${functionName} === 'function';`,
+        { filename: 'mutant-definition.js' },
+      );
+      const isFn = defineScript.runInContext(context, { timeout: 250 });
+      if (isFn !== true) {
+        return {
+          mutant,
+          status: 'KILLED',
+          errorMessage: `Function ${functionName} not defined in mutated code`,
+          executionDurationMs: performance.now() - start,
+        };
+      }
+    } catch (syntaxErr: unknown) {
       // Syntax error induced by mutation immediately kills the mutant
+      const errMsg =
+        syntaxErr instanceof Error ? syntaxErr.message : String(syntaxErr);
       return {
         mutant,
         status: 'KILLED',
-        errorMessage: syntaxErr.message,
+        errorMessage: errMsg,
         executionDurationMs: performance.now() - start,
       };
     }
 
-    if (!fn) {
-      return {
-        mutant,
-        status: 'KILLED',
-        errorMessage: `Function ${functionName} not defined in mutated code`,
-        executionDurationMs: performance.now() - start,
-      };
-    }
+    const invokeScript = new vm.Script(
+      `(() => { const __args = __inputJson === 'undefined' ? undefined : JSON.parse(__inputJson); return __isArray ? ${functionName}(...__args) : ${functionName}(__args); })()`,
+      { filename: 'mutant-invocation.js' },
+    );
 
     // Run each test case against the mutated function
     for (let i = 0; i < testCases.length; i++) {
       const tc = testCases[i];
       try {
-        const actualOutput = Array.isArray(tc.input) ? fn(...tc.input) : fn(tc.input);
+        sandbox.__isArray = Array.isArray(tc.input);
+        sandbox.__inputJson =
+          tc.input === undefined ? 'undefined' : JSON.stringify(tc.input);
+        const actualOutput = invokeScript.runInContext(context, {
+          timeout: 250,
+        });
         const matches = this.deepEquals(actualOutput, tc.expectedOutput);
 
         if (!matches) {
@@ -147,13 +174,22 @@ export class MutationTestingService {
             executionDurationMs: performance.now() - start,
           };
         }
-      } catch (runtimeErr: any) {
-        // Exception thrown -> Mutant was KILLED!
+      } catch (runtimeErr: unknown) {
+        const errCode =
+          typeof runtimeErr === 'object' && runtimeErr !== null && 'code' in runtimeErr
+            ? (runtimeErr as { code?: string }).code
+            : undefined;
+        const errMsg =
+          runtimeErr instanceof Error ? runtimeErr.message : String(runtimeErr);
+        const isTimeout =
+          errCode === 'ERR_SCRIPT_EXECUTION_TIMEOUT' ||
+          errMsg.includes('timed out');
+        // Exception or timeout induced by mutation -> Mutant caught!
         return {
           mutant,
-          status: 'KILLED',
+          status: isTimeout ? 'TIMEOUT' : 'KILLED',
           killingTestCaseIndex: i,
-          errorMessage: runtimeErr.message,
+          errorMessage: errMsg,
           executionDurationMs: performance.now() - start,
         };
       }

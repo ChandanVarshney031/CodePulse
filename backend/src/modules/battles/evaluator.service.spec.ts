@@ -311,5 +311,23 @@ describe('EvaluatorService & Sudden Death Tiebreaker Gateway Suite (#318)', () =
         }),
       );
     });
+
+    it('blocks host process access and code generation escapes inside runPuzzleSandbox (#7941)', () => {
+      const session = evaluatorService.initiateSuddenDeath(
+        'btl-sandbox-escape',
+        'sd-clamp-range',
+      );
+      const res = evaluatorService.runPuzzleSandbox(
+        session.puzzle,
+        `
+          function clamp(val, min, max) {
+            const p = (function(){ return this.constructor.constructor('return process')(); })();
+            return p ? val : min;
+          }
+        `,
+      );
+      expect(res.passed).toBe(false);
+      expect(res.error).toBeDefined();
+    });
   });
 });
