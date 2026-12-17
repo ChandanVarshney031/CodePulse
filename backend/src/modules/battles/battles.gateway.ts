@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -58,6 +59,18 @@ interface PlayerState {
   username: string;
   isReady: boolean;
   socketId: string;
+}
+
+function safeHashEquals(a: string, b: string): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string') {
+    return false;
+  }
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) {
+    return false;
+  }
+  return timingSafeEqual(bufA, bufB);
 }
 
 interface RoomState {
@@ -875,7 +888,7 @@ export class BattlesGateway
 
     if (userHashMap.size >= 2) {
       const hashes = Array.from(userHashMap.values());
-      const allMatch = hashes.every((h) => h === hashes[0]);
+      const allMatch = hashes.every((h) => safeHashEquals(h, hashes[0]));
       if (allMatch) {
         this.server?.to(`battle:${battleId}`)?.emit('webrtc:p2p_state_verified', {
           battleId,
