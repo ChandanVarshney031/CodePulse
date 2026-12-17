@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useCallback, useEffect } from "react";
-import { Mic, Volume2, VolumeX, Sparkles, Activity, Radio, Waves } from "lucide-react";
+import { Mic, Volume2, VolumeX, Sparkles, Activity, Waves } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type CasterStyle = "HYPE_CASTER" | "TECHNICAL_ANALYST";
@@ -61,12 +61,22 @@ export const AudioCasterPlayer: React.FC<AudioCasterPlayerProps> = ({
   const [style, setStyle] = useState<CasterStyle>(initialStyle);
   const [isMuted, setIsMuted] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentCaption, setCurrentCaption] = useState<string>(
-    "AI Shoutcaster standing by for live match telemetry..."
-  );
-  const [currentEmotion, setCurrentEmotion] = useState<CasterEmotion>("Analytical");
-  const [lastLatencyMs, setLastLatencyMs] = useState<number | null>(null);
+  const activeChunk =
+    incomingChunk && incomingChunk.battleId === battleId ? incomingChunk : null;
+  const [prevChunk, setPrevChunk] = useState<IncomingAudioCommentaryChunk | null>(null);
   const [bufferedStreamCount, setBufferedStreamCount] = useState<number>(0);
+
+  if (activeChunk !== prevChunk) {
+    setPrevChunk(activeChunk);
+    if (activeChunk?.isFinal) {
+      setBufferedStreamCount((c) => c + 1);
+    }
+  }
+
+  const currentCaption =
+    activeChunk?.transcript ?? "AI Shoutcaster standing by for live match telemetry...";
+  const currentEmotion: CasterEmotion = activeChunk?.emotion ?? "Analytical";
+  const lastLatencyMs = activeChunk?.latencyMs ?? null;
 
   const chunkAssemblyRef = useRef(new Map<string, string[]>());
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -110,23 +120,18 @@ export const AudioCasterPlayer: React.FC<AudioCasterPlayerProps> = ({
   );
 
   useEffect(() => {
-    if (!incomingChunk || incomingChunk.battleId !== battleId) return;
+    if (!activeChunk) return;
 
-    const existing = chunkAssemblyRef.current.get(incomingChunk.streamId) ?? [];
-    existing[incomingChunk.chunkIndex] = incomingChunk.audioBase64;
-    chunkAssemblyRef.current.set(incomingChunk.streamId, existing);
+    const existing = chunkAssemblyRef.current.get(activeChunk.streamId) ?? [];
+    existing[activeChunk.chunkIndex] = activeChunk.audioBase64;
+    chunkAssemblyRef.current.set(activeChunk.streamId, existing);
 
-    setCurrentCaption(incomingChunk.transcript);
-    setCurrentEmotion(incomingChunk.emotion);
-    setLastLatencyMs(incomingChunk.latencyMs);
-
-    if (incomingChunk.isFinal) {
+    if (activeChunk.isFinal) {
       const mergedBase64 = existing.join("");
-      chunkAssemblyRef.current.delete(incomingChunk.streamId);
-      setBufferedStreamCount((c) => c + 1);
+      chunkAssemblyRef.current.delete(activeChunk.streamId);
       void playAssembledAudio(mergedBase64);
     }
-  }, [incomingChunk, battleId, playAssembledAudio]);
+  }, [activeChunk, playAssembledAudio]);
 
   // Live Canvas Waveform Render Loop
   useEffect(() => {
