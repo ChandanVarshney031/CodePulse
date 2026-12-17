@@ -3,6 +3,7 @@
 import { use } from "react";
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { usePublicUserProfile } from "@/hooks/api/use-user-profile";
@@ -179,9 +180,12 @@ export default function PublicProfilePage({
         <div className="relative flex flex-col md:flex-row items-start justify-between gap-8">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 text-center sm:text-left">
             <div className="relative">
-              <img
+              <Image
                 src={user.avatar || `https://github.com/${user.username}.png`}
                 alt={user.name || user.username}
+                width={112}
+                height={112}
+                unoptimized
                 className="w-28 h-28 rounded-3xl border-2 border-white/10 object-cover shadow-2xl"
               />
               <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full border-3 border-[#111827] bg-emerald-400" />
