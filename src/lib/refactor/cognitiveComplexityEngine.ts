@@ -21,13 +21,31 @@ interface TreeSitterParserLike {
     parse(source: string): { rootNode: TreeSitterNodeLike };
 }
 
+interface WebTreeSitterConstructor {
+    new (): {
+        setLanguage(lang: unknown): void;
+        parse(source: string): { rootNode: TreeSitterNodeLike };
+    };
+    init(): Promise<void>;
+    Language: {
+        load(wasmPath: string): Promise<unknown>;
+    };
+}
+
+interface WebTreeSitterModule {
+    default?: WebTreeSitterConstructor;
+    init?: () => Promise<void>;
+    Language?: { load(wasmPath: string): Promise<unknown> };
+}
+
 let cachedTsParser: TreeSitterParserLike | null | undefined;
 
 async function loadTreeSitterTsParser(): Promise<TreeSitterParserLike | null> {
     if (cachedTsParser !== undefined) return cachedTsParser;
     try {
-        const mod = await import(/* webpackIgnore: true */ 'web-tree-sitter');
-        const Parser = mod.default ?? mod;
+        const treeSitterModuleId: string = 'web-tree-sitter';
+        const mod = (await import(/* webpackIgnore: true */ treeSitterModuleId)) as WebTreeSitterModule;
+        const Parser = (mod.default ?? mod) as unknown as WebTreeSitterConstructor;
         await Parser.init();
         const wasmPath = path.join(process.cwd(), 'public', 'wasm', 'tree-sitter-typescript.wasm');
         const lang = await Parser.Language.load(wasmPath);
