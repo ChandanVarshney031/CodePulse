@@ -70,7 +70,7 @@ describe('ClientMpcVaultManager & Shamir GF(256) (#547)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => mockInitResponse,
-      } as any);
+      } as unknown as Response);
 
       const res = await client.initMpcSecret({
         organizationId: 'org-1',
@@ -102,7 +102,7 @@ describe('ClientMpcVaultManager & Shamir GF(256) (#547)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => mockReconstructResponse,
-      } as any);
+      } as unknown as Response);
 
       const res = await client.reconstructMpcSecret({
         organizationId: 'org-1',
@@ -135,7 +135,7 @@ describe('ClientMpcVaultManager & Shamir GF(256) (#547)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => mockRotateResponse,
-      } as any);
+      } as unknown as Response);
 
       const res = await client.rotateMpcSecret({
         organizationId: 'org-1',
@@ -182,8 +182,8 @@ describe('ClientMpcVaultManager & Shamir GF(256) (#547)', () => {
 
       globalThis.fetch = vi
         .fn()
-        .mockResolvedValueOnce({ ok: true, json: async () => mockMeta } as any)
-        .mockResolvedValueOnce({ ok: true, json: async () => mockProofs } as any);
+        .mockResolvedValueOnce({ ok: true, json: async () => mockMeta } as unknown as Response)
+        .mockResolvedValueOnce({ ok: true, json: async () => mockProofs } as unknown as Response);
 
       const meta = await client.getSecretMetadata('org-1', 'PROD_KEY');
       expect(meta.name).toBe('PROD_KEY');

@@ -50,7 +50,7 @@ export interface MpcAuditProof {
   thresholdMet: boolean;
   participatingShares: number[];
   proofSignature: string;
-  metadata?: any;
+  metadata?: Record<string, unknown>;
   createdAt: string | Date;
 }
 
@@ -289,7 +289,7 @@ export class ClientMpcVaultManager {
   /**
    * Lists all vault secrets in an organization.
    */
-  async listOrgSecrets(organizationId: string): Promise<any[]> {
+  async listOrgSecrets(organizationId: string): Promise<Array<Record<string, unknown>>> {
     const res = await fetch(`${this.baseUrl}/secrets/${encodeURIComponent(organizationId)}`);
     if (!res.ok) {
       throw new Error(`Failed to list MPC secrets (HTTP ${res.status})`);

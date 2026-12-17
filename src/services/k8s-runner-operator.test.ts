@@ -47,7 +47,7 @@ class MockKubernetesClient implements IKubernetesClientWrapper {
     _namespace: string,
     _plural: string,
     _name: string,
-    status: any,
+    status: unknown,
   ): Promise<void> {
     this.updatedStatus = status;
     return Promise.resolve();

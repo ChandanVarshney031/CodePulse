@@ -25,7 +25,7 @@ describe('ClientRocksDbManager (RocksDB AST & Symbol Cache #549)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => mockAst,
-      } as any);
+      } as unknown as Response);
 
       // First fetch touches remote/fetch
       const result1 = await client.getAst('commit-xyz', 'src/App.tsx');
@@ -41,7 +41,7 @@ describe('ClientRocksDbManager (RocksDB AST & Symbol Cache #549)', () => {
     it('stores pre-parsed AST tree in RocksDB', async () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
-      } as any);
+      } as unknown as Response);
 
       const astPayload = {
         commitSha: 'commit-put',
@@ -79,7 +79,7 @@ describe('ClientRocksDbManager (RocksDB AST & Symbol Cache #549)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => mockSymbols,
-      } as any);
+      } as unknown as Response);
 
       const res = await client.getSymbols('commit-sym', 'src/utils.ts');
       expect(res?.symbols[0].name).toBe('formatDate');
@@ -115,7 +115,7 @@ describe('ClientRocksDbManager (RocksDB AST & Symbol Cache #549)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => mockWorkspace,
-      } as any);
+      } as unknown as Response);
 
       const symbols = await client.getWorkspaceSymbols('c-all');
       expect(symbols).toHaveLength(2);
@@ -172,7 +172,7 @@ describe('ClientRocksDbManager (RocksDB AST & Symbol Cache #549)', () => {
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => mockStats,
-      } as any);
+      } as unknown as Response);
 
       const stats = await client.getStats();
       expect(stats.totalKeys).toBe(12000);
