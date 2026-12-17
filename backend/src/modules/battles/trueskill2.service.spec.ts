@@ -56,4 +56,21 @@ describe('TrueSkill2Service & GaussianMath (Bayesian Multi-Participant Ranking E
     expect(GaussianMath.normalCdf(1.96)).toBeCloseTo(0.975, 2);
     expect(GaussianMath.phi(0)).toBeCloseTo(0.3989, 3);
   });
+
+  it('rejects duplicate or empty participant IDs and invalid inactivity days', () => {
+    expect(() =>
+      service.updateMultiParticipantMatch(['p1', 'p1']),
+    ).toThrow(/Duplicate participant ID/);
+
+    expect(() =>
+      service.updateMultiParticipantMatch(['p1', '   ']),
+    ).toThrow(/non-empty strings/);
+
+    expect(() => service.applyInactivityDecay('p1', NaN)).toThrow(
+      /non-negative/,
+    );
+    expect(() => service.applyInactivityDecay('p1', -5)).toThrow(
+      /non-negative/,
+    );
+  });
 });
