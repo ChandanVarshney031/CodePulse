@@ -90,5 +90,32 @@ describe('PostgreSQL WAL Replication Slot CDC Event Router (#1408)', () => {
       expect(telemetry.sub10msSlaMetPercentage).toBeGreaterThanOrEqual(95);
       expect(telemetry.averageDeliveryLatencyMs).toBeLessThan(10.0);
     });
+
+    it('measures delivery latency after Redis xadd, tracks failed deliveries, and prevents duplicate listeners (Issue #8162)', async () => {
+      // 1. Slow xadd (~20ms) must be reflected in deliveryLatencyMs & SLA
+      (redisStreamsMock.xadd as jest.Mock).mockImplementationOnce(
+        () => new Promise((resolve) => setTimeout(() => resolve('1700000000001-0'), 20)),
+      );
+      const slowChange = await walListener.handleWalChange('Battle', 'INSERT', { id: 'b-slow' });
+      const slowEvent = await router.routeWalChange(slowChange);
+      expect(slowEvent.deliveryLatencyMs).toBeGreaterThanOrEqual(15);
+
+      // 2. Failed xadd must increment failedEventsCount without inflating totalEventsRouted
+      (redisStreamsMock.xadd as jest.Mock).mockRejectedValueOnce(new Error('Redis down'));
+      const failChange = await walListener.handleWalChange('FailedTable', 'INSERT', { id: 'b-fail' });
+      await router.routeWalChange(failChange);
+
+      const telemetry = router.getTelemetry();
+      expect(telemetry.failedEventsCount).toBeGreaterThanOrEqual(1);
+      expect(telemetry.activeTargetStreams).not.toContain('stream:cdc:failedtable');
+      expect(telemetry.sub10msSlaMetPercentage).toBeLessThan(100);
+
+      // 3. Repeated onModuleInit must not register duplicate WAL listeners
+      (redisStreamsMock.xadd as jest.Mock).mockClear();
+      router.onModuleInit();
+      router.onModuleInit();
+      await walListener.handleWalChange('User', 'INSERT', { id: 'u-dedup' });
+      expect(redisStreamsMock.xadd).toHaveBeenCalledTimes(1);
+    });
   });
 });

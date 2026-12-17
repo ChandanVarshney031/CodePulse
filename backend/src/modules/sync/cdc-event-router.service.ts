@@ -17,6 +17,7 @@ export interface StructuredCdcEvent {
 
 export interface CdcRouterTelemetry {
   totalEventsRouted: number;
+  failedEventsCount?: number;
   activeTargetStreams: string[];
   lastDeliveryLatencyMs: number;
   averageDeliveryLatencyMs: number;
@@ -31,6 +32,7 @@ export class CdcEventRouterService implements OnModuleInit, OnModuleDestroy {
   private readonly targetStreams = new Set<string>();
 
   private totalRouted = 0;
+  private failedCount = 0;
   private lastLatency = 0;
   private readonly latencySamples: number[] = [];
   private sub10msCount = 0;
@@ -42,6 +44,10 @@ export class CdcEventRouterService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
+    if (this.unsubscribeListener) {
+      this.unsubscribeListener();
+      this.unsubscribeListener = undefined;
+    }
     this.logger.log('Initializing CdcEventRouterService & attaching to WAL stream...');
     this.unsubscribeListener = this.walListener.subscribe(async (change) => {
       await this.routeWalChange(change);
@@ -51,13 +57,13 @@ export class CdcEventRouterService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy(): void {
     if (this.unsubscribeListener) {
       this.unsubscribeListener();
+      this.unsubscribeListener = undefined;
     }
   }
 
   public async routeWalChange(change: WalChangeRecord): Promise<StructuredCdcEvent> {
     const routeStart = performance.now();
     const streamKey = `stream:cdc:${change.table.toLowerCase()}`;
-    this.targetStreams.add(streamKey);
 
     const operationMap: Record<string, 'CREATED' | 'UPDATED' | 'DELETED'> = {
       INSERT: 'CREATED',
@@ -67,7 +73,6 @@ export class CdcEventRouterService implements OnModuleInit, OnModuleDestroy {
 
     const eventId = `${change.lsn}-${change.xid}`;
     const payload = change.afterImage || change.beforeImage || {};
-    const deliveryLatency = Math.round((performance.now() - routeStart) * 100) / 100;
 
     const event: StructuredCdcEvent = {
       eventId,
@@ -75,14 +80,15 @@ export class CdcEventRouterService implements OnModuleInit, OnModuleDestroy {
       transactionId: change.xid,
       commitTimestamp: change.commitTimestamp,
       publishedTimestamp: Date.now(),
-      deliveryLatencyMs: deliveryLatency,
+      deliveryLatencyMs: 0,
       aggregateType: change.table,
       operation: operationMap[change.operation] || 'UPDATED',
       payload,
       previousState: change.beforeImage,
     };
 
-    // Publish to Redis Stream with non-blocking stream append
+    let publishSucceeded = false;
+    // Publish to Redis Stream and measure end-to-end latency after xadd completes
     try {
       await this.redisStreams.xadd(streamKey, {
         eventId: event.eventId,
@@ -92,20 +98,28 @@ export class CdcEventRouterService implements OnModuleInit, OnModuleDestroy {
         data: JSON.stringify(event.payload),
         ts: String(event.commitTimestamp),
       });
+      publishSucceeded = true;
     } catch (err) {
+      this.failedCount++;
       this.logger.warn(
         `Failed to publish to stream '${streamKey}': ${(err as Error).message}. Continuing in standalone mode.`,
       );
     }
 
-    this.totalRouted++;
-    this.lastLatency = deliveryLatency;
-    this.latencySamples.push(deliveryLatency);
-    if (deliveryLatency < 10.0) {
-      this.sub10msCount++;
-    }
-    if (this.latencySamples.length > 1000) {
-      this.latencySamples.shift();
+    const deliveryLatency = Math.round((performance.now() - routeStart) * 100) / 100;
+    event.deliveryLatencyMs = deliveryLatency;
+
+    if (publishSucceeded) {
+      this.targetStreams.add(streamKey);
+      this.totalRouted++;
+      this.lastLatency = deliveryLatency;
+      this.latencySamples.push(deliveryLatency);
+      if (deliveryLatency < 10.0) {
+        this.sub10msCount++;
+      }
+      if (this.latencySamples.length > 1000) {
+        this.latencySamples.shift();
+      }
     }
 
     return event;
@@ -119,11 +133,13 @@ export class CdcEventRouterService implements OnModuleInit, OnModuleDestroy {
 
     const uptimeSec = Math.max(1, (Date.now() - this.initTimestamp) / 1000);
     const throughput = this.totalRouted / uptimeSec;
+    const totalAttempts = this.totalRouted + this.failedCount;
     const slaMetPct =
-      this.totalRouted > 0 ? (this.sub10msCount / this.totalRouted) * 100 : 100;
+      totalAttempts > 0 ? (this.sub10msCount / totalAttempts) * 100 : 100;
 
     return {
       totalEventsRouted: this.totalRouted,
+      failedEventsCount: this.failedCount,
       activeTargetStreams: Array.from(this.targetStreams),
       lastDeliveryLatencyMs: this.lastLatency,
       averageDeliveryLatencyMs: Math.round(avgLatency * 100) / 100,
