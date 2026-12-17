@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { apiClient, extractData } from "@/lib/api-client";
 import { useHasAuthToken } from "@/hooks/api/use-auth";
 import {
@@ -114,15 +115,17 @@ export function loadLocalPreferences(): UserPreferences {
   }
 }
 
-export function saveLocalPreferences(prefs: UserPreferences): void {
-  if (typeof window === "undefined") return;
+export function saveLocalPreferences(prefs: UserPreferences): boolean {
+  if (typeof window === "undefined") return true;
   try {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(prefs));
     if (typeof window.dispatchEvent === "function") {
       window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
     }
+    return true;
   } catch (err) {
     console.warn("Failed to save preferences to localStorage:", err);
+    return false;
   }
 }
 
@@ -133,16 +136,20 @@ export function saveLocalPreferences(prefs: UserPreferences): void {
 export function useUserPreferences() {
   const [preferences, setPreferences] =
     useState<UserPreferences>(DEFAULT_PREFERENCES);
+  const preferencesRef = useRef<UserPreferences>(DEFAULT_PREFERENCES);
   const [isLoaded, setIsLoaded] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const hasAuthToken = useHasAuthToken();
   const remoteSettings = useSettings(hasAuthToken);
 
-  const { mutate: persistSettings } = useUpdateSettings();
+  const { mutateAsync: persistSettingsAsync, isPending: isSaving } =
+    useUpdateSettings();
 
   // Hydrate preferences from localStorage on client mount
   useEffect(() => {
     const stored = loadLocalPreferences();
+    preferencesRef.current = stored;
     // Browser storage is only available after hydration.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPreferences(stored);
@@ -154,12 +161,20 @@ export function useUserPreferences() {
       return;
     if (remoteSettings.data) {
       const hydrated = normalizePreferences(remoteSettings.data);
+      preferencesRef.current = hydrated;
       // The authenticated server record is the source of truth across devices.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPreferences(hydrated);
       saveLocalPreferences(hydrated);
     } else {
-      persistSettings(loadLocalPreferences());
+      persistSettingsAsync(loadLocalPreferences()).catch((err: unknown) => {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Failed to sync local preferences.";
+        console.error("Failed to sync initial preferences:", err);
+        setSaveError(message);
+      });
     }
   }, [
     isLoaded,
@@ -167,74 +182,99 @@ export function useUserPreferences() {
     remoteSettings.isSuccess,
     remoteSettings.data,
     lastSaved,
-    persistSettings,
+    persistSettingsAsync,
   ]);
+
+  const applyPreferenceUpdate = useCallback(
+    (
+      computeNext: (prev: UserPreferences) => UserPreferences,
+      buildRemotePatch: (next: UserPreferences) => Partial<UserPreferences>,
+    ): UserPreferences => {
+      const previous = preferencesRef.current;
+      const next = computeNext(previous);
+
+      setSaveError(null);
+      preferencesRef.current = next;
+      setPreferences(next);
+
+      const savedLocally = saveLocalPreferences(next);
+      if (!savedLocally) {
+        const message = "Failed to save preferences locally.";
+        preferencesRef.current = previous;
+        setPreferences(previous);
+        setSaveError(message);
+        toast.error(message);
+        return previous;
+      }
+
+      setLastSaved(new Date());
+
+      if (hasAuthToken) {
+        void persistSettingsAsync(buildRemotePatch(next)).catch(
+          (err: unknown) => {
+            const message =
+              err instanceof Error
+                ? err.message
+                : "Failed to save settings to server.";
+            console.error("Failed to persist settings update:", err);
+            preferencesRef.current = previous;
+            setPreferences(previous);
+            saveLocalPreferences(previous);
+            setSaveError(message);
+            toast.error(message);
+          },
+        );
+      }
+
+      return next;
+    },
+    [hasAuthToken, persistSettingsAsync],
+  );
 
   // Update appearance settings
   const updateAppearance = useCallback(
     (partial: Partial<AppearancePreferences>) => {
-      setPreferences((prev) => {
-        const next: UserPreferences = {
+      applyPreferenceUpdate(
+        (prev) => ({
           ...prev,
           appearance: { ...prev.appearance, ...partial },
-        };
-        saveLocalPreferences(next);
-        setLastSaved(new Date());
-
-        // Sync with backend asynchronously
-        try {
-          if (hasAuthToken)
-            persistSettings({ appearance: next.appearance });
-        } catch {}
-
-        return next;
-      });
+        }),
+        (next) => ({ appearance: next.appearance }),
+      );
     },
-    [hasAuthToken, persistSettings],
+    [applyPreferenceUpdate],
   );
 
   // Update notification settings
   const updateNotifications = useCallback(
     (partial: Partial<NotificationPreferences>) => {
-      setPreferences((prev) => {
-        const next: UserPreferences = {
+      applyPreferenceUpdate(
+        (prev) => ({
           ...prev,
           notifications: { ...prev.notifications, ...partial },
-        };
-        saveLocalPreferences(next);
-        setLastSaved(new Date());
-
-        // Sync with backend asynchronously
-        try {
-          if (hasAuthToken)
-            persistSettings({
-              notifications: next.notifications,
-            });
-        } catch {}
-
-        return next;
-      });
+        }),
+        (next) => ({ notifications: next.notifications }),
+      );
     },
-    [hasAuthToken, persistSettings],
+    [applyPreferenceUpdate],
   );
 
   // Reset all preferences back to defaults
-  const resetToDefaults = useCallback(() => {
-    setPreferences(DEFAULT_PREFERENCES);
-    saveLocalPreferences(DEFAULT_PREFERENCES);
-    setLastSaved(new Date());
-
-    try {
-      if (hasAuthToken) persistSettings(DEFAULT_PREFERENCES);
-    } catch {}
-
-    return DEFAULT_PREFERENCES;
-  }, [hasAuthToken, persistSettings]);
+  const resetToDefaults = useCallback(
+    () =>
+      applyPreferenceUpdate(
+        () => DEFAULT_PREFERENCES,
+        () => DEFAULT_PREFERENCES,
+      ),
+    [applyPreferenceUpdate],
+  );
 
   return {
     preferences,
     isLoaded,
     lastSaved,
+    saveError,
+    isSaving,
     updateAppearance,
     updateNotifications,
     resetToDefaults,
