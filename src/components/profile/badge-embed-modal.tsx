@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { Copy, Check, ShieldCheck, X, Download, QrCode } from 'lucide-react';
 
 interface BadgeEmbedModalProps {
@@ -47,10 +48,13 @@ export const BadgeEmbedModal: React.FC<BadgeEmbedModalProps> = ({
           <div className="text-[11px] font-mono text-muted-foreground uppercase tracking-wider mb-3">
             Live Preview
           </div>
-          <img
+          <Image
             src={`/api/badge/${username}?theme=${theme}`}
             alt="CodePulse Developer Badge"
-            className="rounded-lg shadow max-w-full"
+            width={400}
+            height={120}
+            unoptimized
+            className="rounded-lg shadow max-w-full h-auto"
             onError={e => {
               // fallback if local dev
               (e.currentTarget as HTMLElement).style.display = 'none';
@@ -144,9 +148,12 @@ export const BadgeEmbedModal: React.FC<BadgeEmbedModalProps> = ({
           {showQr && (
             <div className="p-4 rounded-xl bg-background/80 border border-border flex flex-col items-center justify-center">
               <div className="w-32 h-32 bg-white p-2 rounded-lg flex items-center justify-center shadow">
-                <img
+                <Image
                   src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=https://codepulse.dev/u/${username}`}
                   alt="W3C Verifiable Credential QR"
+                  width={112}
+                  height={112}
+                  unoptimized
                   className="w-28 h-28"
                 />
               </div>

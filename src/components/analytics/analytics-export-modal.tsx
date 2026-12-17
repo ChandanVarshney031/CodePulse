@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import Image from "next/image";
 import {
   Dialog,
   DialogContent,
@@ -337,9 +338,12 @@ export function AnalyticsExportModal({
             <div className="flex items-center justify-between gap-4 mb-5 relative z-10">
               <div className="flex items-center gap-3">
                 {avatarUrl ? (
-                  <img
+                  <Image
                     src={avatarUrl}
                     alt={username}
+                    width={48}
+                    height={48}
+                    unoptimized
                     crossOrigin="anonymous"
                     className="w-12 h-12 rounded-xl border border-white/20 object-cover shadow-md"
                   />
