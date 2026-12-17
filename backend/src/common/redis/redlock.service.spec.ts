@@ -1,4 +1,6 @@
+import { createHash } from 'crypto';
 import { RedlockService, RedlockLease } from './redlock.service';
+import { RedlockHeartbeatWatchdog } from '../db/redlock-heartbeat-watchdog.service';
 
 describe('RedlockService (Distributed Mutual Exclusion & Watchdog #374)', () => {
   let redlock: RedlockService;
@@ -243,5 +245,77 @@ describe('RedlockService (Distributed Mutual Exclusion & Watchdog #374)', () => 
       expect(successfulDebits).toBe(100);
       expect(insufficientBalanceRejections + successfulDebits).toBeGreaterThanOrEqual(100);
     }, 30000);
+  });
+
+  describe('Redis EVALSHA & NOSCRIPT Handling (#7945)', () => {
+    it('uses EVALSHA with SCRIPT LOAD fallback on NOSCRIPT for release and extend', async () => {
+      const loadedScripts = new Map<string, string>();
+      const client = {
+        set: jest.fn(() => Promise.resolve('OK')),
+        evalsha: jest.fn((sha: string) => {
+          if (!loadedScripts.has(sha)) {
+            return Promise.reject(
+              new Error('NOSCRIPT No matching script. Please use EVAL.'),
+            );
+          }
+          return Promise.resolve(1);
+        }),
+        script: jest.fn((_cmd: string, lua: string) => {
+          const sha = createHash('sha1').update(lua).digest('hex');
+          loadedScripts.set(sha, lua);
+          return Promise.resolve(sha);
+        }),
+      };
+      const mockRedisService = {
+        isRedisConnected: () => true,
+        getClient: () => client,
+      } as unknown as ConstructorParameters<typeof RedlockService>[0];
+
+      const redisRedlock = new RedlockService(mockRedisService);
+      try {
+        const lease = await redisRedlock.acquire('lock:evalsha:test', 5000, {
+          autoExtend: false,
+        });
+        expect(lease).not.toBeNull();
+
+        const extended = await redisRedlock.extend(lease!, 2500);
+        expect(extended).toBe(true);
+
+        const released = await redisRedlock.release(lease!);
+        expect(released).toBe(true);
+        expect(client.script).toHaveBeenCalledTimes(2);
+        expect(client.evalsha).toHaveBeenCalledTimes(4);
+      } finally {
+        redisRedlock.onModuleDestroy();
+      }
+    });
+
+    it('uses EVALSHA instead of EVAL in RedlockHeartbeatWatchdog', async () => {
+      const client = {
+        evalsha: jest
+          .fn()
+          .mockRejectedValueOnce(new Error('NOSCRIPT'))
+          .mockResolvedValue(1),
+        script: jest.fn().mockResolvedValue('mock-sha'),
+        del: jest.fn().mockResolvedValue(1),
+      };
+      const watchdog = new RedlockHeartbeatWatchdog(client);
+      const result = await watchdog.executeWithWatchdog(
+        'lock:watchdog:test',
+        'owner-1',
+        150,
+        async () => {
+          await new Promise((r) => setTimeout(r, 90));
+          return 'ok';
+        },
+      );
+
+      expect(result).toBe('ok');
+      expect(client.script).toHaveBeenCalledWith(
+        'LOAD',
+        expect.stringContaining('pexpire'),
+      );
+      expect(client.evalsha).toHaveBeenCalled();
+    });
   });
 });

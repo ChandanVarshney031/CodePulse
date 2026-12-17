@@ -1,6 +1,47 @@
 import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { RedisService } from './redis.service';
+
+export interface RedisEvalShaClient {
+  evalsha(
+    sha1: string,
+    numKeys: number,
+    ...args: Array<string | number>
+  ): Promise<unknown>;
+  script(...args: Array<string | Buffer>): Promise<unknown>;
+}
+
+const LUA_SHA_CACHE = new Map<string, string>();
+
+/**
+ * Executes a static Lua script via Redis EVALSHA, loading it via SCRIPT LOAD on NOSCRIPT.
+ */
+export async function executeRedlockLuaSha(
+  client: RedisEvalShaClient,
+  script: string,
+  numKeys: number,
+  ...args: Array<string | number>
+): Promise<unknown> {
+  let sha = LUA_SHA_CACHE.get(script);
+  if (!sha) {
+    sha = createHash('sha1').update(script).digest('hex');
+    LUA_SHA_CACHE.set(script, sha);
+  }
+  try {
+    return await client.evalsha(sha, numKeys, ...args);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('NOSCRIPT')) {
+      const loadedSha = await client.script('LOAD', script);
+      if (typeof loadedSha === 'string' && loadedSha.length > 0) {
+        sha = loadedSha;
+        LUA_SHA_CACHE.set(script, loadedSha);
+      }
+      return await client.evalsha(sha, numKeys, ...args);
+    }
+    throw err;
+  }
+}
 
 export interface RedlockLease {
   resourceKey: string;
@@ -179,7 +220,13 @@ export class RedlockService implements OnModuleDestroy {
             return lease;
           } else if (result === 'OK') {
             // Expired before validity check: release lock
-            await client.eval(RedlockService.RELEASE_LUA, 1, resourceKey, lockValue);
+            await executeRedlockLuaSha(
+              client,
+              RedlockService.RELEASE_LUA,
+              1,
+              resourceKey,
+              lockValue,
+            );
           }
         } catch (err: any) {
           this.logger.debug(`Redis standalone acquire error: ${err.message}`);
@@ -254,7 +301,13 @@ export class RedlockService implements OnModuleDestroy {
     const client = this.redisService?.getClient();
     if (client && (this.redisService as any)?.isRedisConnected?.()) {
       try {
-        const res = await client.eval(RedlockService.RELEASE_LUA, 1, lease.resourceKey, lease.lockValue);
+        const res = await executeRedlockLuaSha(
+          client,
+          RedlockService.RELEASE_LUA,
+          1,
+          lease.resourceKey,
+          lease.lockValue,
+        );
         return Number(res) === 1;
       } catch (err: any) {
         this.logger.debug(`Redis release error: ${err.message}`);
@@ -277,7 +330,14 @@ export class RedlockService implements OnModuleDestroy {
     const client = this.redisService?.getClient();
     if (client && (this.redisService as any)?.isRedisConnected?.()) {
       try {
-        const res = await client.eval(RedlockService.EXTEND_LUA, 1, lease.resourceKey, lease.lockValue, extensionMs);
+        const res = await executeRedlockLuaSha(
+          client,
+          RedlockService.EXTEND_LUA,
+          1,
+          lease.resourceKey,
+          lease.lockValue,
+          extensionMs,
+        );
         if (Number(res) === 1) {
           lease.expiresAt = Date.now() + extensionMs;
           lease.validityTimeMs = extensionMs;

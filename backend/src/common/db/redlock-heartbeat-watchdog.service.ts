@@ -7,8 +7,12 @@
  * Automatically cancels renewal if worker thread finishes, throws, or aborts.
  */
 
-export interface RedisLockClient {
-  eval: (script: string, numKeys: number, key: string, ownerUuid: string, ttlMs: number) => Promise<number | boolean>;
+import {
+  executeRedlockLuaSha,
+  RedisEvalShaClient,
+} from '../redis/redlock.service';
+
+export interface RedisLockClient extends RedisEvalShaClient {
   del: (key: string) => Promise<number>;
 }
 
@@ -61,7 +65,8 @@ export class RedlockHeartbeatWatchdog {
     const timer = setInterval(async () => {
       this.totalHeartbeatsSent++;
       try {
-        const extended = await this.redisClient.eval(
+        const extended = await executeRedlockLuaSha(
+          this.redisClient,
           EXTEND_LOCK_LUA,
           1,
           lockKey,
@@ -118,7 +123,13 @@ export class RedlockHeartbeatWatchdog {
       watchdog.stop();
       // Safely release lock using Lua atomic match
       try {
-        await this.redisClient.eval(RELEASE_LOCK_LUA, 1, lockKey, ownerUuid, 0);
+        await executeRedlockLuaSha(
+          this.redisClient,
+          RELEASE_LOCK_LUA,
+          1,
+          lockKey,
+          ownerUuid,
+        );
       } catch (e) {
         // Safe to ignore release error on cleanup
       }
