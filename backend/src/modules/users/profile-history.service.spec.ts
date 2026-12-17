@@ -37,7 +37,7 @@ describe('ProfileHistoryService & Bi-Temporal Historical Data Versioning (#385)'
           },
         ),
     },
-    $executeRawUnsafe: jest.fn().mockResolvedValue(1),
+    $executeRaw: jest.fn().mockResolvedValue(1),
   };
 
   const mockUsersService = {
@@ -280,11 +280,15 @@ describe('ProfileHistoryService & Bi-Temporal Historical Data Versioning (#385)'
     it('should execute PostgreSQL btree_gist extension and exclusion constraint DDL safely', async () => {
       const result = await service.ensureExclusionConstraint();
       expect(result).toBe(true);
-      expect(mockPrismaService.$executeRawUnsafe).toHaveBeenCalledWith(
-        expect.stringContaining('CREATE EXTENSION IF NOT EXISTS btree_gist;'),
+      expect(mockPrismaService.$executeRaw).toHaveBeenCalledTimes(2);
+      const calls = mockPrismaService.$executeRaw.mock.calls as Array<
+        [TemplateStringsArray, ...unknown[]]
+      >;
+      expect(calls[0][0].join('')).toContain(
+        'CREATE EXTENSION IF NOT EXISTS btree_gist;',
       );
-      expect(mockPrismaService.$executeRawUnsafe).toHaveBeenCalledWith(
-        expect.stringContaining('developer_profile_history_validity_excl'),
+      expect(calls[1][0].join('')).toContain(
+        'developer_profile_history_validity_excl',
       );
     });
   });

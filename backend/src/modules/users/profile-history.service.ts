@@ -76,7 +76,10 @@ interface ProfileHistoryPrismaAdapter {
     }): Promise<{ id: string } | null>;
   };
   $transaction<T>(fn: (tx: ProfileHistoryTxAdapter) => Promise<T>): Promise<T>;
-  $executeRawUnsafe(query: string): Promise<unknown>;
+  $executeRaw(
+    query: TemplateStringsArray,
+    ...values: unknown[]
+  ): Promise<unknown>;
 }
 
 @Injectable()
@@ -382,13 +385,11 @@ export class ProfileHistoryService {
    * Guarantees at the database engine level that no user can have overlapping valid intervals.
    */
   async ensureExclusionConstraint(): Promise<boolean> {
-    if (!this.db) return false;
+    if (!this.db || typeof this.db.$executeRaw !== 'function') return false;
 
     try {
-      await this.db.$executeRawUnsafe(
-        `CREATE EXTENSION IF NOT EXISTS btree_gist;`,
-      );
-      await this.db.$executeRawUnsafe(`
+      await this.db.$executeRaw`CREATE EXTENSION IF NOT EXISTS btree_gist;`;
+      await this.db.$executeRaw`
         DO $$
         BEGIN
           IF NOT EXISTS (
@@ -402,7 +403,7 @@ export class ProfileHistoryService {
             ) WHERE ("supersededAt" IS NULL);
           END IF;
         END $$;
-      `);
+      `;
       this.logger.log(
         'PostgreSQL btree_gist temporal exclusion constraint verified.',
       );
