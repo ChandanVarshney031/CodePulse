@@ -1,3 +1,4 @@
+import { RedisService } from '../../../common/redis/redis.service';
 import { DistributedLeaderElectionService } from './leader-election.service';
 
 describe('DistributedLeaderElectionService', () => {
@@ -19,7 +20,10 @@ describe('DistributedLeaderElectionService', () => {
 
   it('should prevent other pods from acquiring leadership while held', async () => {
     await service.acquireLeadership('tourney-1', 'pod-a');
-    const competitorAcquired = await service.acquireLeadership('tourney-1', 'pod-b');
+    const competitorAcquired = await service.acquireLeadership(
+      'tourney-1',
+      'pod-b',
+    );
     expect(competitorAcquired).toBe(false);
     expect(service.isLeader('tourney-1', 'pod-b')).toBe(false);
   });
@@ -44,20 +48,54 @@ describe('DistributedLeaderElectionService', () => {
     await service.acquireLeadership('tourney-1', 'pod-a');
 
     let executed = false;
-    const resultA = await service.advanceBracketSafely('tourney-1', 'pod-a', async () => {
-      executed = true;
-      return { advancedRound: 2 };
-    });
+    const resultA = await service.advanceBracketSafely(
+      'tourney-1',
+      'pod-a',
+      async () => {
+        executed = true;
+        return { advancedRound: 2 };
+      },
+    );
 
     expect(resultA.executed).toBe(true);
     expect(resultA.result?.advancedRound).toBe(2);
     expect(executed).toBe(true);
 
-    const resultB = await service.advanceBracketSafely('tourney-1', 'pod-b', async () => {
-      return { advancedRound: 3 };
-    });
+    const resultB = await service.advanceBracketSafely(
+      'tourney-1',
+      'pod-b',
+      async () => {
+        return { advancedRound: 3 };
+      },
+    );
 
     expect(resultB.executed).toBe(false);
     expect(resultB.result).toBeUndefined();
+  });
+
+  it('uses EVALSHA with NOSCRIPT reload instead of eval when resigning leadership via Redis', async () => {
+    const evalshaMock = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('NOSCRIPT No matching script'))
+      .mockResolvedValueOnce(1);
+    const scriptMock = jest.fn().mockResolvedValueOnce('loaded-sha');
+    const mockRedis = {
+      getClient: () => ({
+        evalsha: evalshaMock,
+        script: scriptMock,
+      }),
+    } as unknown as RedisService;
+
+    const redisService = new DistributedLeaderElectionService(mockRedis);
+    await redisService.resignLeadership('tourney-sha', 'pod-a');
+    expect(scriptMock).toHaveBeenCalledWith('LOAD', expect.any(String));
+    expect(evalshaMock).toHaveBeenCalledTimes(2);
+    expect(evalshaMock).toHaveBeenLastCalledWith(
+      'loaded-sha',
+      1,
+      'tournament:leader:tourney-sha',
+      'pod-a',
+    );
+    redisService.onModuleDestroy();
   });
 });

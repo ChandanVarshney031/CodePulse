@@ -1,5 +1,36 @@
 import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { RedisService } from '../../../common/redis/redis.service';
+
+const LUA_RENEW_SCRIPT = `
+if redis.call("get", KEYS[1]) == ARGV[1] then
+  return redis.call("expire", KEYS[1], ARGV[2])
+else
+  return 0
+end
+`;
+
+const LUA_RELEASE_SCRIPT = `
+if redis.call("get", KEYS[1]) == ARGV[1] then
+  return redis.call("del", KEYS[1])
+else
+  return 0
+end
+`;
+
+const LUA_RENEW_SHA = createHash('sha1').update(LUA_RENEW_SCRIPT).digest('hex');
+const LUA_RELEASE_SHA = createHash('sha1')
+  .update(LUA_RELEASE_SCRIPT)
+  .digest('hex');
+
+interface RedisLuaClient {
+  evalsha?: (
+    sha1: string,
+    numkeys: number,
+    ...args: (string | number)[]
+  ) => Promise<unknown>;
+  script?: (command: 'LOAD', script: string) => Promise<string>;
+}
 
 export interface LeaderLeaseState {
   tournamentId: string;
@@ -16,8 +47,14 @@ export class DistributedLeaderElectionService implements OnModuleDestroy {
   public static readonly RENEWAL_INTERVAL_MS = 3000;
   public static readonly STANDBY_CHECK_INTERVAL_MS = 1000;
 
-  private readonly activeLeases = new Map<string, { podId: string; timer: NodeJS.Timeout }>();
-  private readonly inMemoryLocks = new Map<string, { podId: string; expiresAt: number }>();
+  private readonly activeLeases = new Map<
+    string,
+    { podId: string; timer: NodeJS.Timeout }
+  >();
+  private readonly inMemoryLocks = new Map<
+    string,
+    { podId: string; expiresAt: number }
+  >();
 
   constructor(@Optional() private readonly redis?: RedisService) {}
 
@@ -28,7 +65,10 @@ export class DistributedLeaderElectionService implements OnModuleDestroy {
   /**
    * Attempts to acquire distributed Redlock lease for a tournament orchestrator.
    */
-  public async acquireLeadership(tournamentId: string, podId: string): Promise<boolean> {
+  public async acquireLeadership(
+    tournamentId: string,
+    podId: string,
+  ): Promise<boolean> {
     const key = `tournament:leader:${tournamentId}`;
     const now = Date.now();
 
@@ -45,7 +85,9 @@ export class DistributedLeaderElectionService implements OnModuleDestroy {
         );
 
         if (acquired === 'OK') {
-          this.logger.log(`[Redlock] Pod ${podId} acquired leadership for Tournament ${tournamentId}`);
+          this.logger.log(
+            `[Redlock] Pod ${podId} acquired leadership for Tournament ${tournamentId}`,
+          );
           this.startRenewalHeartbeat(tournamentId, podId);
           return true;
         }
@@ -60,7 +102,9 @@ export class DistributedLeaderElectionService implements OnModuleDestroy {
         return false;
       }
     } catch (err: unknown) {
-      this.logger.debug(`Redis acquireLeadership fallback to in-memory: ${String(err)}`);
+      this.logger.debug(
+        `Redis acquireLeadership fallback to in-memory: ${String(err)}`,
+      );
     }
 
     // In-memory fallback
@@ -68,19 +112,43 @@ export class DistributedLeaderElectionService implements OnModuleDestroy {
     if (!current || now > current.expiresAt) {
       this.inMemoryLocks.set(key, {
         podId,
-        expiresAt: now + DistributedLeaderElectionService.LEASE_TTL_SECONDS * 1000,
+        expiresAt:
+          now + DistributedLeaderElectionService.LEASE_TTL_SECONDS * 1000,
       });
       this.startRenewalHeartbeat(tournamentId, podId);
       return true;
     }
 
     if (current.podId === podId) {
-      current.expiresAt = now + DistributedLeaderElectionService.LEASE_TTL_SECONDS * 1000;
+      current.expiresAt =
+        now + DistributedLeaderElectionService.LEASE_TTL_SECONDS * 1000;
       this.startRenewalHeartbeat(tournamentId, podId);
       return true;
     }
 
     return false;
+  }
+
+  private async executeLuaSha(
+    client: RedisLuaClient,
+    script: string,
+    sha1: string,
+    numKeys: number,
+    ...args: (string | number)[]
+  ): Promise<unknown> {
+    if (typeof client.evalsha !== 'function') {
+      throw new Error('Redis client does not support evalsha');
+    }
+    try {
+      return await client.evalsha(sha1, numKeys, ...args);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('NOSCRIPT') && typeof client.script === 'function') {
+        const loadedSha = await client.script('LOAD', script);
+        return client.evalsha(loadedSha, numKeys, ...args);
+      }
+      throw err;
+    }
   }
 
   /**
@@ -92,45 +160,45 @@ export class DistributedLeaderElectionService implements OnModuleDestroy {
       clearInterval(this.activeLeases.get(tournamentId)!.timer);
     }
 
-    const timer = setInterval(async () => {
-      try {
-        const client = this.redis?.getClient();
-        if (client) {
-          // Lua script to renew only if we still hold the lease
-          const luaRenew = `
-            if redis.call("get", KEYS[1]) == ARGV[1] then
-              return redis.call("expire", KEYS[1], ARGV[2])
-            else
-              return 0
-            end
-          `;
-          const renewed = await client.eval(
-            luaRenew,
-            1,
-            key,
-            podId,
-            DistributedLeaderElectionService.LEASE_TTL_SECONDS,
-          );
+    const timer = setInterval(() => {
+      void (async () => {
+        try {
+          const client = this.redis?.getClient();
+          if (client) {
+            const renewed = await this.executeLuaSha(
+              client as unknown as RedisLuaClient,
+              LUA_RENEW_SCRIPT,
+              LUA_RENEW_SHA,
+              1,
+              key,
+              podId,
+              DistributedLeaderElectionService.LEASE_TTL_SECONDS,
+            );
 
-          if (renewed !== 1) {
-            this.logger.warn(`[Redlock] Pod ${podId} lost lease for Tournament ${tournamentId}`);
-            clearInterval(timer);
-            this.activeLeases.delete(tournamentId);
+            if (renewed !== 1) {
+              this.logger.warn(
+                `[Redlock] Pod ${podId} lost lease for Tournament ${tournamentId}`,
+              );
+              clearInterval(timer);
+              this.activeLeases.delete(tournamentId);
+            }
+            return;
           }
-          return;
+        } catch (err: unknown) {
+          this.logger.debug(`Redis renewal skipped: ${String(err)}`);
         }
-      } catch (err: unknown) {
-        this.logger.debug(`Redis renewal skipped: ${String(err)}`);
-      }
 
-      // Memory renewal
-      const lock = this.inMemoryLocks.get(key);
-      if (lock && lock.podId === podId) {
-        lock.expiresAt = Date.now() + DistributedLeaderElectionService.LEASE_TTL_SECONDS * 1000;
-      } else {
-        clearInterval(timer);
-        this.activeLeases.delete(tournamentId);
-      }
+        // Memory renewal
+        const lock = this.inMemoryLocks.get(key);
+        if (lock && lock.podId === podId) {
+          lock.expiresAt =
+            Date.now() +
+            DistributedLeaderElectionService.LEASE_TTL_SECONDS * 1000;
+        } else {
+          clearInterval(timer);
+          this.activeLeases.delete(tournamentId);
+        }
+      })();
     }, DistributedLeaderElectionService.RENEWAL_INTERVAL_MS);
 
     this.activeLeases.set(tournamentId, { podId, timer });
@@ -139,7 +207,10 @@ export class DistributedLeaderElectionService implements OnModuleDestroy {
   /**
    * Graceful leader resignation on pod shutdown / termination.
    */
-  public async resignLeadership(tournamentId: string, podId: string): Promise<void> {
+  public async resignLeadership(
+    tournamentId: string,
+    podId: string,
+  ): Promise<void> {
     const key = `tournament:leader:${tournamentId}`;
     if (this.activeLeases.has(tournamentId)) {
       clearInterval(this.activeLeases.get(tournamentId)!.timer);
@@ -149,16 +220,17 @@ export class DistributedLeaderElectionService implements OnModuleDestroy {
     try {
       const client = this.redis?.getClient();
       if (client) {
-        // Atomic release via Lua check-and-delete
-        const luaRelease = `
-          if redis.call("get", KEYS[1]) == ARGV[1] then
-            return redis.call("del", KEYS[1])
-          else
-            return 0
-          end
-        `;
-        await client.eval(luaRelease, 1, key, podId);
-        this.logger.log(`[Redlock] Pod ${podId} gracefully resigned leadership for ${tournamentId}`);
+        await this.executeLuaSha(
+          client as unknown as RedisLuaClient,
+          LUA_RELEASE_SCRIPT,
+          LUA_RELEASE_SHA,
+          1,
+          key,
+          podId,
+        );
+        this.logger.log(
+          `[Redlock] Pod ${podId} gracefully resigned leadership for ${tournamentId}`,
+        );
         return;
       }
     } catch {
