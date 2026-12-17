@@ -119,25 +119,27 @@ describe('OtelTracerService Vitest Spec', () => {
 
   describe('Sampling Rate Configuration', () => {
     it('should configure 100% sampling for development', () => {
-      const originalEnv = process.env.NODE_ENV;
-      (process.env as any).NODE_ENV = 'development';
+      const mutableEnv = process.env as Record<string, string | undefined>;
+      const originalEnv = mutableEnv.NODE_ENV;
+      mutableEnv.NODE_ENV = 'development';
       delete process.env.OTEL_SAMPLE_RATE;
 
       const sampler = OtelTracerService.getSampler();
       expect(sampler.toString()).toContain('AlwaysOnSampler');
 
-      (process.env as any).NODE_ENV = originalEnv;
+      mutableEnv.NODE_ENV = originalEnv;
     });
 
     it('should configure adaptive sampling for production', () => {
-      const originalEnv = process.env.NODE_ENV;
-      (process.env as any).NODE_ENV = 'production';
+      const mutableEnv = process.env as Record<string, string | undefined>;
+      const originalEnv = mutableEnv.NODE_ENV;
+      mutableEnv.NODE_ENV = 'production';
       delete process.env.OTEL_SAMPLE_RATE;
 
       const sampler = OtelTracerService.getSampler();
       expect(sampler.toString()).toContain('TraceIdRatioBased');
 
-      (process.env as any).NODE_ENV = originalEnv;
+      mutableEnv.NODE_ENV = originalEnv;
     });
   });
 });
