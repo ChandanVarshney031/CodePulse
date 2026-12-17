@@ -20,6 +20,7 @@ export interface User {
   id: string;
   githubId?: string | null;
   username: string;
+  role?: "USER" | "ADMIN";
   email?: string | null;
   name: string | null;
   avatar: string | null;

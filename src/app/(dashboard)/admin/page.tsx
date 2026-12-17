@@ -15,7 +15,37 @@ export default function AdminHealthPage() {
     setTimeout(() => setIsRefreshing(false), 800);
   };
 
-  const isAdmin = user?.role === "ADMIN" || user?.username === "admin";
+  const isAdmin = user?.role === "ADMIN";
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6 max-w-6xl mx-auto pb-12" data-testid="admin-loading">
+        <div className="h-36 rounded-3xl bg-slate-900/60 border border-slate-800 animate-pulse" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[0, 1, 2, 3].map((idx) => (
+            <div
+              key={idx}
+              className="h-32 rounded-2xl bg-slate-900/50 border border-slate-800 animate-pulse"
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="max-w-2xl mx-auto mt-12 p-8 rounded-3xl bg-slate-900/60 border border-red-500/20 text-center space-y-4">
+        <div className="w-14 h-14 mx-auto rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
+          <ShieldAlert className="w-7 h-7 text-red-400" />
+        </div>
+        <h1 className="text-2xl font-bold text-white">Access Denied</h1>
+        <p className="text-sm text-slate-400">
+          Administrator privileges are required to view System Health &amp; Operations.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8 max-w-6xl mx-auto pb-12">
