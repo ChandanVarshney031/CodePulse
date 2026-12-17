@@ -1,6 +1,12 @@
 export interface WeeklyDigestData {
   username: string;
   name: string;
+  weekKey?: string;
+  xpGainedThisWeek: number;
+  currentXp?: number;
+  currentLevel?: number;
+  challengesCompletedThisWeek: number;
+  completedChallengeTitles?: string[];
   commitsThisWeek: number;
   prsThisWeek: number;
   starsGainedThisWeek: number;
@@ -10,21 +16,85 @@ export interface WeeklyDigestData {
     username: string;
     score: number;
     avatarUrl?: string;
-  };
+  } | null;
   activeQuest: {
     title: string;
     progress: number;
     goal: number;
-  };
+  } | null;
   unsubscribeUrl: string;
+  settingsUrl?: string;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatRankDelta(rankDelta: number): { symbol: string; color: string } {
+  if (rankDelta > 0) {
+    return { symbol: `▲ ${rankDelta} positions`, color: '#10b981' };
+  }
+  if (rankDelta < 0) {
+    return { symbol: `▼ ${Math.abs(rankDelta)} positions`, color: '#ef4444' };
+  }
+  return { symbol: 'No change', color: '#94a3b8' };
 }
 
 export function renderWeeklyDigestHtml(data: WeeklyDigestData): string {
-  const rankDeltaSymbol = data.rankDelta >= 0 ? `▲ ${data.rankDelta}` : `▼ ${Math.abs(data.rankDelta)}`;
-  const rankColor = data.rankDelta >= 0 ? '#10b981' : '#ef4444';
+  const { symbol: rankDeltaLabel, color: rankColor } = formatRankDelta(
+    data.rankDelta,
+  );
+  const displayName = escapeHtml(data.name || data.username);
+  const safeUsername = escapeHtml(data.username);
+  const safeUnsubscribeUrl = escapeHtml(data.unsubscribeUrl);
+  const safeSettingsUrl = escapeHtml(
+    data.settingsUrl || 'http://localhost:3000/settings',
+  );
+  const rankDisplay = data.rankCurrent > 0 ? `#${data.rankCurrent}` : 'Unranked';
+  const completedTitles = (data.completedChallengeTitles ?? []).slice(0, 3);
 
-  return `
-<!DOCTYPE html>
+  const rivalSection = data.recommendedRival
+    ? `
+      <div class="card-section">
+        <div class="card-title">⚔️ Recommended Battle Rival</div>
+        <div class="rival-box">
+          <div>
+            <strong style="color: #f1f5f9; font-size: 15px;">@${escapeHtml(data.recommendedRival.username)}</strong>
+            <div style="font-size: 12px; color: #94a3b8;">Rating: ${data.recommendedRival.score} XP</div>
+          </div>
+          <a href="http://localhost:3000/battles/create?target=${encodeURIComponent(data.recommendedRival.username)}" class="btn-action">Challenge</a>
+        </div>
+      </div>`
+    : '';
+
+  const questSection =
+    data.activeQuest && data.activeQuest.goal > 0
+      ? `
+      <div class="card-section">
+        <div class="card-title">🎯 Active Quest Progress</div>
+        <div style="display: flex; justify-content: space-between; font-size: 13px; color: #e2e8f0;">
+          <span>${escapeHtml(data.activeQuest.title)}</span>
+          <span>${data.activeQuest.progress} / ${data.activeQuest.goal}</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" style="width: ${Math.min(100, Math.round((data.activeQuest.progress / data.activeQuest.goal) * 100))}%;"></div>
+        </div>
+      </div>`
+      : '';
+
+  const completedListHtml =
+    completedTitles.length > 0
+      ? `<ul style="margin: 10px 0 0; padding-left: 18px; color: #cbd5e1; font-size: 13px;">${completedTitles
+          .map((title) => `<li>${escapeHtml(title)}</li>`)
+          .join('')}</ul>`
+      : '';
+
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -77,7 +147,7 @@ export function renderWeeklyDigestHtml(data: WeeklyDigestData): string {
     .stats-grid {
       display: table;
       width: 100%;
-      margin-bottom: 28px;
+      margin-bottom: 20px;
     }
     .stat-box {
       display: table-cell;
@@ -105,7 +175,7 @@ export function renderWeeklyDigestHtml(data: WeeklyDigestData): string {
       border: 1px solid #2563eb;
       border-radius: 12px;
       padding: 16px 20px;
-      margin-bottom: 28px;
+      margin-bottom: 24px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -168,10 +238,37 @@ export function renderWeeklyDigestHtml(data: WeeklyDigestData): string {
   <div class="wrapper">
     <div class="header">
       <h1>CodePulse Weekly Pulse</h1>
-      <p>Your performance breakdown & competitive intel</p>
+      <p>Your performance breakdown &amp; competitive intel${data.weekKey ? ` (${escapeHtml(data.weekKey)})` : ''}</p>
     </div>
     <div class="content">
-      <div class="greeting">Hey ${data.name || data.username}, here is your weekly summary:</div>
+      <div class="greeting">Hey ${displayName} (@${safeUsername}), here is your weekly summary:</div>
+
+      <table class="stats-grid" cellspacing="8">
+        <tr>
+          <td class="stat-box">
+            <div class="stat-number">+${data.xpGainedThisWeek}</div>
+            <div class="stat-label">XP Gained</div>
+          </td>
+          <td class="stat-box">
+            <div class="stat-number">${data.challengesCompletedThisWeek}</div>
+            <div class="stat-label">Challenges Done</div>
+          </td>
+          <td class="stat-box">
+            <div class="stat-number">${rankDisplay}</div>
+            <div class="stat-label">Global Rank</div>
+          </td>
+        </tr>
+      </table>
+
+      <div class="rank-banner">
+        <div>
+          <div style="font-size: 12px; color: #94a3b8;">Weekly Rank Change</div>
+          <div style="font-size: 20px; font-weight: 800; color: #f8fafc;">${rankDisplay}</div>
+        </div>
+        <div style="font-size: 16px; font-weight: 700; color: ${rankColor};">
+          ${rankDeltaLabel}
+        </div>
+      </div>
 
       <table class="stats-grid" cellspacing="8">
         <tr>
@@ -190,44 +287,54 @@ export function renderWeeklyDigestHtml(data: WeeklyDigestData): string {
         </tr>
       </table>
 
-      <div class="rank-banner">
-        <div>
-          <div style="font-size: 12px; color: #94a3b8;">Global Leaderboard Rank</div>
-          <div style="font-size: 20px; font-weight: 800; color: #f8fafc;">#${data.rankCurrent}</div>
+      <div class="card-section">
+        <div class="card-title">🏆 Progress Snapshot</div>
+        <div style="font-size: 13px; color: #e2e8f0;">
+          Level ${data.currentLevel ?? 1} &middot; Total XP: ${data.currentXp ?? 0} &middot; Challenges Completed This Week: ${data.challengesCompletedThisWeek}
         </div>
-        <div style="font-size: 16px; font-weight: 700; color: ${rankColor};">
-          ${rankDeltaSymbol} positions
-        </div>
+        ${completedListHtml}
       </div>
 
-      <div class="card-section">
-        <div class="card-title">⚔️ Recommended Battle Rival</div>
-        <div class="rival-box">
-          <div>
-            <strong style="color: #f1f5f9; font-size: 15px;">@${data.recommendedRival.username}</strong>
-            <div style="font-size: 12px; color: #94a3b8;">Rating: ${data.recommendedRival.score} XP</div>
-          </div>
-          <a href="https://codepulse.dev/battles/create?target=${data.recommendedRival.username}" class="btn-action">Challenge</a>
-        </div>
-      </div>
-
-      <div class="card-section">
-        <div class="card-title">🎯 Active Quest Progress</div>
-        <div style="display: flex; justify-content: space-between; font-size: 13px; color: #e2e8f0;">
-          <span>${data.activeQuest.title}</span>
-          <span>${data.activeQuest.progress} / ${data.activeQuest.goal}</span>
-        </div>
-        <div class="progress-bar-bg">
-          <div class="progress-bar-fill" style="width: ${Math.min(100, Math.round((data.activeQuest.progress / data.activeQuest.goal) * 100))}%;"></div>
-        </div>
-      </div>
+      ${rivalSection}
+      ${questSection}
     </div>
     <div class="footer">
       <p>You received this email because you opted into weekly performance digests.</p>
-      <p><a href="${data.unsubscribeUrl}">Unsubscribe from Weekly Digest</a> | <a href="https://codepulse.dev/settings">Notification Settings</a></p>
+      <p><a href="${safeUnsubscribeUrl}">Unsubscribe from Weekly Digest</a> | <a href="${safeSettingsUrl}">Notification Settings</a></p>
     </div>
   </div>
 </body>
-</html>
-  `;
+</html>`;
+}
+
+export function renderWeeklyDigestText(data: WeeklyDigestData): string {
+  const { symbol: rankDeltaLabel } = formatRankDelta(data.rankDelta);
+  const rankDisplay = data.rankCurrent > 0 ? `#${data.rankCurrent}` : 'Unranked';
+  const lines = [
+    `CodePulse Weekly Digest${data.weekKey ? ` (${data.weekKey})` : ''}`,
+    `Hey ${data.name || data.username} (@${data.username}), here is your weekly summary:`,
+    `- XP Gained: +${data.xpGainedThisWeek} XP (Level ${data.currentLevel ?? 1}, Total ${data.currentXp ?? 0} XP)`,
+    `- Rank: ${rankDisplay} (${rankDeltaLabel})`,
+    `- Challenges Completed: ${data.challengesCompletedThisWeek}`,
+    `- Activity: ${data.commitsThisWeek} commits, ${data.prsThisWeek} pull requests, ${data.starsGainedThisWeek} stars`,
+  ];
+
+  if (data.completedChallengeTitles && data.completedChallengeTitles.length > 0) {
+    lines.push(
+      `- Completed Challenges: ${data.completedChallengeTitles.slice(0, 3).join(', ')}`,
+    );
+  }
+  if (data.recommendedRival) {
+    lines.push(
+      `- Recommended Rival: @${data.recommendedRival.username} (${data.recommendedRival.score} XP)`,
+    );
+  }
+  if (data.activeQuest) {
+    lines.push(
+      `- Active Quest: ${data.activeQuest.title} (${data.activeQuest.progress}/${data.activeQuest.goal})`,
+    );
+  }
+  lines.push('');
+  lines.push(`Unsubscribe immediately: ${data.unsubscribeUrl}`);
+  return lines.join('\n');
 }

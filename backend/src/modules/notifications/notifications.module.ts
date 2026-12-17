@@ -3,12 +3,15 @@ import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 import { DiscordWebhookService } from './discord-webhook.service';
 import { AuthModule } from '../auth/auth.module';
+import { SettingsModule } from '../settings/settings.module';
 import { NotificationOutboxService } from './notification-outbox.service';
 import { TemplateCompilerService } from './template-compiler.service';
 import { NotificationBatchDispatcherService } from './notification-batch-dispatcher.service';
+import { DigestMailService } from './digest-mail.service';
+import { EmailDigestService } from './email-digest.service';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, SettingsModule],
   controllers: [NotificationsController],
   providers: [
     NotificationsService,
@@ -16,6 +19,8 @@ import { NotificationBatchDispatcherService } from './notification-batch-dispatc
     NotificationOutboxService,
     TemplateCompilerService,
     NotificationBatchDispatcherService,
+    DigestMailService,
+    EmailDigestService,
   ],
   exports: [
     NotificationsService,
@@ -23,6 +28,8 @@ import { NotificationBatchDispatcherService } from './notification-batch-dispatc
     NotificationOutboxService,
     TemplateCompilerService,
     NotificationBatchDispatcherService,
+    DigestMailService,
+    EmailDigestService,
   ],
 })
 export class NotificationsModule {}
