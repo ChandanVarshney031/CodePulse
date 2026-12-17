@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
 import {
     ingestDeveloperTelemetry,
     loadPropertyGraphSnapshot,
@@ -6,7 +7,30 @@ import {
 import { buildDeveloperIntelligenceReport } from '@/lib/graph/gnnEmbeddingEngine';
 import type { DeveloperTelemetryPayload } from '@/types/skillGraph';
 
+const MAX_TELEMETRY_CONCEPTS = 200;
+
+async function requireAuthenticatedUser() {
+    try {
+        const supabase = await createClient();
+        const {
+            data: { user },
+            error,
+        } = await supabase.auth.getUser();
+        if (error || !user) {
+            return null;
+        }
+        return user;
+    } catch {
+        return null;
+    }
+}
+
 export async function GET(request: NextRequest) {
+    const user = await requireAuthenticatedUser();
+    if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     try {
         const developerId =
             request.nextUrl.searchParams.get('developerId') || 'dev_abhi_01';
@@ -32,16 +56,30 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+    const user = await requireAuthenticatedUser();
+    if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     try {
         const body = (await request.json()) as Partial<DeveloperTelemetryPayload>;
 
         if (
-            !body.developerId ||
-            !body.handle ||
+            typeof body.developerId !== 'string' ||
+            !body.developerId.trim() ||
+            typeof body.handle !== 'string' ||
+            !body.handle.trim() ||
             !Array.isArray(body.conceptTelemetry)
         ) {
             return NextResponse.json(
                 { error: 'Missing required developerId, handle, or conceptTelemetry array' },
+                { status: 400 }
+            );
+        }
+
+        if (body.conceptTelemetry.length > MAX_TELEMETRY_CONCEPTS) {
+            return NextResponse.json(
+                { error: `conceptTelemetry exceeds maximum of ${MAX_TELEMETRY_CONCEPTS} entries` },
                 { status: 400 }
             );
         }
