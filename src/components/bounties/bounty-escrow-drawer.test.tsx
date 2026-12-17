@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { BountyEscrowDrawer, BountyItem } from "./bounty-escrow-drawer";
 
 describe("BountyEscrowDrawer", () => {
@@ -75,5 +75,17 @@ describe("BountyEscrowDrawer", () => {
     );
 
     expect(screen.getByText("0xescrow_explicit_1234")).toBeInTheDocument();
+  });
+
+  it("renders accessible dialog role and invokes onClose on Escape", () => {
+    const onClose = vi.fn();
+    render(<BountyEscrowDrawer isOpen={true} onClose={onClose} mode="PLEDGE" />);
+
+    expect(
+      screen.getByRole("dialog", { name: "Lock Bounty Escrow Pledge" })
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

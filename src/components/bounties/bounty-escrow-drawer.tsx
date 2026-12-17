@@ -1,7 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
 import {
   ShieldCheck,
   Lock,
@@ -149,50 +154,40 @@ export function BountyEscrowDrawer({
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div
-          data-testid="bounty-escrow-drawer-wrapper"
-          className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm"
-        >
-          {/* Backdrop dismiss */}
-          <div className="absolute inset-0" onClick={onClose} />
-
-          {/* Drawer Sheet */}
-          <motion.div
-            data-testid="bounty-escrow-drawer"
-            initial={{ x: "100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "100%" }}
-            transition={{ type: "spring", stiffness: 300, damping: 30 }}
-            className="relative z-10 w-full max-w-md h-full bg-[#0B0F19] border-l border-white/10 text-white p-6 shadow-2xl flex flex-col justify-between overflow-y-auto"
-          >
-            <div>
-              {/* Drawer Header */}
-              <div className="flex items-center justify-between pb-4 border-b border-white/10">
-                <div className="flex items-center gap-2">
-                  <span className="p-2 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
-                    <Lock className="w-4 h-4" />
-                  </span>
-                  <div>
-                    <h3 className="text-base font-black text-white">
-                      {mode === "PLEDGE" ? "Lock Bounty Escrow Pledge" : "Claim & Review Escrow Bounty"}
-                    </h3>
-                    <p className="text-[11px] font-mono text-slate-400">
-                      Nexus Trustless Escrow Protocol
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  data-testid="close-drawer-btn"
-                  onClick={onClose}
-                  className="p-1.5 rounded-lg border border-white/10 text-slate-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+    <Sheet open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        data-testid="bounty-escrow-drawer"
+        className="w-full sm:max-w-md bg-[#0B0F19] border-l border-white/10 text-white p-6 shadow-2xl flex flex-col justify-between overflow-y-auto"
+      >
+        <div>
+          {/* Drawer Header */}
+          <div className="flex items-center justify-between pb-4 border-b border-white/10">
+            <div className="flex items-center gap-2">
+              <span className="p-2 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
+                <Lock className="w-4 h-4" />
+              </span>
+              <div>
+                <SheetTitle className="text-base font-black text-white">
+                  {mode === "PLEDGE" ? "Lock Bounty Escrow Pledge" : "Claim & Review Escrow Bounty"}
+                </SheetTitle>
+                <SheetDescription className="text-[11px] font-mono text-slate-400">
+                  Nexus Trustless Escrow Protocol
+                </SheetDescription>
               </div>
+            </div>
+
+            <button
+              type="button"
+              data-testid="close-drawer-btn"
+              aria-label="Close drawer"
+              onClick={onClose}
+              className="p-1.5 rounded-lg border border-white/10 text-slate-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
               {/* Transaction Hash Banner */}
               <div className="mt-4 p-3 rounded-2xl border border-white/10 bg-white/[0.03] space-y-1">
@@ -360,9 +355,7 @@ export function BountyEscrowDrawer({
               <span>CodePulse Escrow Vault v2</span>
               <span>Gasless Relayer</span>
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+      </SheetContent>
+    </Sheet>
   );
 }
