@@ -48,6 +48,7 @@ export interface DeveloperStats {
   longestStreak: number;
   avgCommitsPerDay: number;
   activeDays: number;
+  contributionData?: ContributionDay[];
 }
 
 // ===========================

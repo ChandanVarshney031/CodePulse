@@ -151,4 +151,27 @@ describe("ChallengesPage Component", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear challenge search" }));
     expect(screen.getByText("Daily Committer")).toBeInTheDocument();
   });
+
+  it("passes typed DeveloperStats contributionData into StreakCalendar (#7833)", () => {
+    const today = new Date().toISOString().slice(0, 10);
+    mockUseCurrentUser.mockReturnValue({
+      data: {
+        id: "user-1",
+        username: "dev-streak",
+        name: "Dev Streak",
+        avatar: null,
+        bio: null,
+        rating: { xp: 300 },
+        stats: {
+          streak: 4,
+          longestStreak: 12,
+          contributions: 42,
+          contributionData: [{ date: today, count: 5, level: 2 }],
+        },
+      },
+    });
+
+    render(<ChallengesPage />);
+    expect(screen.getByText("Challenges")).toBeInTheDocument();
+  });
 });

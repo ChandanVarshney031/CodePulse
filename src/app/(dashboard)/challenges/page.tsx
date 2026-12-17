@@ -224,7 +224,7 @@ export default function ChallengesPage() {
       </div>
 
       <StreakCalendar
-        activity={currentUser?.stats?.contributionData}
+        activity={currentUser?.stats?.contributionData ?? []}
         currentStreak={currentUser?.stats?.streak ?? 0}
         longestStreak={currentUser?.stats?.longestStreak ?? 0}
       />
