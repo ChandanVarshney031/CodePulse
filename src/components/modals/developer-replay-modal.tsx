@@ -13,16 +13,26 @@ import {
   GitCommit,
   Share2,
   Check,
-  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+export interface DeveloperReplayStats {
+  totalCommits?: number;
+  streak?: number;
+  commitActivity?: readonly unknown[];
+}
+
+export interface DeveloperReplayLanguage {
+  name: string;
+  count: number;
+}
+
 interface DeveloperReplayModalProps {
   isOpen: boolean;
   onClose: () => void;
-  stats: any;
-  languages: any[];
+  stats: DeveloperReplayStats | null | undefined;
+  languages: readonly DeveloperReplayLanguage[] | null | undefined;
 }
 
 export function DeveloperReplayModal({
@@ -32,7 +42,15 @@ export function DeveloperReplayModal({
   languages,
 }: DeveloperReplayModalProps) {
   const [currentSlide, setCurrentSlide] = useState(0);
+  const [prevOpen, setPrevOpen] = useState(isOpen);
   const [copied, setCopied] = useState(false);
+
+  if (isOpen !== prevOpen) {
+    setPrevOpen(isOpen);
+    if (!isOpen) {
+      setCurrentSlide(0);
+    }
+  }
 
   const topLanguage =
     languages && languages.length > 0
@@ -105,10 +123,7 @@ export function DeveloperReplayModal({
 
   // Auto-progress slides every 6 seconds if modal is open
   useEffect(() => {
-    if (!isOpen) {
-      setCurrentSlide(0);
-      return;
-    }
+    if (!isOpen) return;
     const timer = setInterval(() => {
       setCurrentSlide((prev) => (prev < slides.length - 1 ? prev + 1 : prev));
     }, 6000);
