@@ -1,19 +1,55 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import { formatNumber } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import {
   Code, Star, GitFork, Search, SortAsc,
-  ExternalLink, Calendar, Users, LayoutGrid, List, Activity, Sparkles, Pin, Share2, Scan,
+  LayoutGrid, List, Activity, Sparkles, Pin, Share2, Scan,
   Filter, X, RotateCcw
 } from "lucide-react";
 import { useCurrentUser } from "@/hooks/api/use-auth";
 import { Loader2 } from "lucide-react";
 import { RepoQuickView } from "@/components/modals/repo-quick-view";
 import { CopyCloneCommand } from "@/components/repositories/copy-clone-command";
+
+interface RepositorySummary {
+  id: string;
+  name: string;
+  fullName?: string;
+  description?: string | null;
+  url: string;
+  stars: number;
+  forks: number;
+  commits: number;
+  updatedAt: string | number | Date;
+  language?: string | null;
+  languageColor?: string;
+  fork?: boolean;
+  isFork?: boolean;
+  topics?: string[];
+}
+
+function loadInitialPinnedRepoIds(): string[] {
+  if (typeof window === "undefined") {
+    return [];
+  }
+  const saved = window.localStorage.getItem("pinnedRepos");
+  if (!saved) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(saved);
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string")
+      : [];
+  } catch (err) {
+    console.warn("Failed to parse pinned repositories from localStorage:", err);
+    return [];
+  }
+}
 
 const sortOptions = [
   { id: "stars", label: "Highest Stars" },
@@ -36,28 +72,24 @@ export default function RepositoriesPage() {
   const [repoType, setRepoType] = useState<"all" | "sources" | "forks">("all");
   const [minStars, setMinStars] = useState<number>(0);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [pinnedRepoIds, setPinnedRepoIds] = useState<string[]>([]);
+  const [pinnedRepoIds, setPinnedRepoIds] = useState<string[]>(loadInitialPinnedRepoIds);
   const [pinnedOnly, setPinnedOnly] = useState(false);
-  const [selectedRepo, setSelectedRepo] = useState<any | null>(null);
+  const [selectedRepo, setSelectedRepo] = useState<RepositorySummary | null>(null);
   const router = useRouter();
 
   const { data: currentUser, isLoading } = useCurrentUser();
 
-  // Load Pinned from Local Storage
-  useEffect(() => {
-    const saved = localStorage.getItem("pinnedRepos");
-    if (saved) {
-      try { setPinnedRepoIds(JSON.parse(saved)); } catch (e) {}
-    }
-  }, []);
-
-  const repos = useMemo(() => {
-    return (currentUser as any)?.repositories || [];
+  const repos = useMemo<RepositorySummary[]>(() => {
+    const userWithRepos = currentUser as
+      | { repositories?: RepositorySummary[] }
+      | null
+      | undefined;
+    return userWithRepos?.repositories ?? [];
   }, [currentUser]);
 
   const languages = useMemo(() => {
     const langs = new Set<string>();
-    repos.forEach((r: any) => {
+    repos.forEach((r) => {
       if (r.language) langs.add(r.language);
     });
     return ["All", ...Array.from(langs)];
@@ -66,7 +98,7 @@ export default function RepositoriesPage() {
   const repoCounts = useMemo(() => {
     let sources = 0;
     let forks = 0;
-    repos.forEach((r: any) => {
+    repos.forEach((r) => {
       if (Boolean(r.fork || r.isFork)) {
         forks++;
       } else {
@@ -104,7 +136,7 @@ export default function RepositoriesPage() {
     // 1. Search Query filter (name or description)
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
-      result = result.filter((r: any) =>
+      result = result.filter((r) =>
         (r.name && r.name.toLowerCase().includes(q)) ||
         (r.description && r.description.toLowerCase().includes(q))
       );
@@ -112,28 +144,28 @@ export default function RepositoriesPage() {
 
     // 2. Language filter
     if (selectedLanguage !== "All") {
-      result = result.filter((r: any) => r.language === selectedLanguage);
+      result = result.filter((r) => r.language === selectedLanguage);
     }
 
     // 3. Repository Type filter (All | Sources | Forks)
     if (repoType === "sources") {
-      result = result.filter((r: any) => !Boolean(r.fork || r.isFork));
+      result = result.filter((r) => !Boolean(r.fork || r.isFork));
     } else if (repoType === "forks") {
-      result = result.filter((r: any) => Boolean(r.fork || r.isFork));
+      result = result.filter((r) => Boolean(r.fork || r.isFork));
     }
 
     // 4. Minimum Stars filter
     if (minStars > 0) {
-      result = result.filter((r: any) => (Number(r.stars) || 0) >= minStars);
+      result = result.filter((r) => (Number(r.stars) || 0) >= minStars);
     }
 
     // 5. Pinned Only filter
     if (pinnedOnly) {
-      result = result.filter((r: any) => pinnedRepoIds.includes(r.id));
+      result = result.filter((r) => pinnedRepoIds.includes(r.id));
     }
 
     // 6. Sorting
-    result.sort((a: any, b: any) => {
+    result.sort((a, b) => {
       // Keep pinned items at top
       const isPinnedA = pinnedRepoIds.includes(a.id);
       const isPinnedB = pinnedRepoIds.includes(b.id);
@@ -164,13 +196,17 @@ export default function RepositoriesPage() {
     };
   }, [filteredAndSortedRepos, pinnedRepoIds]);
 
-  const totalStars = repos.reduce((sum: number, r: any) => sum + (r.stars || 0), 0);
+  const totalStars = repos.reduce((sum: number, r) => sum + (r.stars || 0), 0);
 
   const togglePin = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     setPinnedRepoIds(prev => {
       const newPinned = prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id].slice(0, 3);
-      localStorage.setItem("pinnedRepos", JSON.stringify(newPinned));
+      try {
+        localStorage.setItem("pinnedRepos", JSON.stringify(newPinned));
+      } catch (err) {
+        console.warn("Failed to persist pinned repositories:", err);
+      }
       return newPinned;
     });
   };
@@ -189,14 +225,14 @@ export default function RepositoriesPage() {
     }
   };
 
-  const getRankBadge = (r: any) => {
+  const getRankBadge = (r: RepositorySummary) => {
     if (r.stars > 50) return { label: "Legendary", color: "from-amber-400 to-orange-500", shadow: "shadow-amber-500/50" };
     if (r.commits > 100 || r.forks > 10) return { label: "On Fire", color: "from-rose-500 to-pink-500", shadow: "shadow-rose-500/50" };
     if (r.commits > 50 && r.stars < 10) return { label: "Hidden Gem", color: "from-emerald-400 to-teal-500", shadow: "shadow-emerald-500/50" };
     return null;
   };
 
-  const calculateHealthScore = (r: any) => {
+  const calculateHealthScore = (r: RepositorySummary) => {
     let score = 0;
     if (r.description) score += 30;
     if (r.topics && r.topics.length > 0) score += 30;
@@ -222,7 +258,7 @@ export default function RepositoriesPage() {
     );
   }
 
-  const renderRepoCard = (repo: any) => {
+  const renderRepoCard = (repo: RepositorySummary) => {
     const isPinned = pinnedRepoIds.includes(repo.id);
     const badge = getRankBadge(repo);
     const health = calculateHealthScore(repo);
