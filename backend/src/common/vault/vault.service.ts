@@ -1,3 +1,4 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -101,9 +102,9 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
    */
   async leaseDatabaseCredentials(role = 'codepulse-db-role', leaseDurationSec = 3600): Promise<DynamicDatabaseCredentials> {
     const timestamp = Date.now();
-    const leaseId = `database/creds/${role}/${Math.random().toString(36).slice(2, 10)}`;
-    const username = `v_${role}_${Math.random().toString(36).slice(2, 8)}`;
-    const password = `vault_sec_${Math.random().toString(36).slice(2, 16)}`;
+    const leaseId = `database/creds/${role}/${randomUUID()}`;
+    const username = `v_${role}_${randomBytes(4).toString('hex')}`;
+    const password = `vault_sec_${randomBytes(24).toString('base64url')}`;
 
     const lease: VaultLease = {
       leaseId,
@@ -176,7 +177,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
     const secret = Object.keys(fallbackData).length > 0
       ? fallbackData
       : {
-          apiKey: `cp_live_${Math.random().toString(36).slice(2, 12)}`,
+          apiKey: `cp_live_${randomBytes(24).toString('base64url')}`,
           privateKeyPem: '-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgk...',
         };
 
