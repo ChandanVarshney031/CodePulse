@@ -33,7 +33,6 @@ function useCountUp(from: number, to: number, animate: boolean) {
 
   useEffect(() => {
     if (!animate) {
-      setValue(to);
       return;
     }
 
