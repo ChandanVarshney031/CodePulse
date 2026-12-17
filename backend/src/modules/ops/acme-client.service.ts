@@ -1,3 +1,4 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 
 export interface AcmeChallenge {
@@ -38,12 +39,12 @@ export class AcmeClientService {
    * Creates an ACME v2 certificate issuance order with Let's Encrypt.
    */
   public async createOrder(domains: string[]): Promise<AcmeOrder> {
-    const orderId = `acme_ord_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const orderId = `acme_ord_${Date.now()}_${randomUUID()}`;
     const challenges: AcmeChallenge[] = domains.map((domain, idx) => ({
       id: `chal_${orderId}_${idx}`,
       type: domain.startsWith('*.') ? 'DNS-01' : 'HTTP-01',
-      token: `token_${Math.random().toString(36).substring(2, 12)}`,
-      keyAuthorization: `auth_${Math.random().toString(36).substring(2, 16)}`,
+      token: randomBytes(32).toString('base64url'),
+      keyAuthorization: `auth_${randomBytes(32).toString('base64url')}`,
       dnsTxtRecord: `_acme-challenge.${domain.replace('*.', '')}`,
       status: 'PENDING',
     }));
@@ -116,10 +117,10 @@ export class AcmeClientService {
 
     const certBundle: CertificateBundle = {
       domain: primaryDomain,
-      certPem: `-----BEGIN CERTIFICATE-----\nMIIDXTCCAkWgAwIBAgIU${Math.random().toString(36).substring(2, 14)}\n-----END CERTIFICATE-----`,
+      certPem: `-----BEGIN CERTIFICATE-----\nMIIDXTCCAkWgAwIBAgIU${randomBytes(16).toString('base64url')}\n-----END CERTIFICATE-----`,
       privateKeyPem: `-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA0\n-----END RSA PRIVATE KEY-----`,
       issuer: "Let's Encrypt Authority R3",
-      serialNumber: `04:${Date.now().toString(16)}:${Math.random().toString(16).substring(2, 8)}`,
+      serialNumber: `04:${Date.now().toString(16)}:${randomBytes(4).toString('hex')}`,
       issuedAt: now,
       expiresAt,
     };
