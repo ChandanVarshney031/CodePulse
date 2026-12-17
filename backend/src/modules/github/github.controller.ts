@@ -29,6 +29,7 @@ import {
   SyncGitHubProfileDto,
   GitHubQueryDto,
   GitHubDeveloperQueryDto,
+  VerifyCommitSignatureDto,
 } from './dto/github.dto';
 import { GITHUB_RATE_LIMITS } from './constants/cache.constants';
 import { CustomThrottlerGuard } from '../../common/guards/custom-throttler.guard';
@@ -49,13 +50,26 @@ export class GithubController {
     description:
       'Fetches developer stats, coding habit, score, persona, and rankings. Results are cached for 5 minutes. Pass force=true to invalidate cache. Rate-limited to 30 requests/minute.',
   })
-  @ApiQuery({ name: 'username', required: true, type: String, example: 'torvalds' })
+  @ApiQuery({
+    name: 'username',
+    required: true,
+    type: String,
+    example: 'torvalds',
+  })
   @ApiQuery({ name: 'force', required: false, type: Boolean, example: false })
-  @ApiResponse({ status: 200, description: 'Developer analytics retrieved successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Developer analytics retrieved successfully',
+  })
   @ApiResponse({ status: 400, description: 'Username is required' })
   @ApiResponse({ status: 404, description: 'GitHub user not found' })
   @ApiResponse({ status: 429, description: 'Rate limit exceeded' })
-  @Throttle({ default: { limit: GITHUB_RATE_LIMITS.PROXY_LIMIT, ttl: GITHUB_RATE_LIMITS.PROXY_TTL } })
+  @Throttle({
+    default: {
+      limit: GITHUB_RATE_LIMITS.PROXY_LIMIT,
+      ttl: GITHUB_RATE_LIMITS.PROXY_TTL,
+    },
+  })
   async getDeveloperByQuery(
     @Query() query: GitHubDeveloperQueryDto,
     @Headers('authorization') authHeader?: string,
@@ -66,7 +80,14 @@ export class GithubController {
     }
     const token = this.extractToken(authHeader);
     const force = Boolean(query.force || query.refresh);
-    return this.withCacheHeader(res, await this.githubService.getDeveloperAnalyticsCached(query.username, token, force));
+    return this.withCacheHeader(
+      res,
+      await this.githubService.getDeveloperAnalyticsCached(
+        query.username,
+        token,
+        force,
+      ),
+    );
   }
 
   @Get('developer/:username')
@@ -75,12 +96,25 @@ export class GithubController {
     description:
       'Fetches developer stats, coding habit, score, persona, and rankings. Results are cached for 5 minutes. Pass force=true to invalidate cache. Rate-limited to 30 requests/minute.',
   })
-  @ApiParam({ name: 'username', required: true, type: String, example: 'torvalds' })
+  @ApiParam({
+    name: 'username',
+    required: true,
+    type: String,
+    example: 'torvalds',
+  })
   @ApiQuery({ name: 'force', required: false, type: Boolean, example: false })
-  @ApiResponse({ status: 200, description: 'Developer analytics retrieved successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'Developer analytics retrieved successfully',
+  })
   @ApiResponse({ status: 404, description: 'GitHub user not found' })
   @ApiResponse({ status: 429, description: 'Rate limit exceeded' })
-  @Throttle({ default: { limit: GITHUB_RATE_LIMITS.PROXY_LIMIT, ttl: GITHUB_RATE_LIMITS.PROXY_TTL } })
+  @Throttle({
+    default: {
+      limit: GITHUB_RATE_LIMITS.PROXY_LIMIT,
+      ttl: GITHUB_RATE_LIMITS.PROXY_TTL,
+    },
+  })
   async getDeveloper(
     @Param('username') username: string,
     @Query() query: GitHubQueryDto,
@@ -89,7 +123,14 @@ export class GithubController {
   ) {
     const token = this.extractToken(authHeader);
     const force = Boolean(query.force || query.refresh);
-    return this.withCacheHeader(res, await this.githubService.getDeveloperAnalyticsCached(username, token, force));
+    return this.withCacheHeader(
+      res,
+      await this.githubService.getDeveloperAnalyticsCached(
+        username,
+        token,
+        force,
+      ),
+    );
   }
 
   @Get('profile/:username')
@@ -98,12 +139,25 @@ export class GithubController {
     description:
       'Fetches public profile stats for a GitHub user. Results are cached for 10 minutes. Rate-limited to 30 requests/minute.',
   })
-  @ApiParam({ name: 'username', required: true, type: String, example: 'torvalds' })
+  @ApiParam({
+    name: 'username',
+    required: true,
+    type: String,
+    example: 'torvalds',
+  })
   @ApiQuery({ name: 'force', required: false, type: Boolean, example: false })
-  @ApiResponse({ status: 200, description: 'User profile retrieved successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'User profile retrieved successfully',
+  })
   @ApiResponse({ status: 404, description: 'GitHub user not found' })
   @ApiResponse({ status: 429, description: 'Rate limit exceeded' })
-  @Throttle({ default: { limit: GITHUB_RATE_LIMITS.PROXY_LIMIT, ttl: GITHUB_RATE_LIMITS.PROXY_TTL } })
+  @Throttle({
+    default: {
+      limit: GITHUB_RATE_LIMITS.PROXY_LIMIT,
+      ttl: GITHUB_RATE_LIMITS.PROXY_TTL,
+    },
+  })
   async getProfile(
     @Param('username') username: string,
     @Query() query: GitHubQueryDto,
@@ -112,7 +166,10 @@ export class GithubController {
   ) {
     const token = this.extractToken(authHeader);
     const force = Boolean(query.force || query.refresh);
-    return this.withCacheHeader(res, await this.githubService.getUserProfileCached(username, token, force));
+    return this.withCacheHeader(
+      res,
+      await this.githubService.getUserProfileCached(username, token, force),
+    );
   }
 
   @Get('repos/:username')
@@ -121,13 +178,26 @@ export class GithubController {
     description:
       'Fetches public repository metadata for a user. Results are cached for 5 minutes. Rate-limited to 30 requests/minute.',
   })
-  @ApiParam({ name: 'username', required: true, type: String, example: 'torvalds' })
+  @ApiParam({
+    name: 'username',
+    required: true,
+    type: String,
+    example: 'torvalds',
+  })
   @ApiQuery({ name: 'force', required: false, type: Boolean, example: false })
   @ApiQuery({ name: 'limit', required: false, type: Number, example: 30 })
-  @ApiResponse({ status: 200, description: 'User repositories retrieved successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'User repositories retrieved successfully',
+  })
   @ApiResponse({ status: 404, description: 'GitHub user not found' })
   @ApiResponse({ status: 429, description: 'Rate limit exceeded' })
-  @Throttle({ default: { limit: GITHUB_RATE_LIMITS.PROXY_LIMIT, ttl: GITHUB_RATE_LIMITS.PROXY_TTL } })
+  @Throttle({
+    default: {
+      limit: GITHUB_RATE_LIMITS.PROXY_LIMIT,
+      ttl: GITHUB_RATE_LIMITS.PROXY_TTL,
+    },
+  })
   async getRepos(
     @Param('username') username: string,
     @Query() query: GitHubQueryDto,
@@ -138,7 +208,15 @@ export class GithubController {
     const token = this.extractToken(authHeader);
     const force = Boolean(query.force || query.refresh);
     const limit = limitStr ? parseInt(limitStr, 10) : 30;
-    return this.withCacheHeader(res, await this.githubService.getUserReposCached(username, token, force, limit));
+    return this.withCacheHeader(
+      res,
+      await this.githubService.getUserReposCached(
+        username,
+        token,
+        force,
+        limit,
+      ),
+    );
   }
 
   @Get('events/:username')
@@ -147,12 +225,25 @@ export class GithubController {
     description:
       'Fetches recent public events for a user. Results are cached for 3 minutes. Rate-limited to 30 requests/minute.',
   })
-  @ApiParam({ name: 'username', required: true, type: String, example: 'torvalds' })
+  @ApiParam({
+    name: 'username',
+    required: true,
+    type: String,
+    example: 'torvalds',
+  })
   @ApiQuery({ name: 'force', required: false, type: Boolean, example: false })
   @ApiQuery({ name: 'limit', required: false, type: Number, example: 30 })
-  @ApiResponse({ status: 200, description: 'User events retrieved successfully' })
+  @ApiResponse({
+    status: 200,
+    description: 'User events retrieved successfully',
+  })
   @ApiResponse({ status: 429, description: 'Rate limit exceeded' })
-  @Throttle({ default: { limit: GITHUB_RATE_LIMITS.PROXY_LIMIT, ttl: GITHUB_RATE_LIMITS.PROXY_TTL } })
+  @Throttle({
+    default: {
+      limit: GITHUB_RATE_LIMITS.PROXY_LIMIT,
+      ttl: GITHUB_RATE_LIMITS.PROXY_TTL,
+    },
+  })
   async getEvents(
     @Param('username') username: string,
     @Query() query: GitHubQueryDto,
@@ -163,7 +254,15 @@ export class GithubController {
     const token = this.extractToken(authHeader);
     const force = Boolean(query.force || query.refresh);
     const limit = limitStr ? parseInt(limitStr, 10) : 30;
-    return this.withCacheHeader(res, await this.githubService.getUserEventsCached(username, token, force, limit));
+    return this.withCacheHeader(
+      res,
+      await this.githubService.getUserEventsCached(
+        username,
+        token,
+        force,
+        limit,
+      ),
+    );
   }
 
   @Delete('cache/:username')
@@ -174,10 +273,23 @@ export class GithubController {
     description:
       'Requires JWT authentication. Evicts developer stats, profile, repos, and events caches for the specified username.',
   })
-  @ApiParam({ name: 'username', required: true, type: String, example: 'torvalds' })
+  @ApiParam({
+    name: 'username',
+    required: true,
+    type: String,
+    example: 'torvalds',
+  })
   @ApiResponse({ status: 200, description: 'Cache invalidated successfully' })
-  @ApiResponse({ status: 401, description: 'Unauthorized - valid Bearer token required' })
-  @Throttle({ default: { limit: GITHUB_RATE_LIMITS.STRICT_LIMIT, ttl: GITHUB_RATE_LIMITS.STRICT_TTL } })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized - valid Bearer token required',
+  })
+  @Throttle({
+    default: {
+      limit: GITHUB_RATE_LIMITS.STRICT_LIMIT,
+      ttl: GITHUB_RATE_LIMITS.STRICT_TTL,
+    },
+  })
   async invalidateCache(@Param('username') username: string) {
     return this.githubService.invalidateUserCache(username);
   }
@@ -190,7 +302,12 @@ export class GithubController {
       'Invalidates cache and pulls fresh developer analytics for the given username. Rate-limited to 10 requests/minute.',
   })
   @ApiResponse({ status: 200, description: 'User synced successfully' })
-  @Throttle({ default: { limit: GITHUB_RATE_LIMITS.STRICT_LIMIT, ttl: GITHUB_RATE_LIMITS.STRICT_TTL } })
+  @Throttle({
+    default: {
+      limit: GITHUB_RATE_LIMITS.STRICT_LIMIT,
+      ttl: GITHUB_RATE_LIMITS.STRICT_TTL,
+    },
+  })
   async syncUser(
     @Body() syncDto: SyncGitHubProfileDto,
     @Headers('authorization') authHeader?: string,
@@ -204,7 +321,7 @@ export class GithubController {
     summary:
       'Verify git commit cryptographic signature (GPG armored or Sigstore keyless bundle)',
   })
-  async verifyCommitSignature(@Body() commitPayload: any) {
+  async verifyCommitSignature(@Body() commitPayload: VerifyCommitSignatureDto) {
     return this.commitVerifier.verifyCommitSignature(commitPayload);
   }
 

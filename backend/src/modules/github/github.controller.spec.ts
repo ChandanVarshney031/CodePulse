@@ -1,8 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { GithubController } from './github.controller';
 import { GithubService } from './github.service';
 import { CommitVerifierService } from './commit-verifier.service';
+import { VerifyCommitSignatureDto } from './dto/github.dto';
 import { CustomThrottlerGuard } from '../../common/guards/custom-throttler.guard';
 
 describe('GithubController', () => {
@@ -70,11 +71,9 @@ describe('GithubController', () => {
         'Bearer test_token',
       );
 
-      expect(githubServiceMock.getDeveloperAnalyticsCached).toHaveBeenCalledWith(
-        'octocat',
-        'test_token',
-        true,
-      );
+      expect(
+        githubServiceMock.getDeveloperAnalyticsCached,
+      ).toHaveBeenCalledWith('octocat', 'test_token', true);
       expect(result).toEqual({ username: 'octocat', score: 95 });
     });
   });
@@ -86,13 +85,15 @@ describe('GithubController', () => {
         score: 100,
       });
 
-      const result = await controller.getDeveloper('torvalds', { force: false }, undefined);
-
-      expect(githubServiceMock.getDeveloperAnalyticsCached).toHaveBeenCalledWith(
+      const result = await controller.getDeveloper(
         'torvalds',
+        { force: false },
         undefined,
-        false,
       );
+
+      expect(
+        githubServiceMock.getDeveloperAnalyticsCached,
+      ).toHaveBeenCalledWith('torvalds', undefined, false);
       expect(result).toEqual({ username: 'torvalds', score: 100 });
     });
   });
@@ -104,7 +105,11 @@ describe('GithubController', () => {
         publicRepos: 50,
       });
 
-      const result = await controller.getProfile('gaearon', { refresh: true }, undefined);
+      const result = await controller.getProfile(
+        'gaearon',
+        { refresh: true },
+        undefined,
+      );
 
       expect(githubServiceMock.getUserProfileCached).toHaveBeenCalledWith(
         'gaearon',
@@ -121,7 +126,12 @@ describe('GithubController', () => {
         repos: [{ name: 'repo-1' }],
       });
 
-      const result = await controller.getRepos('octocat', { force: false }, '15', undefined);
+      const result = await controller.getRepos(
+        'octocat',
+        { force: false },
+        '15',
+        undefined,
+      );
 
       expect(githubServiceMock.getUserReposCached).toHaveBeenCalledWith(
         'octocat',
@@ -139,7 +149,12 @@ describe('GithubController', () => {
         events: [{ type: 'PushEvent' }],
       });
 
-      const result = await controller.getEvents('octocat', { force: false }, '20', undefined);
+      const result = await controller.getEvents(
+        'octocat',
+        { force: false },
+        '20',
+        undefined,
+      );
 
       expect(githubServiceMock.getUserEventsCached).toHaveBeenCalledWith(
         'octocat',
@@ -160,7 +175,9 @@ describe('GithubController', () => {
 
       const result = await controller.invalidateCache('torvalds');
 
-      expect(githubServiceMock.invalidateUserCache).toHaveBeenCalledWith('torvalds');
+      expect(githubServiceMock.invalidateUserCache).toHaveBeenCalledWith(
+        'torvalds',
+      );
       expect(result).toEqual({ invalidated: true, username: 'torvalds' });
     });
   });
@@ -172,9 +189,15 @@ describe('GithubController', () => {
         username: 'torvalds',
       });
 
-      const result = await controller.syncUser({ username: 'torvalds' }, 'Bearer token_123');
+      const result = await controller.syncUser(
+        { username: 'torvalds' },
+        'Bearer token_123',
+      );
 
-      expect(githubServiceMock.syncUser).toHaveBeenCalledWith('torvalds', 'token_123');
+      expect(githubServiceMock.syncUser).toHaveBeenCalledWith(
+        'torvalds',
+        'token_123',
+      );
       expect(result).toEqual({ synced: true, username: 'torvalds' });
     });
   });
@@ -183,17 +206,68 @@ describe('GithubController', () => {
     const header = async (payload: Record<string, unknown>) => {
       githubServiceMock.getUserProfileCached.mockResolvedValueOnce(payload);
       const res = { setHeader: jest.fn() };
-      await controller.getProfile('octocat', {} as any, undefined, res as any);
+      await controller.getProfile('octocat', {}, undefined, res as any);
       return res.setHeader;
     };
 
     it('sets STALE-FALLBACK for stale responses', async () => {
-      expect(await header({ cached: false, stale: true })).toHaveBeenCalledWith('x-cache', 'STALE-FALLBACK');
+      expect(await header({ cached: false, stale: true })).toHaveBeenCalledWith(
+        'x-cache',
+        'STALE-FALLBACK',
+      );
     });
 
     it('sets HIT for fresh cache hits and MISS for upstream fetches', async () => {
-      expect(await header({ cached: true })).toHaveBeenCalledWith('x-cache', 'HIT');
-      expect(await header({ cached: false })).toHaveBeenCalledWith('x-cache', 'MISS');
+      expect(await header({ cached: true })).toHaveBeenCalledWith(
+        'x-cache',
+        'HIT',
+      );
+      expect(await header({ cached: false })).toHaveBeenCalledWith(
+        'x-cache',
+        'MISS',
+      );
+    });
+  });
+
+  describe('verifyCommitSignature', () => {
+    it('rejects malformed payloads via VerifyCommitSignatureDto ValidationPipe', async () => {
+      const pipe = new ValidationPipe({
+        whitelist: true,
+        transform: true,
+        forbidNonWhitelisted: true,
+      });
+
+      await expect(
+        pipe.transform(
+          { sha: '', message: 'test', unknownField: true },
+          { type: 'body', metatype: VerifyCommitSignatureDto },
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      const validPayload = (await pipe.transform(
+        {
+          sha: 'abc123',
+          tree: 'def456',
+          parents: ['000111'],
+          author: {
+            name: 'Ada Lovelace',
+            email: 'ada@example.com',
+            date: '2026-12-16T10:00:00Z',
+          },
+          committer: {
+            name: 'Ada Lovelace',
+            email: 'ada@example.com',
+            date: '2026-12-16T10:00:00Z',
+          },
+          message: 'feat: verify commit',
+        },
+        { type: 'body', metatype: VerifyCommitSignatureDto },
+      )) as VerifyCommitSignatureDto;
+
+      expect(validPayload).toBeInstanceOf(VerifyCommitSignatureDto);
+      await expect(
+        controller.verifyCommitSignature(validPayload),
+      ).resolves.toBeUndefined();
     });
   });
 });
