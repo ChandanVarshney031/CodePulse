@@ -127,8 +127,9 @@ export default function SignupPage() {
 
       toast.success("Account created successfully!");
       setCurrentStep(2);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create account");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to create account";
+      toast.error(message);
     } finally {
       setIsLoading(false);
     }
@@ -149,8 +150,9 @@ export default function SignupPage() {
         toast.error(error.message);
         setIsGithubLoading(false);
       }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to authorize GitHub");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to authorize GitHub";
+      toast.error(message);
       setIsGithubLoading(false);
     }
   };

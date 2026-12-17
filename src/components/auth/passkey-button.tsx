@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { KeyRound, Shield, CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
+import { KeyRound, CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
 
 interface PasskeyButtonProps {
-  onSuccess?: (credential: any) => void;
+  onSuccess?: (credential: Credential) => void;
   onError?: (err: Error) => void;
   className?: string;
   label?: string;
@@ -50,10 +50,11 @@ export const PasskeyButton: React.FC<PasskeyButtonProps> = ({
         setStatusMessage('Hardware passkey verified');
         onSuccess?.(credential);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const error = err instanceof Error ? err : new Error('Passkey ceremony aborted');
       setStatus('error');
-      setStatusMessage(err.message || 'Passkey ceremony aborted');
-      onError?.(err);
+      setStatusMessage(error.message || 'Passkey ceremony aborted');
+      onError?.(error);
     } finally {
       setLoading(false);
     }
