@@ -6,6 +6,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createHash } from 'crypto';
 import Redis from 'ioredis';
 
 export interface RateLimitResult {
@@ -34,6 +35,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name);
   private client: Redis | null = null;
   private isConnected = false;
+  private readonly luaShaCache = new Map<string, string>();
 
   // In-memory fallback stores when Redis is unavailable
   private memoryTokenBuckets: Map<
@@ -152,6 +154,50 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return { allowed, remaining, window_sec, retry_after }
   `;
 
+  /**
+   * Atomic Lua script for Distributed Lock release.
+   * KEYS[1]: lock key
+   * ARGV[1]: owner fencing token
+   */
+  public static readonly RELEASE_LOCK_LUA = `
+    if redis.call("get", KEYS[1]) == ARGV[1] then
+      return redis.call("del", KEYS[1])
+    else
+      return 0
+    end
+  `;
+
+  private async evalLuaSha(
+    script: string,
+    numKeys: number,
+    ...args: Array<string | number>
+  ): Promise<unknown> {
+    if (!this.client) {
+      throw new Error('Redis client is not initialized');
+    }
+
+    let sha = this.luaShaCache.get(script);
+    if (!sha) {
+      sha = createHash('sha1').update(script).digest('hex');
+      this.luaShaCache.set(script, sha);
+    }
+
+    try {
+      return await this.client.evalsha(sha, numKeys, ...args);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('NOSCRIPT')) {
+        const loadedSha = await this.client.script('LOAD', script);
+        if (typeof loadedSha === 'string' && loadedSha.length > 0) {
+          sha = loadedSha;
+          this.luaShaCache.set(script, loadedSha);
+        }
+        return await this.client.evalsha(sha, numKeys, ...args);
+      }
+      throw err;
+    }
+  }
+
   constructor(@Optional() private readonly configService?: ConfigService) {}
 
   async onModuleInit(): Promise<void> {
@@ -254,7 +300,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
     if (this.client && this.isConnected) {
       try {
-        const rawRes: any = await this.client.eval(
+        const rawRes = await this.evalLuaSha(
           RedisService.TOKEN_BUCKET_LUA,
           1,
           redisKey,
@@ -303,7 +349,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
     if (this.client && this.isConnected) {
       try {
-        const rawRes: any = await this.client.eval(
+        const rawRes = await this.evalLuaSha(
           RedisService.SLIDING_WINDOW_LUA,
           1,
           redisKey,
@@ -1060,14 +1106,12 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     const fullKey = `lock:${lockKey}`;
     if (this.client && this.isConnected) {
       try {
-        const lua = `
-          if redis.call("get", KEYS[1]) == ARGV[1] then
-            return redis.call("del", KEYS[1])
-          else
-            return 0
-          end
-        `;
-        const deleted = await this.client.eval(lua, 1, fullKey, ownerToken);
+        const deleted = await this.evalLuaSha(
+          RedisService.RELEASE_LOCK_LUA,
+          1,
+          fullKey,
+          ownerToken,
+        );
         return Number(deleted) === 1;
       } catch (err: any) {
         this.logger.debug(`Redis lock release failed, using in-memory lock: ${err.message}`);
