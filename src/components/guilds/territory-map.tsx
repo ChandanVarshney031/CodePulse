@@ -1,19 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
 import {
   Map,
   Shield,
   Swords,
-  Flame,
-  Crown,
   Zap,
   Crosshair,
   Radio,
-  Timer,
-  ChevronRight,
-  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";

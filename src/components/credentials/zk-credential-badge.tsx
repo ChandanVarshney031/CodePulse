@@ -7,17 +7,11 @@ import {
   Lock,
   EyeOff,
   Copy,
-  ExternalLink,
   Code2,
   Sparkles,
   Award,
-  Layers,
-  ChevronRight,
   RefreshCw,
-  X,
-  FileCode,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {

@@ -1,23 +1,16 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion } from "motion/react";
 import { HorizontalScrollContainer } from "@/components/ui/horizontal-scroll-container";
 import {
   Code2,
   GitCommit,
   GitPullRequest,
-  Trophy,
   Flame,
   Calendar,
-  Layers,
-  Sparkles,
-  TrendingUp,
   Share2,
-  CheckCircle2,
-  Filter,
   BarChart2,
-  ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";

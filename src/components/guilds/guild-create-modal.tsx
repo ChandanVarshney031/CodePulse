@@ -1,27 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion } from "motion/react";
 import {
   Shield,
   Crown,
   Flame,
   Swords,
   Terminal,
-  Sparkles,
   Users,
   ChevronRight,
   ChevronLeft,
-  Check,
   Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 

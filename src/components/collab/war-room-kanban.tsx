@@ -3,18 +3,10 @@
 import React, { useState, useCallback } from "react";
 import {
   Kanban,
-  Plus,
-  MoveRight,
-  MoreVertical,
-  AlertCircle,
-  Clock,
-  CheckCircle2,
   Users,
-  Flame,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "sonner";
 
 export interface KanbanTask {
