@@ -129,12 +129,13 @@ export class TwoFactorDisableDto {
 
 export class RefreshTokenDto {
   @ApiProperty({
-    description: 'Rotating refresh token to exchange for new access & refresh tokens',
+    required: false,
+    description: 'Rotating refresh token (fallback when not supplied via httpOnly cookie)',
     example: 'd9b7f6c3a1e24567...',
   })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  refreshToken: string;
+  refreshToken?: string;
 
   @ApiProperty({
     required: false,

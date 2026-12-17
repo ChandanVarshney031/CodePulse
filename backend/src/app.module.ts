@@ -67,6 +67,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import { CustomThrottlerGuard } from './common/guards/custom-throttler.guard';
+import { CookieCsrfGuard } from './common/guards/cookie-csrf.guard';
 import { TokenBucketRateLimitGuard } from './common/guards/token-bucket-rate-limit.guard';
 import { GuardsModule } from './common/guards/guards.module';
 import { SystemMetricsService } from './common/services/system-metrics.service';
@@ -188,6 +189,10 @@ import { VaultModule } from './common/vault/vault.module';
     {
       provide: APP_GUARD,
       useClass: CustomThrottlerGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: CookieCsrfGuard,
     },
   ],
 })

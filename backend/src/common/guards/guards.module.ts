@@ -7,6 +7,7 @@ import { PowChallengeGuard } from './pow-challenge.guard';
 import { OpaEngineService } from './opa-engine.service';
 import { OpaPolicyGuard } from './opa-policy.guard';
 import { CsrfGuard } from './csrf.guard';
+import { CookieCsrfGuard } from './cookie-csrf.guard';
 import { RbacGuard } from './rbac.guard';
 import { OpaService } from '../../modules/sec/opa.service';
 
@@ -26,6 +27,7 @@ import { AuthGuard } from './auth.guard';
     OpaEngineService,
     OpaPolicyGuard,
     CsrfGuard,
+    CookieCsrfGuard,
     RbacGuard,
     OpaService,
 
@@ -43,6 +45,7 @@ import { AuthGuard } from './auth.guard';
     OpaEngineService,
     OpaPolicyGuard,
     CsrfGuard,
+    CookieCsrfGuard,
     RbacGuard,
     OpaService,
 

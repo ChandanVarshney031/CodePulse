@@ -21,7 +21,7 @@ import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiClient, extractData } from "@/lib/api-client";
-import { saveAuthToken } from "@/hooks/api/use-auth";
+import { markAuthSession } from "@/hooks/api/use-auth";
 import { ForgotPasswordModal } from "@/components/modals/forgot-password-modal";
 
 const loginSchema = z.object({
@@ -68,9 +68,9 @@ function LoginForm() {
         // Attempt backend login as fallback
         try {
           const response = await apiClient.post("/auth/login", data);
-          const result = extractData<{ accessToken: string }>(response);
-          if (result?.accessToken) {
-            saveAuthToken(result.accessToken);
+          const result = extractData<{ authenticated?: boolean; user?: unknown; accessToken?: string }>(response);
+          if (result?.authenticated || result?.user || result?.accessToken) {
+            markAuthSession();
             await queryClient.invalidateQueries({
               queryKey: ["auth", "current-user"],
             });
@@ -89,9 +89,9 @@ function LoginForm() {
       // Also sync token with backend if available
       try {
         const response = await apiClient.post("/auth/login", data);
-        const result = extractData<{ accessToken: string }>(response);
-        if (result?.accessToken) {
-          saveAuthToken(result.accessToken);
+        const result = extractData<{ authenticated?: boolean; user?: unknown; accessToken?: string }>(response);
+        if (result?.authenticated || result?.user || result?.accessToken) {
+          markAuthSession();
         }
       } catch {
         // Ignore backend sync failure if Supabase succeeded

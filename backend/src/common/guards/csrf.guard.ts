@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
+import { isAllowedHttpOrigin } from '../config/http-cors';
 import { SKIP_CSRF_KEY } from '../decorators/skip-csrf.decorator';
 import {
   DEFAULT_CSRF_SECRET,
@@ -63,7 +64,10 @@ export class CsrfGuard implements CanActivate {
     }
 
     // 3. Verify that cross-origin form submissions or requests are rejected
-    const isOriginValid = validateRequestOrigin(req, this.allowedOrigins);
+    const originHeader = req.headers?.origin;
+    const isOriginValid =
+      validateRequestOrigin(req, this.allowedOrigins) ||
+      (typeof originHeader === 'string' && isAllowedHttpOrigin(originHeader));
     if (!isOriginValid) {
       throw new ForbiddenException(
         'Cross-origin request rejected by CSRF defense',
