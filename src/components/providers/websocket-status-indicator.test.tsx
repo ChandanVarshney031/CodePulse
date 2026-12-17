@@ -32,9 +32,16 @@ describe("WebSocketStatusIndicator - Ping Latency & Signal Bars", () => {
     expect(signalBars).toHaveAttribute("title", "Signal quality: Excellent (20ms)");
   });
 
-  it("renders correct title and label for high ping latency", () => {
-    render(<WebSocketStatusIndicator simulatedPing={195} />);
+  it("renders correct title and label for high ping latency and updates immediately when simulatedPing changes", () => {
+    const { rerender } = render(<WebSocketStatusIndicator simulatedPing={20} />);
+    expect(screen.getByTestId("signal-bars")).toHaveAttribute(
+      "title",
+      "Signal quality: Excellent (20ms)"
+    );
+
+    rerender(<WebSocketStatusIndicator simulatedPing={195} />);
     const signalBars = screen.getByTestId("signal-bars");
     expect(signalBars).toHaveAttribute("title", "Signal quality: Poor (195ms)");
+    expect(screen.getByText("195ms")).toBeInTheDocument();
   });
 });

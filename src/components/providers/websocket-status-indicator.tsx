@@ -21,21 +21,17 @@ export function WebSocketStatusIndicator({
   simulatedPing,
 }: WebSocketStatusIndicatorProps = {}) {
   const { status, attempt, retry } = useBattleSocketStatus();
-  const [livePing, setLivePing] = useState<number>(simulatedPing ?? 28);
+  const [polledPing, setPolledPing] = useState<number>(28);
+  const livePing = simulatedPing ?? polledPing;
 
   // Periodically update ping with subtle realistic jitter when connected
   useEffect(() => {
-    if (simulatedPing !== undefined) {
-      setLivePing(simulatedPing);
-      return;
-    }
-
-    if (status !== "connected") return;
+    if (simulatedPing !== undefined || status !== "connected") return;
 
     const interval = setInterval(() => {
       // Realistic low-jitter latency fluctuation (24ms - 38ms)
       const jitter = Math.floor(Math.random() * 9) - 4;
-      setLivePing((prev) => Math.max(12, Math.min(85, prev + jitter)));
+      setPolledPing((prev) => Math.max(12, Math.min(85, prev + jitter)));
     }, 4000);
 
     return () => clearInterval(interval);
