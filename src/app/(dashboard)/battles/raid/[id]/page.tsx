@@ -128,12 +128,14 @@ export default function CooperativeRaidBossPage() {
     ],
   });
 
-  const [codeDraft, setCodeDraft] = useState<string>(PHASE_METADATA[1].starterCode);
+  const [codeDraftByPhase, setCodeDraftByPhase] = useState<
+    Partial<Record<1 | 2 | 3, string>>
+  >({});
   const [isShaking, setIsShaking] = useState<boolean>(false);
 
-  useEffect(() => {
-    setCodeDraft(PHASE_METADATA[raid.currentPhase].starterCode);
-  }, [raid.currentPhase]);
+  const codeDraft =
+    codeDraftByPhase[raid.currentPhase] ??
+    PHASE_METADATA[raid.currentPhase].starterCode;
 
   useEffect(() => {
     if (raid.status !== "ACTIVE") return;
@@ -349,7 +351,12 @@ export default function CooperativeRaidBossPage() {
           <textarea
             aria-label="Raid Refactoring Patch Editor"
             value={codeDraft}
-            onChange={(e) => setCodeDraft(e.target.value)}
+            onChange={(e) =>
+              setCodeDraftByPhase((prev) => ({
+                ...prev,
+                [raid.currentPhase]: e.target.value,
+              }))
+            }
             rows={8}
             className="w-full rounded-xl border border-zinc-800 bg-zinc-900 p-3 font-mono text-xs text-emerald-300 focus:border-indigo-500 focus:outline-none"
           />

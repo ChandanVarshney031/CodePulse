@@ -22,6 +22,10 @@ describe("CooperativeRaidBossPage (Multi-Phase 4-Player Boss Raid UI)", () => {
     fireEvent.click(strikeBtn);
     expect(screen.getByTestId("raid-shield-readout").textContent).toContain("0 / 250,000");
     expect(screen.getByText(/Phase II: Collapse Asymptotic Complexity/i)).toBeDefined();
+    expect(
+      (screen.getByLabelText("Raid Refactoring Patch Editor") as HTMLTextAreaElement)
+        .value
+    ).toContain("countUniquePairs");
 
     // Strike 2: Deals 650,000 core damage -> advances to Phase 3
     fireEvent.click(strikeBtn);
