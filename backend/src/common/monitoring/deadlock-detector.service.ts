@@ -342,7 +342,7 @@ export class DeadlockDetectorService implements OnModuleInit, OnModuleDestroy {
     return {
       queryLockContention: async () => {
         try {
-          const sql = `
+          const rawResults = await this.prisma.$queryRaw`
             SELECT 
               blocked_locks.pid AS "blockedPid",
               blocking_locks.pid AS "blockingPid",
@@ -369,8 +369,6 @@ export class DeadlockDetectorService implements OnModuleInit, OnModuleDestroy {
             JOIN pg_catalog.pg_stat_activity blocking_activity ON blocking_activity.pid = blocking_locks.pid
             WHERE NOT blocked_locks.granted;
           `;
-
-          const rawResults = await this.prisma.$queryRawUnsafe(sql);
 
           if (!Array.isArray(rawResults)) {
             return [];
@@ -409,10 +407,11 @@ export class DeadlockDetectorService implements OnModuleInit, OnModuleDestroy {
         }
       },
       terminateBackendProcess: async (pid: number) => {
+        if (!Number.isInteger(pid) || pid <= 0) {
+          return false;
+        }
         try {
-          await this.prisma.$executeRawUnsafe(
-            `SELECT pg_terminate_backend(${pid});`,
-          );
+          await this.prisma.$queryRaw`SELECT pg_terminate_backend(${pid});`;
           return true;
         } catch {
           return false;

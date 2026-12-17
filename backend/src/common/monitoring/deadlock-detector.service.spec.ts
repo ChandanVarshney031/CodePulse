@@ -12,8 +12,8 @@ describe('DeadlockDetectorService', () => {
 
   beforeEach(async () => {
     mockPrisma = {
-      $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-      $executeRawUnsafe: jest.fn().mockResolvedValue(1),
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      $executeRaw: jest.fn().mockResolvedValue(1),
     } as unknown as jest.Mocked<PrismaService>;
 
     const module: TestingModule = await Test.createTestingModule({
@@ -182,5 +182,43 @@ describe('DeadlockDetectorService', () => {
     const result = await service.detectAndResolveDeadlocks();
     expect(result.cyclesResolvedCount).toBe(0);
     expect(terminateSpy).not.toHaveBeenCalled();
+  });
+
+  it('uses parameterized $queryRaw in default Prisma adapter for lock contention and PID termination (#7935)', async () => {
+    const queryRaw = jest
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          blockedPid: 101,
+          blockingPid: 102,
+          blockedQuery: 'UPDATE battles SET status = $1',
+          blockingQuery: 'UPDATE battles SET status = $2',
+          blockedDurationMs: 500,
+          tableName: 'battles',
+          lockType: 'tuple',
+          mode: 'ExclusiveLock',
+        },
+        {
+          blockedPid: 102,
+          blockingPid: 101,
+          blockedQuery: 'VACUUM FULL battles',
+          blockingQuery: 'UPDATE battles SET status = $1',
+          blockedDurationMs: 600,
+          tableName: 'battles',
+          lockType: 'tuple',
+          mode: 'ExclusiveLock',
+        },
+      ])
+      .mockResolvedValueOnce([{ pg_terminate_backend: true }]);
+
+    const detector = new DeadlockDetectorService({
+      $queryRaw: queryRaw,
+    } as unknown as PrismaService);
+
+    const report = await detector.detectAndResolveDeadlocks();
+    expect(report.cycles).toHaveLength(1);
+    expect(report.cyclesResolvedCount).toBe(1);
+    expect(queryRaw).toHaveBeenCalledTimes(2);
+    expect(queryRaw.mock.calls[1].slice(1)).toEqual([102]);
   });
 });
