@@ -32,6 +32,12 @@ const ACTION_REQUIRED_PERMISSION: Record<PluginRpcAction, PluginPermission> = {
   'editor.writeBuffer': 'editor-write',
 };
 
+function asPayloadRecord(payload: unknown): Record<string, unknown> {
+  return typeof payload === 'object' && payload !== null && !Array.isArray(payload)
+    ? (payload as Record<string, unknown>)
+    : {};
+}
+
 export class PluginSandboxBridge {
   private readonly pluginStore = new Map<string, Record<string, unknown>>();
   private readonly notifications: Array<{ pluginId: string; message: string }> = [];
@@ -115,27 +121,28 @@ export class PluginSandboxBridge {
     try {
       switch (msg.action) {
         case 'storage.get': {
-          const key = String((msg.payload as any)?.key ?? '');
+          const key = String(asPayloadRecord(msg.payload).key ?? '');
           const bucket = this.pluginStore.get(this.manifest.id) ?? {};
           return { rpcId: msg.rpcId, ok: true, data: bucket[key] ?? null };
         }
         case 'storage.set': {
-          const key = String((msg.payload as any)?.key ?? '');
-          const value = (msg.payload as any)?.value ?? null;
+          const payload = asPayloadRecord(msg.payload);
+          const key = String(payload.key ?? '');
+          const value = payload.value ?? null;
           const bucket = this.pluginStore.get(this.manifest.id) ?? {};
           bucket[key] = value;
           this.pluginStore.set(this.manifest.id, bucket);
           return { rpcId: msg.rpcId, ok: true, data: { stored: true, key } };
         }
         case 'network.fetch': {
-          const url = String((msg.payload as any)?.url ?? '');
+          const url = String(asPayloadRecord(msg.payload).url ?? '');
           if (!url.startsWith('https://') && !url.startsWith('http://')) {
             return { rpcId: msg.rpcId, ok: false, error: 'Invalid URL protocol.' };
           }
           return { rpcId: msg.rpcId, ok: true, data: { url, status: 200, proxied: true } };
         }
         case 'notifications.notify': {
-          const message = String((msg.payload as any)?.message ?? '');
+          const message = String(asPayloadRecord(msg.payload).message ?? '');
           this.notifications.push({ pluginId: this.manifest.id, message });
           return { rpcId: msg.rpcId, ok: true, data: { delivered: true } };
         }
@@ -143,18 +150,19 @@ export class PluginSandboxBridge {
           return { rpcId: msg.rpcId, ok: true, data: { content: this.editorBuffer } };
         }
         case 'editor.writeBuffer': {
-          const nextContent = String((msg.payload as any)?.content ?? '');
+          const nextContent = String(asPayloadRecord(msg.payload).content ?? '');
           this.editorBuffer = nextContent;
           return { rpcId: msg.rpcId, ok: true, data: { bytesWritten: nextContent.length } };
         }
         default:
           return { rpcId: msg.rpcId, ok: false, error: 'Unsupported RPC action.' };
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : 'unknown error';
       return {
         rpcId: msg.rpcId,
         ok: false,
-        error: `Sandbox caught plugin runtime error: ${err?.message ?? 'unknown error'}`,
+        error: `Sandbox caught plugin runtime error: ${errorMessage}`,
       };
     }
   }
