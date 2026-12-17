@@ -9,6 +9,7 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 import {
   CasterStudioService,
   CameraActivePlayer,
@@ -19,9 +20,7 @@ import {
 } from './caster-studio.service';
 
 @WebSocketGateway({
-  cors: {
-    origin: '*',
-  },
+  cors: WS_CORS_OPTIONS,
   namespace: '/caster-studio',
 })
 export class CasterStudioGateway implements OnGatewayConnection, OnGatewayDisconnect {

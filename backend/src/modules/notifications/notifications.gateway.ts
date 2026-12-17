@@ -1,17 +1,21 @@
 import {
   WebSocketGateway,
   WebSocketServer,
-  SubscribeMessage,
   OnGatewayConnection,
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 
 export interface RealtimeNotification {
   id: string;
   userId: string;
-  type: 'BATTLE_INVITE' | 'NEW_FOLLOWER' | 'ACHIEVEMENT_UNLOCKED' | 'STREAK_WARNING';
+  type:
+    | 'BATTLE_INVITE'
+    | 'NEW_FOLLOWER'
+    | 'ACHIEVEMENT_UNLOCKED'
+    | 'STREAK_WARNING';
   title: string;
   message: string;
   createdAt: string;
@@ -19,10 +23,12 @@ export interface RealtimeNotification {
 }
 
 @WebSocketGateway({
-  cors: { origin: '*' },
+  cors: WS_CORS_OPTIONS,
   namespace: '/notifications',
 })
-export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class NotificationsGateway
+  implements OnGatewayConnection, OnGatewayDisconnect
+{
   @WebSocketServer()
   server: Server;
 
@@ -40,7 +46,7 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
 
   handleDisconnect(client: Socket) {
     for (const [userId, sockets] of this.userSockets.entries()) {
-      const filtered = sockets.filter(id => id !== client.id);
+      const filtered = sockets.filter((id) => id !== client.id);
       if (filtered.length > 0) {
         this.userSockets.set(userId, filtered);
       } else {

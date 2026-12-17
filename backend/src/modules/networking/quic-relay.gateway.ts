@@ -9,15 +9,15 @@ import {
 } from '@nestjs/websockets';
 import { Logger } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 
 @WebSocketGateway({
   namespace: '/quic-relay',
-  cors: {
-    origin: '*',
-    credentials: true,
-  },
+  cors: WS_CORS_OPTIONS,
 })
-export class QuicRelayGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class QuicRelayGateway
+  implements OnGatewayConnection, OnGatewayDisconnect
+{
   private readonly logger = new Logger(QuicRelayGateway.name);
 
   @WebSocketServer()
@@ -34,7 +34,8 @@ export class QuicRelayGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('quic:datagram')
   handleDatagram(
     @ConnectedSocket() client: Socket,
-    @MessageBody() payload: { battleId: string; frameId: number; keystroke: string },
+    @MessageBody()
+    payload: { battleId: string; frameId: number; keystroke: string },
   ) {
     // Broadcast datagram frame with sub-millisecond overhead
     client.to(payload.battleId).emit('quic:datagram:relay', payload);
