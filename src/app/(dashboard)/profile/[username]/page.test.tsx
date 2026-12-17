@@ -165,4 +165,31 @@ describe("PublicProfilePage hook order and follower count state", () => {
     expect(screen.getByText("Bob Dev")).toBeInTheDocument();
     expect(screen.getByText("25")).toBeInTheDocument();
   });
+
+  it("coalesces missing overall rating to 0 and renders contribution heatmap safely (#7835)", () => {
+    const charlieParams = makeFulfilledPromise({ username: "charlie" });
+    mockUsePublicUserProfile.mockReturnValue({
+      isLoading: false,
+      data: {
+        id: "u3",
+        username: "charlie",
+        name: "Charlie Dev",
+        stats: {
+          followers: 5,
+          contributionData: [{ date: "2026-12-01", count: 4, level: 2 }],
+        },
+        rating: { tier: "Bronze" },
+      },
+    });
+
+    render(
+      <Suspense fallback={<div>loading-fallback</div>}>
+        <PublicProfilePage params={charlieParams} />
+      </Suspense>
+    );
+
+    expect(screen.getByText("Charlie Dev")).toBeInTheDocument();
+    expect(screen.getByTestId("contribution-heatmap")).toBeInTheDocument();
+    expect(screen.getAllByText("0").length).toBeGreaterThan(0);
+  });
 });

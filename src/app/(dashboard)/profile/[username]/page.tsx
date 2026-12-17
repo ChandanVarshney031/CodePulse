@@ -15,6 +15,7 @@ import { FollowButton } from "@/components/profile/follow-button";
 import { GithubIcon } from "@/components/icons/github";
 import { TIER_COLORS } from "@/lib/constants";
 import { formatNumber } from "@/lib/utils";
+import type { ContributionDay, DeveloperStats } from "@/types";
 import {
   MapPin,
   Building,
@@ -156,7 +157,11 @@ export default function PublicProfilePage({
   };
 
   const displayLanguages = user.languages || [];
-  const contributionData = user.stats?.contributionData || [];
+  const statsWithContributions = user.stats as
+    | (Partial<DeveloperStats> & { contributionData?: ContributionDay[] })
+    | undefined;
+  const contributionData: ContributionDay[] =
+    statsWithContributions?.contributionData ?? [];
   const isMe = currentUser?.username?.toLowerCase() === user.username?.toLowerCase();
   const displayedFollowers =
     followersOverride?.username === user.username ? followersOverride.count : stats.followers || 0;
@@ -234,7 +239,7 @@ export default function PublicProfilePage({
           <div className="flex flex-col items-center md:items-end gap-5 w-full md:w-auto">
             <div className="text-center md:text-right">
               <div className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-white/90 to-sky-400 font-mono">
-                <AnimatedCounter value={rating.overall} decimals={0} />
+                <AnimatedCounter value={rating.overall ?? 0} decimals={0} />
               </div>
               <div className="text-xs uppercase tracking-wider text-muted-foreground mt-1 font-semibold">
                 Developer Rating Score
