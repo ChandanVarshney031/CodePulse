@@ -108,4 +108,94 @@ describe('DistributedTransactionCoordinator (2PC Distributed Payouts)', () => {
     expect(result.phase).toBe('ABORTED');
     expect(result.error).toContain('timed out');
   });
+
+  it('clears the prepare timeout timer when transaction completes early', async () => {
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+    const fastParticipant: TwoPhaseParticipant = {
+      name: 'FastParticipant',
+      prepare: vi.fn().mockResolvedValue(true),
+      commit: vi.fn().mockResolvedValue(undefined),
+      rollback: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const result = await coordinator.executeTransaction({
+      context: { amount: 10 },
+      participants: [fastParticipant],
+      timeoutMs: 30000,
+    });
+
+    expect(result.success).toBe(true);
+    expect(clearTimeoutSpy).toHaveBeenCalled();
+    clearTimeoutSpy.mockRestore();
+  });
+
+  it('rolls back a late-preparing participant that resolves after timeout', async () => {
+    const slowParticipant: TwoPhaseParticipant = {
+      name: 'LateParticipant',
+      prepare: vi.fn().mockImplementation(
+        () => new Promise((resolve) => setTimeout(() => resolve(true), 60))
+      ),
+      commit: vi.fn().mockResolvedValue(undefined),
+      rollback: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const result = await coordinator.executeTransaction({
+      context: { amount: 25 },
+      participants: [slowParticipant],
+      timeoutMs: 15,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.phase).toBe('ABORTED');
+
+    // Wait for the late prepare() to settle and trigger late rollback
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(slowParticipant.rollback).toHaveBeenCalledOnce();
+  });
+
+  it('surfaces rollback failures in TransactionResult and journal', async () => {
+    const p1: TwoPhaseParticipant = {
+      name: 'EscrowVault',
+      prepare: vi.fn().mockResolvedValue(true),
+      commit: vi.fn().mockResolvedValue(undefined),
+      rollback: vi.fn().mockRejectedValue(new Error('vault offline')),
+    };
+    const p2: TwoPhaseParticipant = {
+      name: 'FailingParticipant',
+      prepare: vi.fn().mockResolvedValue(false),
+      commit: vi.fn().mockResolvedValue(undefined),
+      rollback: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const result = await coordinator.executeTransaction({
+      context: { amount: 100 },
+      participants: [p1, p2],
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.phase).toBe('ABORTED');
+    expect(result.error).toContain('rollback failures');
+    expect(result.error).toContain('vault offline');
+  });
+
+  it('rejects empty or duplicate participant names and invalid timeoutMs', async () => {
+    await expect(
+      coordinator.executeTransaction({ context: {}, participants: [] })
+    ).rejects.toThrow('At least one participant is required');
+
+    const dup: TwoPhaseParticipant = {
+      name: 'Dup',
+      prepare: vi.fn().mockResolvedValue(true),
+      commit: vi.fn().mockResolvedValue(undefined),
+      rollback: vi.fn().mockResolvedValue(undefined),
+    };
+
+    await expect(
+      coordinator.executeTransaction({ context: {}, participants: [dup, dup] })
+    ).rejects.toThrow("Duplicate participant 'Dup'");
+
+    await expect(
+      coordinator.executeTransaction({ context: {}, participants: [dup], timeoutMs: -5 })
+    ).rejects.toThrow('timeoutMs must be a positive finite number');
+  });
 });
