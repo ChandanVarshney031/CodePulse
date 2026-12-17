@@ -6,7 +6,11 @@ import {
   Optional,
 } from '@nestjs/common';
 import axios, { AxiosInstance } from 'axios';
-import { defaultVaultConfig, VaultConfig } from '../../config/vault.config';
+import {
+  mergeVaultConfig,
+  resolveInitialJwtKey,
+  VaultConfig,
+} from '../../config/vault.config';
 
 export interface DynamicDatabaseCredential {
   username: string;
@@ -48,9 +52,7 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
 
   // JWT Secret rotation state
   private jwtState: JwtRotationState = {
-    currentKey:
-      process.env.JWT_SECRET ||
-      'dev-fallback-secret-codepulse-key-management-32b',
+    currentKey: resolveInitialJwtKey('VaultService'),
     previousKey: null,
     rotatedAt: null,
     dualKeyExpiresAt: null,
@@ -63,8 +65,8 @@ export class VaultService implements OnModuleInit, OnModuleDestroy {
   private retrievalTimestamps: number[] = [];
   private anomalySpikeCount = 0;
 
-  constructor(@Optional() customConfig?: any) {
-    this.config = { ...defaultVaultConfig, ...customConfig };
+  constructor(@Optional() customConfig?: Partial<VaultConfig>) {
+    this.config = mergeVaultConfig(customConfig);
     this.httpClient = axios.create({
       baseURL: this.config.endpoint.replace(/\/+$/, ''),
       timeout: 5000,

@@ -8,7 +8,11 @@ import {
 import axios, { AxiosInstance } from 'axios';
 import * as crypto from 'crypto';
 import * as jwt from 'jsonwebtoken';
-import { defaultVaultConfig, VaultConfig } from '../../config/vault.config';
+import {
+  mergeVaultConfig,
+  resolveInitialJwtKey,
+  VaultConfig,
+} from '../../config/vault.config';
 
 export interface DynamicDatabaseCredential {
   username: string;
@@ -73,9 +77,7 @@ export class VaultRotationService implements OnModuleInit, OnModuleDestroy {
 
   // JWT Dual-Key State (24-hour overlapping window)
   private jwtState: JwtDualKeyRotationState = {
-    currentKey:
-      process.env.JWT_SECRET ||
-      'codepulse-primary-jwt-secret-key-32b-prod',
+    currentKey: resolveInitialJwtKey('VaultRotationService'),
     previousKey: null,
     rotatedAt: null,
     dualKeyExpiresAt: null,
@@ -85,10 +87,10 @@ export class VaultRotationService implements OnModuleInit, OnModuleDestroy {
 
   // Third-party API Tokens
   private thirdPartyTokens: ThirdPartyTokens = {
-    githubToken: process.env.GITHUB_TOKEN || 'ghp_fallback_mock_token_123',
-    resendApiKey: process.env.RESEND_API_KEY || 're_fallback_mock_key_456',
-    s3AccessKeyId: process.env.AWS_ACCESS_KEY_ID || 'AKIA_FALLBACK_MOCK_789',
-    s3SecretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || 'fallback_s3_secret_012',
+    githubToken: process.env.GITHUB_TOKEN || '',
+    resendApiKey: process.env.RESEND_API_KEY || '',
+    s3AccessKeyId: process.env.AWS_ACCESS_KEY_ID || '',
+    s3SecretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || '',
     rotatedAt: new Date(),
     rotationCount: 0,
     source: 'fallback',
@@ -99,7 +101,7 @@ export class VaultRotationService implements OnModuleInit, OnModuleDestroy {
   private auditLogs: SecretAuditLog[] = [];
 
   constructor(@Optional() customConfig?: Partial<VaultConfig>) {
-    this.config = { ...defaultVaultConfig, ...customConfig };
+    this.config = mergeVaultConfig(customConfig);
     this.httpClient = axios.create({
       baseURL: this.config.endpoint.replace(/\/+$/, ''),
       timeout: 5000,
@@ -738,16 +740,22 @@ export class VaultRotationService implements OnModuleInit, OnModuleDestroy {
   }
 
   private getFallbackDatabaseCredentials(): DynamicDatabaseCredential {
-    const fallbackDbUrl = process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/codepulse';
-    let username = 'postgres';
-    let password = 'local-password';
+    const fallbackDbUrl = process.env.DATABASE_URL;
+    let username = process.env.DATABASE_USER || 'postgres';
+    let password =
+      process.env.DATABASE_PASSWORD ??
+      (process.env.NODE_ENV === 'test'
+        ? crypto.randomBytes(16).toString('hex')
+        : '');
 
-    try {
-      const url = new URL(fallbackDbUrl);
-      username = url.username || username;
-      password = url.password || password;
-    } catch {
-      // url parse failed, keep defaults
+    if (fallbackDbUrl) {
+      try {
+        const url = new URL(fallbackDbUrl);
+        username = url.username || username;
+        password = url.password || password;
+      } catch {
+        // url parse failed, keep resolved credentials
+      }
     }
 
     return {
@@ -762,7 +770,11 @@ export class VaultRotationService implements OnModuleInit, OnModuleDestroy {
   }
 
   private getFallbackRedisCredentials(): DynamicRedisCredential {
-    const password = process.env.REDIS_PASSWORD || 'local-redis-pass';
+    const password =
+      process.env.REDIS_PASSWORD ??
+      (process.env.NODE_ENV === 'test'
+        ? crypto.randomBytes(16).toString('hex')
+        : '');
     return {
       password,
       leaseId: `local-fallback-redis-${Date.now()}`,
