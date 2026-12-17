@@ -130,4 +130,15 @@ describe("LeaderboardPage FollowButton race condition and error rollback", () =>
     expect(screen.getByText("Follow")).toBeInTheDocument();
     expect(screen.getByText("10 followers")).toBeInTheDocument();
   });
+
+  it("exposes accessible dialog semantics and closes on Escape", () => {
+    openDeveloperModal();
+
+    const dialog = screen.getByRole("dialog", { name: "Bob Developer" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(screen.getByRole("button", { name: "Close modal" })).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });

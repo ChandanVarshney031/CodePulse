@@ -166,6 +166,30 @@ export default function LeaderboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedUser, setSelectedUser] = useState<LeaderboardUser | null>(null);
+  const modalCloseRef = useRef<HTMLButtonElement | null>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!selectedUser) {
+      lastFocusedRef.current?.focus();
+      lastFocusedRef.current = null;
+      return;
+    }
+
+    lastFocusedRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    modalCloseRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setSelectedUser(null);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedUser]);
   
   // Infinite Scroll Hook
   const { ref, inView } = useInView();
@@ -399,8 +423,14 @@ export default function LeaderboardPage() {
 
       {/* Profile Modal with Quick Action Triggers */}
       {selectedUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setSelectedUser(null)}>
-          <motion.div 
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+          onClick={() => setSelectedUser(null)}
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="leaderboard-profile-modal-title"
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -409,6 +439,7 @@ export default function LeaderboardPage() {
           >
             {/* Modal Close Button */}
             <button
+              ref={modalCloseRef}
               type="button"
               onClick={() => setSelectedUser(null)}
               className="absolute top-4 right-4 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/70 border border-white/10 flex items-center justify-center text-white/70 hover:text-white transition-colors cursor-pointer"
@@ -432,7 +463,7 @@ export default function LeaderboardPage() {
             <div className="pt-16 p-6">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h2 className="text-2xl font-bold">{selectedUser.name || selectedUser.username}</h2>
+                  <h2 id="leaderboard-profile-modal-title" className="text-2xl font-bold">{selectedUser.name || selectedUser.username}</h2>
                   <div className="flex items-center gap-2 mt-1">
                     <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
                       <GithubIcon className="w-4 h-4" /> @{selectedUser.username}
