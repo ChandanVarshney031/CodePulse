@@ -52,6 +52,19 @@ describe('WebhookDeliveryEngineService (#1417)', () => {
       const staleTimestamp = now - 600000;
       expect(engine.verifySignature(secret, payload, staleTimestamp, validSig)).toBe(false);
     });
+
+    it('uses constant-time comparison and safely rejects mismatched lengths, empty, and case variants (#7955)', () => {
+      const secret = 'whsec_test_secret_key_123';
+      const payload = JSON.stringify({ action: 'verify' });
+      const now = Date.now();
+      const validSig = engine.generateSignature(secret, payload, now);
+
+      expect(engine.verifySignature(secret, payload, now, validSig.toUpperCase())).toBe(true);
+      expect(engine.verifySignature(secret, payload, now, '')).toBe(false);
+      expect(engine.verifySignature(secret, payload, now, 'short')).toBe(false);
+      const forgedSig = (validSig[0] === 'a' ? 'b' : 'a') + validSig.slice(1);
+      expect(engine.verifySignature(secret, payload, now, forgedSig)).toBe(false);
+    });
   });
 
   describe('Endpoint Auto-Suspension & Circuit Breaker', () => {

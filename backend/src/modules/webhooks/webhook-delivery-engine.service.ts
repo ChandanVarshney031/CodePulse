@@ -1,5 +1,5 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { createHmac, randomUUID } from 'crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { EndpointCircuitBreakerService } from './endpoint-circuit-breaker.service';
 
 export interface WebhookDeliveryRequest<T = any> {
@@ -95,8 +95,23 @@ export class WebhookDeliveryEngineService {
       return false;
     }
 
-    const expectedSignature = this.generateSignature(secret, payloadString, timestamp);
-    return expectedSignature.toLowerCase() === providedSignature.toLowerCase();
+    if (typeof providedSignature !== 'string' || !providedSignature) {
+      return false;
+    }
+
+    const expectedSignature = this.generateSignature(
+      secret,
+      payloadString,
+      timestamp,
+    );
+    const expectedBuf = Buffer.from(expectedSignature.toLowerCase(), 'utf8');
+    const providedBuf = Buffer.from(providedSignature.toLowerCase(), 'utf8');
+
+    if (expectedBuf.length !== providedBuf.length) {
+      return false;
+    }
+
+    return timingSafeEqual(expectedBuf, providedBuf);
   }
 
   /**
