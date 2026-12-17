@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import {
   Swords,
   Loader2,
@@ -103,6 +104,17 @@ export function MatchmakingQueueModal({
   const [countdown, setCountdown] = React.useState(5);
   const [matchedOpponent, setMatchedOpponent] =
     React.useState<MatchmakingPlayerProfile | null>(propOpponent ?? null);
+  const [prevModalOpen, setPrevModalOpen] = React.useState(isModalOpen);
+
+  if (isModalOpen !== prevModalOpen) {
+    setPrevModalOpen(isModalOpen);
+    if (!isModalOpen) {
+      setElapsedSeconds(0);
+      setCountdown(5);
+      setInternalStatus("searching");
+      setMatchedOpponent(null);
+    }
+  }
 
   const cancelButtonRef = React.useRef<HTMLButtonElement | null>(null);
 
@@ -184,13 +196,7 @@ export function MatchmakingQueueModal({
 
   // Manage queue timer and simulation when searching
   React.useEffect(() => {
-    if (!isModalOpen) {
-      setElapsedSeconds(0);
-      setCountdown(5);
-      setInternalStatus("searching");
-      setMatchedOpponent(null);
-      return;
-    }
+    if (!isModalOpen) return;
 
     if (currentStatus !== "searching") return;
 
@@ -375,9 +381,12 @@ export function MatchmakingQueueModal({
                 <div className="flex-1 flex flex-col items-center text-center">
                   <div className="relative size-12 sm:size-14 rounded-full border-2 border-primary overflow-hidden bg-muted">
                     {currentUser?.avatar ? (
-                      <img
+                      <Image
                         src={currentUser.avatar}
                         alt={currentUser.username || "You"}
+                        width={56}
+                        height={56}
+                        unoptimized
                         className="size-full object-cover"
                       />
                     ) : (
@@ -408,9 +417,12 @@ export function MatchmakingQueueModal({
                 <div className="flex-1 flex flex-col items-center text-center">
                   <div className="relative size-12 sm:size-14 rounded-full border-2 border-rose-500 overflow-hidden bg-muted">
                     {activeOpponent?.avatar ? (
-                      <img
+                      <Image
                         src={activeOpponent.avatar}
                         alt={activeOpponent.username}
+                        width={56}
+                        height={56}
+                        unoptimized
                         className="size-full object-cover"
                       />
                     ) : (
