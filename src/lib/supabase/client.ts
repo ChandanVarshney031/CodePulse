@@ -1,14 +1,8 @@
 import { createBrowserClient } from '@supabase/ssr';
+import { getSupabaseConfig } from './config';
 
 export function createClient() {
-  const supabaseUrl =
-    process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    'https://apoejsduhsbzychbxbek.supabase.co';
-
-  const supabaseAnonKey =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    'sb_publishable_QtysVGbRwhQ-I0IY1JClAQ_9qbFwmyd';
+  const { supabaseUrl, supabaseAnonKey } = getSupabaseConfig();
 
   return createBrowserClient(supabaseUrl, supabaseAnonKey);
 }
