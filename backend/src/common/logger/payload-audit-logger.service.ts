@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { PiiMaskerService } from './pii-masker.service';
 
@@ -40,7 +41,7 @@ export class PayloadAuditLoggerService {
     const { masked: maskedRes, stats: resStats } = this.piiMasker.maskPayload(responseBody);
 
     const entry: AuditLogEntry = {
-      auditId: `audit-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      auditId: `audit-${Date.now()}-${randomUUID()}`,
       timestamp: new Date(),
       method,
       route,

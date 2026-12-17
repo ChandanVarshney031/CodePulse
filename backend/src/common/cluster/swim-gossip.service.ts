@@ -1,3 +1,4 @@
+import { randomInt, randomUUID } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -44,7 +45,7 @@ export class SwimGossipService implements OnModuleInit, OnModuleDestroy {
     private readonly registry: NodeRegistryService,
     @Optional() config?: SwimConfig,
   ) {
-    this.localNodeId = config?.localNodeId ?? process.env.POD_NAME ?? `swim-node-${Math.random().toString(36).substring(2, 8)}`;
+    this.localNodeId = config?.localNodeId ?? process.env.POD_NAME ?? `swim-node-${randomUUID()}`;
     this.localAddress = config?.localAddress ?? '127.0.0.1';
     this.localPort = config?.localPort ?? 8000;
     this.probeIntervalMs = config?.probeIntervalMs ?? 1000;
@@ -93,7 +94,7 @@ export class SwimGossipService implements OnModuleInit, OnModuleDestroy {
     }
 
     // Select random peer
-    const targetIndex = Math.floor(Math.random() * alivePeers.length);
+    const targetIndex = randomInt(0, alivePeers.length);
     const target = alivePeers[targetIndex];
     this.probesCompleted++;
 
@@ -266,7 +267,7 @@ export class SwimGossipService implements OnModuleInit, OnModuleDestroy {
   private shuffleArray<T>(array: T[]): T[] {
     const copy = [...array];
     for (let i = copy.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = randomInt(0, i + 1);
       [copy[i], copy[j]] = [copy[j], copy[i]];
     }
     return copy;

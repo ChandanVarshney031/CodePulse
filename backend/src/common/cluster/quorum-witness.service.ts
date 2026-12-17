@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -47,7 +48,7 @@ export class QuorumWitnessService implements OnModuleDestroy {
     @Optional() private readonly redis?: RedisService,
     @Optional() config?: Partial<QuorumWitnessConfig>,
   ) {
-    this.nodeId = process.env.POD_NAME || `node-${Math.random().toString(36).substring(2, 9)}`;
+    this.nodeId = process.env.POD_NAME || `node-${randomUUID()}`;
     this.totalExpectedNodes = config?.totalExpectedNodes ?? 3;
     this.heartbeatIntervalMs = config?.heartbeatIntervalMs ?? 3000;
     this.nodeTtlSeconds = config?.nodeTtlSeconds ?? 10;

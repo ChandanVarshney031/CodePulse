@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -63,7 +64,7 @@ export class SplitBrainDetectorService implements OnModuleInit, OnModuleDestroy 
     @Optional() private readonly quorumWitness?: QuorumWitnessService,
     @Optional() config?: SplitBrainDetectorConfig,
   ) {
-    this.localNodeId = config?.localNodeId ?? process.env.POD_NAME ?? `pod-${Math.random().toString(36).substring(2, 8)}`;
+    this.localNodeId = config?.localNodeId ?? process.env.POD_NAME ?? `pod-${randomUUID()}`;
     this.localZone = config?.localZone ?? process.env.AVAILABILITY_ZONE ?? 'us-east-1a';
     this.heartbeatIntervalMs = config?.heartbeatIntervalMs ?? 300;
     this.heartbeatTimeoutMs = config?.heartbeatTimeoutMs ?? 1000;
