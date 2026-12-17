@@ -5,22 +5,38 @@ import {
   Get,
   Param,
   BadRequestException,
+  Req,
+  UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+} from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ZkpVerifierService } from './zkp-verifier.service';
 import { ZkSnarkVerifierService } from './zk-snark-verifier.service';
 import { PostQuantumService } from './post-quantum.service';
+import { VerifyGroth16ZkpDto } from './dto/zkp.dto';
 import {
   KemEncapsulateRequestDto,
   KemDecapsulateRequestDto,
   HybridSignRequestDto,
   HybridVerifyRequestDto,
 } from './dto/post-quantum.dto';
-import type { ZkProofSubmission } from './zk-snark-verifier.service';
 import type {
   ZkpVerificationRequest,
   ZkpVerificationResult,
 } from './zkp-verifier.service';
+
+interface AuthenticatedRequest {
+  user?: {
+    id?: string;
+    sub?: string;
+  };
+}
 
 @ApiTags('crypto')
 @Controller('crypto')
@@ -32,14 +48,29 @@ export class CryptoController {
   ) {}
 
   @Post('verify-zkp')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Verify Groth16 zk-SNARK proof and return cryptographically verifiable audit certificate',
+    summary:
+      'Verify Groth16 zk-SNARK proof and return cryptographically verifiable audit certificate',
   })
-  async verifyGroth16Zkp(@Body() payload: any) {
+  async verifyGroth16Zkp(
+    @Body() payload: VerifyGroth16ZkpDto,
+    @Req() req?: AuthenticatedRequest,
+  ) {
     if (!payload) {
       throw new BadRequestException('Request body is required');
     }
-    return this.zkSnarkService.verifyProof(payload);
+    const userId = req?.user?.id || req?.user?.sub || payload.userId;
+    if (!userId) {
+      throw new UnauthorizedException('Authenticated user is required');
+    }
+    return this.zkSnarkService.verifyProof({
+      userId,
+      challengeId: payload.challengeId,
+      proof: payload.proof,
+      publicSignals: payload.publicSignals,
+    });
   }
 
   @Post('verify-zkp-proof')
@@ -67,7 +98,9 @@ export class CryptoController {
   getVerificationKey(@Param('problemId') problemId: string) {
     const vk = this.zkpService.getVerificationKey(problemId);
     if (!vk) {
-      throw new BadRequestException(`No verification key found for ${problemId}`);
+      throw new BadRequestException(
+        `No verification key found for ${problemId}`,
+      );
     }
     return vk;
   }
@@ -79,14 +112,18 @@ export class CryptoController {
   }
 
   @Post('pqc/kem/encapsulate')
-  @ApiOperation({ summary: 'Encapsulate 256-bit shared secret using ML-KEM-768' })
+  @ApiOperation({
+    summary: 'Encapsulate 256-bit shared secret using ML-KEM-768',
+  })
   encapsulateKem(@Body() dto: KemEncapsulateRequestDto) {
     if (!dto?.publicKey) throw new BadRequestException('publicKey is required');
     return this.pqcService.encapsulate(dto.publicKey);
   }
 
   @Post('pqc/kem/decapsulate')
-  @ApiOperation({ summary: 'Decapsulate 256-bit shared secret using ML-KEM-768' })
+  @ApiOperation({
+    summary: 'Decapsulate 256-bit shared secret using ML-KEM-768',
+  })
   decapsulateKem(@Body() dto: KemDecapsulateRequestDto) {
     if (!dto?.ciphertext || !dto?.secretKey) {
       throw new BadRequestException('ciphertext and secretKey are required');
@@ -95,22 +132,34 @@ export class CryptoController {
   }
 
   @Post('pqc/hybrid/keypair')
-  @ApiOperation({ summary: 'Generate hybrid keypair (Ed25519 + ML-DSA-65 / Dilithium-3)' })
+  @ApiOperation({
+    summary: 'Generate hybrid keypair (Ed25519 + ML-DSA-65 / Dilithium-3)',
+  })
   generateHybridKeypair() {
     return this.pqcService.generateHybridKeyPair();
   }
 
   @Post('pqc/hybrid/sign')
-  @ApiOperation({ summary: 'Sign message with hybrid dual-signature (Ed25519 + ML-DSA-65)' })
+  @ApiOperation({
+    summary: 'Sign message with hybrid dual-signature (Ed25519 + ML-DSA-65)',
+  })
   signHybrid(@Body() dto: HybridSignRequestDto) {
     if (!dto?.message || !dto?.classicalSecretKey || !dto?.pqcSecretKey) {
-      throw new BadRequestException('message, classicalSecretKey, and pqcSecretKey are required');
+      throw new BadRequestException(
+        'message, classicalSecretKey, and pqcSecretKey are required',
+      );
     }
-    return this.pqcService.signHybrid(dto.message, dto.classicalSecretKey, dto.pqcSecretKey);
+    return this.pqcService.signHybrid(
+      dto.message,
+      dto.classicalSecretKey,
+      dto.pqcSecretKey,
+    );
   }
 
   @Post('pqc/hybrid/verify')
-  @ApiOperation({ summary: 'Verify hybrid dual-signature with 0% false rejections' })
+  @ApiOperation({
+    summary: 'Verify hybrid dual-signature with 0% false rejections',
+  })
   verifyHybrid(@Body() dto: HybridVerifyRequestDto) {
     if (
       !dto?.message ||
@@ -119,7 +168,9 @@ export class CryptoController {
       !dto?.classicalPublicKey ||
       !dto?.pqcPublicKey
     ) {
-      throw new BadRequestException('All signature and public key components are required');
+      throw new BadRequestException(
+        'All signature and public key components are required',
+      );
     }
     return this.pqcService.verifyHybrid(
       dto.message,
@@ -131,7 +182,10 @@ export class CryptoController {
   }
 
   @Get('pqc/benchmark')
-  @ApiOperation({ summary: 'Benchmark latency and byte overhead comparing Classical vs Post-Quantum vs Hybrid' })
+  @ApiOperation({
+    summary:
+      'Benchmark latency and byte overhead comparing Classical vs Post-Quantum vs Hybrid',
+  })
   benchmarkPqc() {
     return this.pqcService.benchmarkAlgorithms();
   }
