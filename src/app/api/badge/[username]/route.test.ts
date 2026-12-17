@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   escapeXml,
   generateBadgeSvg,
@@ -104,5 +104,32 @@ describe("Developer Badge SVG API", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("image/svg+xml; charset=utf-8");
     expect(res.headers.get("Cache-Control")?.includes("public")).toBe(true);
+  });
+
+  it("logs warnings and emits X-Badge-Warnings header when secondary metric fetches fail", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchSpy = vi.spyOn(global, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/users/octo-cat")) {
+        return new Response(
+          JSON.stringify({ login: "octo-cat", name: "Octo", followers: 10 }),
+          { status: 200 }
+        );
+      }
+      throw new Error("Upstream API unavailable");
+    });
+
+    try {
+      const req = new Request("http://localhost:3000/api/badge/octo-cat");
+      const res = await GET(req, { params: Promise.resolve({ username: "octo-cat" }) });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("X-Badge-Warnings")).toBe(
+        "repos,prs,commits,streak"
+      );
+      expect(warnSpy).toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
   });
 });

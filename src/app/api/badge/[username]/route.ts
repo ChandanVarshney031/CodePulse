@@ -4,11 +4,46 @@ import {
   generateFallbackSvg,
 } from "@/lib/badge/badge-svg";
 
+interface GitHubBadgeUser {
+  login: string;
+  name?: string | null;
+  followers?: number;
+}
+
+interface GitHubBadgeRepo {
+  stargazers_count?: number;
+}
+
+interface GitHubSearchCount {
+  total_count?: number;
+}
+
+interface BadgeContributionDay {
+  date: string;
+  contributionCount: number;
+}
+
+interface BadgeFetchResult {
+  data: DeveloperBadgeData | null;
+  warnings: string[];
+}
+
+function recordBadgeFetchWarning(
+  warnings: string[],
+  metric: string,
+  err: unknown
+): void {
+  const detail = err instanceof Error ? err.message : String(err);
+  console.warn(`[badge] Failed to fetch ${metric}:`, detail);
+  warnings.push(metric);
+}
+
 // ==========================================
 // Data Fetcher
 // ==========================================
 
-async function fetchDeveloperData(username: string): Promise<DeveloperBadgeData | null> {
+async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
+  const warnings: string[] = [];
   const githubToken = process.env.GITHUB_TOKEN || "";
   const backendBase = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL;
 
@@ -34,21 +69,24 @@ async function fetchDeveloperData(username: string): Promise<DeveloperBadgeData 
           else tier = "BRONZE";
 
           return {
-            username: data.username,
-            name: data.name || data.username,
-            score,
-            rankTitle: data.globalRank?.title || "Top Contributor",
-            personaTitle: data.persona?.title || "Active Developer",
-            tier,
-            totalCommits: data.stats?.totalCommits || 0,
-            totalStars: data.stats?.totalStars || 0,
-            totalPRs: data.stats?.totalPRs || 0,
-            streak: data.stats?.streak || 0,
+            data: {
+              username: data.username,
+              name: data.name || data.username,
+              score,
+              rankTitle: data.globalRank?.title || "Top Contributor",
+              personaTitle: data.persona?.title || "Active Developer",
+              tier,
+              totalCommits: data.stats?.totalCommits || 0,
+              totalStars: data.stats?.totalStars || 0,
+              totalPRs: data.stats?.totalPRs || 0,
+              streak: data.stats?.streak || 0,
+            },
+            warnings,
           };
         }
       }
-    } catch {
-      // Fallback to GitHub API direct fetch
+    } catch (err) {
+      recordBadgeFetchWarning(warnings, "backend", err);
     }
   }
 
@@ -68,10 +106,10 @@ async function fetchDeveloperData(username: string): Promise<DeveloperBadgeData 
     );
 
     if (!userRes.ok) {
-      return null;
+      return { data: null, warnings };
     }
 
-    const userData = await userRes.json();
+    const userData = (await userRes.json()) as GitHubBadgeUser;
 
     // Fetch repositories for total stars and repo metrics
     let totalStars = 0;
@@ -81,12 +119,19 @@ async function fetchDeveloperData(username: string): Promise<DeveloperBadgeData 
         fetchOptions
       );
       if (reposRes.ok) {
-        const repos = await reposRes.json();
+        const repos = (await reposRes.json()) as unknown;
         if (Array.isArray(repos)) {
-          totalStars = repos.reduce((acc: number, r: any) => acc + (r.stargazers_count || 0), 0);
+          totalStars = (repos as GitHubBadgeRepo[]).reduce(
+            (acc, r) => acc + (r.stargazers_count || 0),
+            0
+          );
         }
+      } else {
+        warnings.push(`repos:${reposRes.status}`);
       }
-    } catch {}
+    } catch (err) {
+      recordBadgeFetchWarning(warnings, "repos", err);
+    }
 
     // Fetch PR count
     let totalPRs = 0;
@@ -96,10 +141,14 @@ async function fetchDeveloperData(username: string): Promise<DeveloperBadgeData 
         fetchOptions
       );
       if (prsRes.ok) {
-        const prsData = await prsRes.json();
+        const prsData = (await prsRes.json()) as GitHubSearchCount;
         totalPRs = prsData.total_count || 0;
+      } else {
+        warnings.push(`prs:${prsRes.status}`);
       }
-    } catch {}
+    } catch (err) {
+      recordBadgeFetchWarning(warnings, "prs", err);
+    }
 
     // Fetch commits count
     let totalCommits = 0;
@@ -115,10 +164,14 @@ async function fetchDeveloperData(username: string): Promise<DeveloperBadgeData 
         }
       );
       if (commitsRes.ok) {
-        const commitsData = await commitsRes.json();
+        const commitsData = (await commitsRes.json()) as GitHubSearchCount;
         totalCommits = commitsData.total_count || 0;
+      } else {
+        warnings.push(`commits:${commitsRes.status}`);
       }
-    } catch {}
+    } catch (err) {
+      recordBadgeFetchWarning(warnings, "commits", err);
+    }
 
     // Fetch streak estimate
     let streak = 0;
@@ -128,11 +181,13 @@ async function fetchDeveloperData(username: string): Promise<DeveloperBadgeData 
         { signal: AbortSignal.timeout(3000) }
       );
       if (streakRes.ok) {
-        const streakData = await streakRes.json();
+        const streakData = (await streakRes.json()) as {
+          contributions?: BadgeContributionDay[][];
+        };
         const days = (streakData.contributions || []).flat();
         let currentStreak = 0;
         const today = new Date().toISOString().split("T")[0];
-        let todayIdx = days.findIndex((d: any) => d.date === today);
+        let todayIdx = days.findIndex((d) => d.date === today);
         if (todayIdx === -1) todayIdx = days.length - 1;
 
         if (todayIdx >= 0 && days[todayIdx]?.contributionCount === 0) todayIdx--;
@@ -144,8 +199,12 @@ async function fetchDeveloperData(username: string): Promise<DeveloperBadgeData 
           }
         }
         streak = currentStreak;
+      } else {
+        warnings.push(`streak:${streakRes.status}`);
       }
-    } catch {}
+    } catch (err) {
+      recordBadgeFetchWarning(warnings, "streak", err);
+    }
 
     // Compute developer pulse score & persona
     const score = Math.min(
@@ -181,20 +240,23 @@ async function fetchDeveloperData(username: string): Promise<DeveloperBadgeData 
     }
 
     return {
-      username: userData.login,
-      name: userData.name || userData.login,
-      score,
-      rankTitle,
-      personaTitle,
-      tier,
-      totalCommits,
-      totalStars,
-      totalPRs,
-      streak,
+      data: {
+        username: userData.login,
+        name: userData.name || userData.login,
+        score,
+        rankTitle,
+        personaTitle,
+        tier,
+        totalCommits,
+        totalStars,
+        totalPRs,
+        streak,
+      },
+      warnings,
     };
   } catch (error) {
     console.error("Error fetching developer badge stats:", error);
-    return null;
+    return { data: null, warnings };
   }
 }
 
@@ -225,7 +287,7 @@ export async function GET(
   const { searchParams } = new URL(request.url);
   const theme = searchParams.get("theme") || "dark";
 
-  const devData = await fetchDeveloperData(decodedUsername);
+  const { data: devData, warnings } = await fetchDeveloperData(decodedUsername);
 
   // If user is not found, return elegant fallback SVG badge
   if (!devData) {
@@ -236,6 +298,7 @@ export async function GET(
         "Content-Type": "image/svg+xml; charset=utf-8",
         "Cache-Control": "public, max-age=300, s-maxage=600",
         "Vary": "Accept-Encoding",
+        ...(warnings.length > 0 ? { "X-Badge-Warnings": warnings.join(",") } : {}),
       },
     });
   }
@@ -247,8 +310,12 @@ export async function GET(
     status: 200,
     headers: {
       "Content-Type": "image/svg+xml; charset=utf-8",
-      "Cache-Control": "public, max-age=3600, s-maxage=7200",
+      "Cache-Control":
+        warnings.length > 0
+          ? "public, max-age=300, s-maxage=600"
+          : "public, max-age=3600, s-maxage=7200",
       "Vary": "Accept-Encoding",
+      ...(warnings.length > 0 ? { "X-Badge-Warnings": warnings.join(",") } : {}),
     },
   });
 }
