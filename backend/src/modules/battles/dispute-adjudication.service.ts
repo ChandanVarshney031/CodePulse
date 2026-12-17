@@ -1,5 +1,13 @@
-import { createHash } from 'crypto';
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { createHmac } from 'crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
 export type DisputeRulingAction =
@@ -58,6 +66,10 @@ export interface MatchDisputeCase {
 @Injectable()
 export class DisputeAdjudicationService {
   private readonly logger = new Logger(DisputeAdjudicationService.name);
+  private readonly signingSecret =
+    process.env.DISPUTE_SIGNING_SECRET ||
+    process.env.JWT_SECRET ||
+    'codepulse-dispute-hmac-secret-key';
   private readonly disputes = new Map<string, MatchDisputeCase>();
   private readonly immutableAuditLog: AdjudicationAuditEntry[] = [];
   private readonly notificationsSent: Array<{ playerId: string; disputeId: string; message: string }> = [];
@@ -212,7 +224,26 @@ export class DisputeAdjudicationService {
   }): Promise<AdjudicationAuditEntry> {
     const dispute = this.disputes.get(params.disputeId);
     if (!dispute) {
-      throw new Error(`Dispute ${params.disputeId} not found`);
+      throw new NotFoundException(`Dispute ${params.disputeId} not found`);
+    }
+
+    if (dispute.status === 'RESOLVED') {
+      throw new ConflictException(`Dispute ${params.disputeId} is already RESOLVED`);
+    }
+
+    const trimmedJudgeId = typeof params.judgeId === 'string' ? params.judgeId.trim() : '';
+    const trimmedReason =
+      typeof params.judgeReason === 'string' ? params.judgeReason.trim() : '';
+
+    if (!trimmedJudgeId) {
+      throw new BadRequestException('judgeId is required');
+    }
+    if (!trimmedReason) {
+      throw new BadRequestException('judgeReason is required');
+    }
+
+    if (trimmedJudgeId === dispute.playerAId || trimmedJudgeId === dispute.playerBId) {
+      throw new ForbiddenException('Match participants cannot adjudicate their own dispute');
     }
 
     const decidedAtIso = new Date().toISOString();
@@ -220,12 +251,14 @@ export class DisputeAdjudicationService {
       params.disputeId,
       dispute.matchId,
       params.rulingAction,
-      params.judgeId,
-      params.judgeReason.trim(),
+      trimmedJudgeId,
+      trimmedReason,
       decidedAtIso,
     ].join('|');
 
-    const digitalSignature = createHash('sha256').update(payloadToSign).digest('hex');
+    const digitalSignature = createHmac('sha256', this.signingSecret)
+      .update(payloadToSign)
+      .digest('hex');
     const notifiedPlayers = [dispute.playerAId, dispute.playerBId];
 
     const auditEntry: AdjudicationAuditEntry = {
@@ -233,8 +266,8 @@ export class DisputeAdjudicationService {
       disputeId: params.disputeId,
       matchId: dispute.matchId,
       rulingAction: params.rulingAction,
-      judgeId: params.judgeId,
-      judgeReason: params.judgeReason.trim(),
+      judgeId: trimmedJudgeId,
+      judgeReason: trimmedReason,
       digitalSignature,
       notifiedPlayers,
       decidedAtIso,
