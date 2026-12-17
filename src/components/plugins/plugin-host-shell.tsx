@@ -81,8 +81,14 @@ export const PluginHostShell: React.FC<PluginHostShellProps> = ({
         root.appendChild(styleEl);
         root.appendChild(mountEl);
       }
-    } catch (err: any) {
-      setRuntimeError(err?.message ?? 'Failed to isolate plugin inside Shadow DOM');
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to isolate plugin inside Shadow DOM';
+      queueMicrotask(() => {
+        setRuntimeError(message);
+      });
     }
   }, [activePlugin, useIframeFallback]);
 

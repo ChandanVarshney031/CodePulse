@@ -1,6 +1,6 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
 import { DEFAULT_INSTALLED_PLUGINS } from '../../types/plugin-manifest';
 import { PluginSandboxBridge } from '../../lib/plugins/plugin-sandbox';
 import { PluginHostShell } from './plugin-host-shell';
@@ -69,5 +69,23 @@ describe('Micro-Frontend Plugin Shell (postMessage RPC, Permissions & Sandbox Is
     expect(permBtn.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(permBtn);
     expect(permBtn.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('surfaces Shadow DOM isolation failures in runtime error banner', async () => {
+    const originalAttachShadow = HTMLElement.prototype.attachShadow;
+    HTMLElement.prototype.attachShadow = vi.fn(() => {
+      throw new Error('Shadow DOM blocked by CSP');
+    });
+
+    try {
+      render(<PluginHostShell initialPlugins={DEFAULT_INSTALLED_PLUGINS} />);
+      await waitFor(() => {
+        expect(screen.getByTestId('plugin-sandbox-error').textContent).toContain(
+          'Shadow DOM blocked by CSP',
+        );
+      });
+    } finally {
+      HTMLElement.prototype.attachShadow = originalAttachShadow;
+    }
   });
 });
