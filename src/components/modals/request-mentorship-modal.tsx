@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import {
   MessageSquare,
   Clock,
@@ -113,9 +114,12 @@ export function RequestMentorshipModal({
 
         {/* Mentor Preview Card */}
         <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-white/[0.03] border border-white/10">
-          <img
+          <Image
             src={mentor.avatarUrl}
             alt={mentor.name}
+            width={48}
+            height={48}
+            unoptimized
             className="w-12 h-12 rounded-full border border-white/15 object-cover"
           />
           <div className="min-w-0 flex-1">

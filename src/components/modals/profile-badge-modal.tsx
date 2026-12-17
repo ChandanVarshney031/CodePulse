@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import {
   Dialog,
   DialogContent,
@@ -119,9 +120,12 @@ export function ProfileBadgeModal({ isOpen, onClose, user }: ProfileBadgeModalPr
                   : "bg-[#090d16] border-white/10"
               )}
             >
-              <img
+              <Image
                 src={badgeUrl}
                 alt={`${username}'s CodePulse developer badge`}
+                width={400}
+                height={120}
+                unoptimized
                 className="max-w-full h-auto drop-shadow-md rounded-lg"
               />
             </div>
