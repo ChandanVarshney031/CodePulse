@@ -59,4 +59,33 @@ describe("GET /api/github/developer (#7435)", () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it("logs and surfaces partial warnings when secondary upstream fetches fail", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchSpy = vi.spyOn(global, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/users/octo-cat")) {
+        return new Response(
+          JSON.stringify({ id: 1, login: "octo-cat", followers: 5, public_repos: 2 }),
+          { status: 200 }
+        );
+      }
+      throw new Error("Upstream rate limit");
+    });
+
+    try {
+      const res = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=octo-cat")
+      );
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.warnings).toEqual(
+        expect.arrayContaining(["repos", "prs", "reviews", "issues", "commits", "events"])
+      );
+      expect(warnSpy).toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
 });
