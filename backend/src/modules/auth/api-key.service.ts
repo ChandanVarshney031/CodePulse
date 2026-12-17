@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
   NotFoundException,
@@ -15,6 +16,7 @@ import {
 
 @Injectable()
 export class ApiKeyService {
+  public static readonly MAX_RATE_LIMIT = 100_000;
   private readonly logger = new Logger(ApiKeyService.name);
 
   constructor(private readonly prisma: PrismaService) {}
@@ -27,6 +29,33 @@ export class ApiKeyService {
     userId: string,
     dto: CreateApiKeyDto,
   ): Promise<ApiKeyResponseDto> {
+    const trimmedName = typeof dto?.name === 'string' ? dto.name.trim() : '';
+    if (!trimmedName) {
+      throw new BadRequestException('API key name is required');
+    }
+
+    let expiresAt: Date | null = null;
+    if (dto.expiresAt !== undefined && dto.expiresAt !== null && dto.expiresAt !== '') {
+      const parsedDate = new Date(dto.expiresAt);
+      if (Number.isNaN(parsedDate.getTime())) {
+        throw new BadRequestException('Invalid expiresAt date format');
+      }
+      expiresAt = parsedDate;
+    }
+
+    const requestedRateLimit = dto.rateLimit;
+    let rateLimit = 1000;
+    if (requestedRateLimit !== undefined && requestedRateLimit !== null) {
+      if (
+        typeof requestedRateLimit !== 'number' ||
+        !Number.isFinite(requestedRateLimit) ||
+        requestedRateLimit <= 0
+      ) {
+        throw new BadRequestException('rateLimit must be a positive finite number');
+      }
+      rateLimit = Math.min(ApiKeyService.MAX_RATE_LIMIT, Math.floor(requestedRateLimit));
+    }
+
     // Generate 24 random bytes (48 hex characters) -> total raw key length: 56 chars (> 40 chars)
     const randomHex = crypto.randomBytes(24).toString('hex');
     const rawKey = `cp_live_${randomHex}`;
@@ -34,13 +63,11 @@ export class ApiKeyService {
     const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex');
 
     const scopes =
-      dto.scopes && dto.scopes.length > 0 ? dto.scopes : ['read:analytics'];
-    const rateLimit = dto.rateLimit && dto.rateLimit > 0 ? dto.rateLimit : 1000;
-    const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
+      Array.isArray(dto.scopes) && dto.scopes.length > 0 ? dto.scopes : ['read:analytics'];
 
     const created = await this.prisma.apiKey.create({
       data: {
-        name: dto.name,
+        name: trimmedName,
         keyHash,
         keyPrefix,
         scopes,
@@ -155,10 +182,12 @@ export class ApiKeyService {
 
     // Check scope permissions
     if (requiredScopes && requiredScopes.length > 0) {
-      const hasAllScopes = requiredScopes.every((required) =>
-        apiKey.scopes.includes('*') ||
-        apiKey.scopes.includes('admin:*') ||
-        apiKey.scopes.includes(required),
+      const grantedScopes = Array.isArray(apiKey.scopes) ? apiKey.scopes : [];
+      const hasAllScopes = requiredScopes.every(
+        (required) =>
+          grantedScopes.includes('*') ||
+          grantedScopes.includes('admin:*') ||
+          grantedScopes.includes(required),
       );
 
       if (!hasAllScopes) {

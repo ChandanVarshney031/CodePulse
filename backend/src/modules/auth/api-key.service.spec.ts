@@ -1,5 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { UnauthorizedException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  UnauthorizedException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import * as crypto from 'crypto';
 import { ApiKeyService } from './api-key.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -245,6 +250,41 @@ describe('ApiKeyService (#310 Scoped Developer API Keys)', () => {
           }),
         }),
       );
+    });
+
+    it('rejects invalid expiresAt dates, blank names, and invalid rateLimit values', async () => {
+      await expect(
+        service.createApiKey('user-123', { name: '   ' }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.createApiKey('user-123', {
+          name: 'Bad Date Key',
+          expiresAt: 'not-a-valid-date',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.createApiKey('user-123', {
+          name: 'Bad Rate Key',
+          rateLimit: Infinity,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      const capped = await service.createApiKey('user-123', {
+        name: 'Capped Key',
+        rateLimit: 500_000,
+      });
+      expect(capped.rateLimit).toBe(100_000);
+    });
+
+    it('throws ForbiddenException instead of TypeError when stored scopes is null/undefined', async () => {
+      const created = await service.createApiKey('user-123', { name: 'Null Scope Key' });
+      mockDbKeys[0].scopes = null;
+
+      await expect(
+        service.validateKey(created.key, ['read:analytics']),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 });
