@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { HealthController, StartGameDayDrillDto } from './health.controller';
 import {
@@ -175,5 +176,28 @@ describe('HealthController - Game-Day Chaos Drills', () => {
     const res = await controller.abortDrill();
     expect(res.aborted).toBe(true);
     expect(gamedayService.abortDrill).toHaveBeenCalled();
+  });
+
+  it('should report degraded or throw ServiceUnavailableException when DR or Geo-DNS probes fail (Issue #8167)', () => {
+    const drMock: any = {
+      generateReport: jest.fn().mockReturnValue({
+        databaseReplication: { status: 'DEGRADED' },
+        primaryProbe: { isHealthy: true },
+        secondaryProbe: { isHealthy: true },
+      }),
+    };
+    const degradedController = new HealthController(undefined, drMock);
+    const degraded = degradedController.getHealth();
+    expect(degraded.status).toBe('degraded');
+    expect(degraded.checks.dr).toBe('degraded');
+
+    drMock.generateReport.mockReturnValue({
+      databaseReplication: { status: 'DISCONNECTED' },
+      primaryProbe: { isHealthy: false },
+      secondaryProbe: { isHealthy: false },
+    });
+    expect(() => degradedController.getHealth()).toThrow(
+      ServiceUnavailableException,
+    );
   });
 });

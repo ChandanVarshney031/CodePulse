@@ -8,6 +8,7 @@ import {
   HttpStatus,
   BadRequestException,
   Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -121,11 +122,81 @@ export class HealthController {
   ) {}
 
   @Get()
-  @ApiOperation({ summary: 'Basic health check' })
-  getHealth(): { status: string; timestamp: string } {
+  @ApiOperation({ summary: 'Readiness & infrastructure health check' })
+  getHealth(): {
+    status: 'ok' | 'degraded';
+    timestamp: string;
+    checks: Record<string, string>;
+  } {
+    const timestamp = new Date().toISOString();
+    const checks: Record<string, string> = {};
+    let isDegraded = false;
+    let isCritical = false;
+
+    if (this.multiCloudDrService) {
+      const drReport = this.multiCloudDrService.generateReport() as unknown as Record<
+        string,
+        any
+      >;
+      const dbStatus = drReport?.databaseReplication?.status;
+      const primaryHealthy = drReport?.primaryProbe?.isHealthy;
+      const secondaryHealthy = drReport?.secondaryProbe?.isHealthy;
+      const overallHealth = drReport?.overallHealth;
+
+      if (
+        dbStatus === 'DISCONNECTED' ||
+        overallHealth === 'CRITICAL' ||
+        (primaryHealthy === false && secondaryHealthy === false)
+      ) {
+        isCritical = true;
+        checks.dr = 'unhealthy';
+      } else if (
+        dbStatus === 'DEGRADED' ||
+        overallHealth === 'DEGRADED' ||
+        primaryHealthy === false ||
+        secondaryHealthy === false
+      ) {
+        isDegraded = true;
+        checks.dr = 'degraded';
+      } else {
+        checks.dr = 'ok';
+      }
+    }
+
+    if (this.geoDnsService) {
+      const geoStatus = this.geoDnsService.getGeoDnsStatus() as unknown as Record<
+        string,
+        any
+      >;
+      const hubs: Array<{ healthy?: boolean; status?: string }> =
+        geoStatus?.hubs || geoStatus?.regions || [];
+      const unhealthyHubs = Array.isArray(hubs)
+        ? hubs.filter((h) => h?.healthy === false || h?.status === 'DOWN')
+        : [];
+
+      if (Array.isArray(hubs) && hubs.length > 0 && unhealthyHubs.length === hubs.length) {
+        isCritical = true;
+        checks.geoDns = 'unhealthy';
+      } else if (unhealthyHubs.length > 0) {
+        isDegraded = true;
+        checks.geoDns = 'degraded';
+      } else {
+        checks.geoDns = 'ok';
+      }
+    }
+
+    if (isCritical) {
+      throw new ServiceUnavailableException({
+        status: 'unhealthy',
+        timestamp,
+        checks,
+      });
+    }
+
     return {
-      status: 'ok',
-      timestamp: new Date().toISOString(),
+      status: isDegraded ? 'degraded' : 'ok',
+      timestamp,
+      checks,
     };
   }
 
