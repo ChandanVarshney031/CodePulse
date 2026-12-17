@@ -8,6 +8,11 @@ import {
   Optional,
 } from '@nestjs/common';
 import { RedisService } from '../redis/redis.service';
+import {
+  computeLuaScriptSha,
+  executeRedisLuaSha,
+  type RedisEvalShaClient,
+} from '../redis/redis-lua.util';
 import { IpReputationService } from './ip-reputation.service';
 
 /**
@@ -53,6 +58,10 @@ else
 end
 `;
 
+const FRACTIONAL_TOKEN_BUCKET_SHA = computeLuaScriptSha(
+  FRACTIONAL_TOKEN_BUCKET_LUA,
+);
+
 @Injectable()
 export class AdaptiveThrottlerGuard implements CanActivate {
   private readonly logger = new Logger(AdaptiveThrottlerGuard.name);
@@ -88,13 +97,15 @@ export class AdaptiveThrottlerGuard implements CanActivate {
     let remainingTokens = profile.bucketCapacity;
     let retryAfterSec = 0;
 
-    // 2. Execute atomic Redis Lua script
+    // 2. Execute atomic Redis Lua script via EVALSHA
     let redisSuccess = false;
     try {
       const client = this.redis?.getClient();
       if (client) {
-        const result = (await client.eval(
+        const result = (await executeRedisLuaSha(
+          client as unknown as RedisEvalShaClient,
           FRACTIONAL_TOKEN_BUCKET_LUA,
+          FRACTIONAL_TOKEN_BUCKET_SHA,
           1,
           key,
           profile.bucketCapacity,
