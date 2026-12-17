@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DashboardContent } from "./dashboard-content";
 import { LAST_SYNC_STORAGE_KEY, SYNC_COOLDOWN_MS } from "@/hooks/api/use-sync";
 import { useCurrentUser } from "@/hooks/api/use-auth";
+import { useActiveChallenges } from "@/hooks/api/use-challenges";
 import { apiClient } from "@/lib/api-client";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -182,5 +183,55 @@ describe("DashboardContent - Manual Sync with GitHub (#76)", () => {
 
     expect(screen.getByText(/Unable to load developer profile/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Sign in/i })).toHaveAttribute("href", "/login");
+  });
+
+  it("normalizes RawChallenge difficulty union values before filtering active challenges (#7834)", () => {
+    vi.mocked(useActiveChallenges).mockReturnValueOnce({
+      data: [
+        {
+          id: "c1",
+          title: "Uppercase Hard Quest",
+          description: "Test difficulty normalization",
+          type: "DAILY",
+          difficulty: "HARD",
+          xpReward: 150,
+          target: 3,
+          isCompleted: false,
+          expiresAt: new Date(Date.now() + 86400000).toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+        {
+          id: "c2",
+          title: "Unknown Difficulty Quest",
+          description: "Defaults unknown difficulty safely to medium",
+          type: "WEEKLY",
+          difficulty: "EXTREME_CUSTOM",
+          xpReward: 300,
+          target: 5,
+          isCompleted: false,
+          expiresAt: new Date(Date.now() + 86400000).toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+        {
+          id: "c3",
+          title: "Completed Quest",
+          description: "Should be excluded",
+          type: "DAILY",
+          difficulty: "easy",
+          xpReward: 50,
+          target: 1,
+          isCompleted: true,
+          expiresAt: new Date(Date.now() + 86400000).toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useActiveChallenges>);
+
+    renderWithProviders(<DashboardContent />);
+
+    expect(screen.getByText("Uppercase Hard Quest")).toBeInTheDocument();
+    expect(screen.getByText("Unknown Difficulty Quest")).toBeInTheDocument();
+    expect(screen.queryByText("Completed Quest")).not.toBeInTheDocument();
   });
 });

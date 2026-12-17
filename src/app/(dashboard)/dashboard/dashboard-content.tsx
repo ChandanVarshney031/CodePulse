@@ -12,7 +12,7 @@ import { ActivityTimeline } from "@/components/data-display/activity-timeline";
 import { StandupGeneratorModal } from "@/components/dashboard/standup-generator-modal";
 import { AnimatedCounter } from "@/components/animations/animated-counter";
 import { useCurrentUser } from "@/hooks/api/use-auth";
-import { useActiveChallenges } from "@/hooks/api/use-challenges";
+import { useActiveChallenges, type RawChallenge } from "@/hooks/api/use-challenges";
 import { useLeaderboardInfinite } from "@/hooks/api/use-leaderboard";
 import { useSyncGitHub } from "@/hooks/api/use-sync";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -32,6 +32,37 @@ const iconMap: Record<string, LucideIcon> = {
   Flame,
   Star,
 };
+
+function normalizeChallengeDifficulty(difficulty: string): Challenge["difficulty"] {
+  const normalized = difficulty.toLowerCase();
+  if (
+    normalized === "easy" ||
+    normalized === "medium" ||
+    normalized === "hard" ||
+    normalized === "legendary"
+  ) {
+    return normalized;
+  }
+  return "medium";
+}
+
+function toChallenge(raw: RawChallenge): Challenge {
+  return {
+    id: raw.id,
+    title: raw.title,
+    description: raw.description,
+    type: raw.type,
+    difficulty: normalizeChallengeDifficulty(raw.difficulty),
+    xpReward: raw.xpReward,
+    progress: raw.progress ?? 0,
+    target: raw.target,
+    isCompleted: Boolean(raw.isCompleted),
+    expiresAt: raw.expiresAt,
+    createdAt: raw.createdAt,
+    icon: raw.icon ?? "Target",
+    category: raw.category ?? "GENERAL",
+  };
+}
 
 export function DashboardContent() {
   const [standupOpen, setStandupOpen] = useState(false);
@@ -106,7 +137,8 @@ export function DashboardContent() {
 
   const achievements: Achievement[] = currentUser.achievements || [];
   const activeChallenges: Challenge[] = (challengesData || [])
-    .filter((c: Challenge) => !c.isCompleted)
+    .map(toChallenge)
+    .filter((c) => !c.isCompleted)
     .slice(0, 4);
   const rating: DeveloperRating = {
     overall: currentUser.rating?.overall ?? 0,
