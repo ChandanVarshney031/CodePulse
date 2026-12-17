@@ -28,17 +28,25 @@ export class AntiCheatBiometricsService {
    * Calculates Shannon Entropy of an array of numbers (e.g. interval distributions)
    */
   public calculateShannonEntropy(values: number[], binSize: number = 10): number {
-    if (values.length === 0) return 0;
+    const validValues = (Array.isArray(values) ? values : []).filter(
+      (v) => typeof v === 'number' && Number.isFinite(v),
+    );
+    if (validValues.length === 0) return 0;
+
+    const safeBinSize =
+      typeof binSize === 'number' && Number.isFinite(binSize) && binSize > 0
+        ? binSize
+        : 10;
 
     // Discretize values into bins
     const bins = new Map<number, number>();
-    for (const v of values) {
-      const bin = Math.floor(v / binSize);
+    for (const v of validValues) {
+      const bin = Math.floor(v / safeBinSize);
       bins.set(bin, (bins.get(bin) || 0) + 1);
     }
 
     let entropy = 0;
-    const total = values.length;
+    const total = validValues.length;
     for (const count of bins.values()) {
       const p = count / total;
       entropy -= p * Math.log2(p);
@@ -51,10 +59,14 @@ export class AntiCheatBiometricsService {
    * Computes mean and standard deviation
    */
   public computeStats(values: number[]): { mean: number; stdDev: number } {
-    if (values.length === 0) return { mean: 0, stdDev: 0 };
-    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    const validValues = (Array.isArray(values) ? values : []).filter(
+      (v) => typeof v === 'number' && Number.isFinite(v),
+    );
+    if (validValues.length === 0) return { mean: 0, stdDev: 0 };
+    const mean = validValues.reduce((a, b) => a + b, 0) / validValues.length;
     const variance =
-      values.reduce((sum, v) => sum + Math.pow(v - mean, 2), 0) / values.length;
+      validValues.reduce((sum, v) => sum + Math.pow(v - mean, 2), 0) /
+      validValues.length;
     return {
       mean: Number(mean.toFixed(2)),
       stdDev: Number(Math.sqrt(variance).toFixed(2)),
@@ -82,34 +94,49 @@ export class AntiCheatBiometricsService {
       anomalyScore += 0.45 * Math.min(massivePastes.length, 2);
     }
 
-    if (samples.length >= 10) {
-      const dwellTimes = samples.map((s) => s.dwellTime);
-      const flightTimes = samples.map((s) => s.flightTime);
+    const rawSamples = Array.isArray(samples) ? samples : [];
+    const validDwellTimes = rawSamples
+      .map((s) => s.dwellTime)
+      .filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+    const validFlightTimes = rawSamples
+      .map((s) => s.flightTime)
+      .filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
 
-      const dwellStats = this.computeStats(dwellTimes);
-      const flightStats = this.computeStats(flightTimes);
+    if (
+      validDwellTimes.length !== rawSamples.length ||
+      validFlightTimes.length !== rawSamples.length
+    ) {
+      flaggedReasons.push(
+        'Tampered keystroke biometric telemetry detected (non-finite or negative timing)',
+      );
+      anomalyScore += 0.35;
+    }
+
+    if (validDwellTimes.length >= 10 && validFlightTimes.length >= 10) {
+      const dwellStats = this.computeStats(validDwellTimes);
+      const flightStats = this.computeStats(validFlightTimes);
 
       // Shannon entropy of flight times
-      const flightEntropy = this.calculateShannonEntropy(flightTimes, 15);
+      const flightEntropy = this.calculateShannonEntropy(validFlightTimes, 15);
 
       // Programmatic input / macro scripts typically have unnaturally low standard deviation or low entropy
-      if (dwellStats.stdDev < 3.0 && dwellTimes.length > 15) {
+      if (dwellStats.stdDev < 3.0 && validDwellTimes.length > 15) {
         flaggedReasons.push(
           `Unnaturally rigid dwell time detected (stdDev: ${dwellStats.stdDev}ms)`,
         );
         anomalyScore += 0.35;
       }
 
-      if (flightEntropy < 1.0 && flightTimes.length > 20) {
+      if (flightEntropy < 1.0 && validFlightTimes.length > 20) {
         flaggedReasons.push(
           `Low typing entropy indicating automated macro playback (Shannon entropy: ${flightEntropy})`,
         );
         anomalyScore += 0.4;
       }
 
-      // Fast typing check: sub-millisecond cadence or constant interval
-      const microIntervals = flightTimes.filter((t) => t > 0 && t < 10).length;
-      if (microIntervals / flightTimes.length > 0.4) {
+      // Fast typing check: 0ms or sub-10ms cadence bursts
+      const microIntervals = validFlightTimes.filter((t) => t >= 0 && t < 10).length;
+      if (microIntervals / validFlightTimes.length > 0.4) {
         flaggedReasons.push(`Excessive sub-10ms keystroke flight intervals`);
         anomalyScore += 0.3;
       }
