@@ -23,7 +23,7 @@ import { GithubIcon } from "@/components/icons/github";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { apiClient, extractData } from "@/lib/api-client";
-import { saveAuthToken } from "@/hooks/api/use-auth";
+import { markAuthSession } from "@/hooks/api/use-auth";
 
 const signupSchema = z
   .object({
@@ -97,9 +97,9 @@ export default function SignupPage() {
           password: data.password,
           interests: selectedInterests,
         });
-        const result = extractData<{ accessToken: string }>(response);
-        if (result?.accessToken) {
-          saveAuthToken(result.accessToken);
+        const result = extractData<{ authenticated?: boolean; user?: unknown; accessToken?: string }>(response);
+        if (result?.authenticated || result?.user || result?.accessToken) {
+          markAuthSession();
           await queryClient.invalidateQueries({
             queryKey: ["auth", "current-user"],
           });

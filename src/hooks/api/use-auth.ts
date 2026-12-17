@@ -42,19 +42,24 @@ export interface User {
   longestStreak?: number;
 }
 
-const AUTH_TOKEN_EVENT = "devbattle-auth-token-changed";
+const AUTH_SESSION_EVENT = "devbattle-auth-token-changed";
+const AUTH_SESSION_FLAG_KEY = "devbattle_session_active";
+const LEGACY_TOKEN_KEY = "devbattle_token";
 
 function subscribeToAuthToken(onChange: () => void) {
   window.addEventListener("storage", onChange);
-  window.addEventListener(AUTH_TOKEN_EVENT, onChange);
+  window.addEventListener(AUTH_SESSION_EVENT, onChange);
   return () => {
     window.removeEventListener("storage", onChange);
-    window.removeEventListener(AUTH_TOKEN_EVENT, onChange);
+    window.removeEventListener(AUTH_SESSION_EVENT, onChange);
   };
 }
 
 function getAuthTokenSnapshot() {
-  return Boolean(localStorage.getItem("devbattle_token"));
+  return (
+    localStorage.getItem(AUTH_SESSION_FLAG_KEY) === "1" ||
+    Boolean(localStorage.getItem(LEGACY_TOKEN_KEY))
+  );
 }
 
 function getServerAuthTokenSnapshot() {
@@ -69,14 +74,56 @@ export function useHasAuthToken() {
   );
 }
 
-export function saveAuthToken(token: string) {
-  localStorage.setItem("devbattle_token", token);
-  window.dispatchEvent(new Event(AUTH_TOKEN_EVENT));
+export function markAuthSession() {
+  localStorage.setItem(AUTH_SESSION_FLAG_KEY, "1");
+  localStorage.removeItem(LEGACY_TOKEN_KEY);
+  window.dispatchEvent(new Event(AUTH_SESSION_EVENT));
+}
+
+export function clearAuthSession() {
+  localStorage.removeItem(AUTH_SESSION_FLAG_KEY);
+  localStorage.removeItem(LEGACY_TOKEN_KEY);
+  window.dispatchEvent(new Event(AUTH_SESSION_EVENT));
+}
+
+/** @deprecated Auth tokens are stored in httpOnly cookies; only tracks non-secret session state. */
+export function saveAuthToken(_token?: string) {
+  markAuthSession();
 }
 
 export function clearAuthToken() {
-  localStorage.removeItem("devbattle_token");
-  window.dispatchEvent(new Event(AUTH_TOKEN_EVENT));
+  clearAuthSession();
+}
+
+/**
+ * One-time migration for legacy localStorage JWT sessions: upgrades the token into an
+ * httpOnly cookie via /auth/session/migrate and removes devbattle_token from localStorage.
+ */
+export async function migrateLegacyAuthSession(): Promise<boolean> {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  const legacyToken = localStorage.getItem(LEGACY_TOKEN_KEY);
+  if (!legacyToken) {
+    return false;
+  }
+  localStorage.removeItem(LEGACY_TOKEN_KEY);
+  try {
+    await apiClient.post(
+      "/auth/session/migrate",
+      {},
+      {
+        headers: {
+          Authorization: `Bearer ${legacyToken}`,
+        },
+      },
+    );
+    markAuthSession();
+    return true;
+  } catch {
+    clearAuthSession();
+    return false;
+  }
 }
 
 export function useCurrentUser() {
@@ -146,15 +193,15 @@ export function useCurrentUser() {
         console.warn("Supabase auth session check failed:", err);
       }
 
-      // 2. Fallback to legacy devbattle_token in localStorage
+      // 2. Migrate any legacy localStorage session, then check httpOnly cookie session
       if (typeof window !== "undefined") {
-        const token = localStorage.getItem("devbattle_token");
-        if (token) {
+        await migrateLegacyAuthSession();
+        if (localStorage.getItem(AUTH_SESSION_FLAG_KEY) === "1") {
           try {
             const response = await apiClient.get("/users/profile");
             return extractData<User>(response);
-          } catch (legacyErr) {
-            console.warn("Legacy profile fetch failed:", legacyErr);
+          } catch (sessionErr) {
+            console.warn("Cookie session profile fetch failed:", sessionErr);
           }
         }
       }
@@ -179,9 +226,13 @@ export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      // Clear token from localStorage
+      try {
+        await apiClient.post("/auth/logout", {});
+      } catch {
+        // Ignore backend logout errors so local session state still clears
+      }
       if (typeof window !== "undefined") {
-        clearAuthToken();
+        clearAuthSession();
       }
       try {
         const supabase = createClient();

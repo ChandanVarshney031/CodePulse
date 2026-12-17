@@ -18,10 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SessionItem, type DeviceSession } from "@/components/settings/session-item";
-
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "https://codepulse-h6ou.onrender.com/api/v1";
-const SESSIONS_ENDPOINT = `${API_BASE_URL}/auth/sessions`;
+import { apiClient, extractData } from "@/lib/api-client";
 
 interface BackendSessionRecord {
   id?: string;
@@ -35,31 +32,12 @@ interface BackendSessionRecord {
   deviceType?: string;
 }
 
-function getAuthHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-  if (typeof window !== "undefined") {
-    const token = localStorage.getItem("devbattle_token");
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-  }
-  return headers;
-}
-
 async function loadBackendSessions(): Promise<DeviceSession[] | null> {
-  const res = await fetch(SESSIONS_ENDPOINT, {
-    headers: getAuthHeaders(),
-  });
-  if (!res.ok) return null;
-
-  const raw = await res.json();
+  const response = await apiClient.get("/auth/sessions");
+  const raw = response.data;
   const list = Array.isArray(raw)
     ? raw
-    : raw && typeof raw === "object" && Array.isArray((raw as { data?: unknown }).data)
-    ? (raw as { data: BackendSessionRecord[] }).data
-    : null;
+    : extractData<BackendSessionRecord[]>(response as any);
 
   if (!Array.isArray(list) || list.length === 0) return null;
 
@@ -183,10 +161,9 @@ export default function ActiveSessionsPage() {
     setRevokingId(sessionId);
 
     try {
-      await fetch(`${SESSIONS_ENDPOINT}/${encodeURIComponent(sessionId)}`, {
-        method: "DELETE",
-        headers: getAuthHeaders(),
-      }).catch(() => null);
+      await apiClient
+        .delete(`/auth/sessions/${encodeURIComponent(sessionId)}`)
+        .catch(() => null);
 
       setSessions((prev) => prev.filter((s) => s.id !== sessionId));
       toast.success(`Session for ${sessionToRevoke.deviceName} revoked!`, {
@@ -206,10 +183,7 @@ export default function ActiveSessionsPage() {
     const remoteCount = sessions.filter((s) => !s.isCurrent).length;
 
     try {
-      await fetch(SESSIONS_ENDPOINT, {
-        method: "DELETE",
-        headers: getAuthHeaders(),
-      }).catch(() => null);
+      await apiClient.delete("/auth/sessions").catch(() => null);
 
       setSessions((prev) => prev.filter((s) => s.isCurrent));
       toast.success(`Logged out ${remoteCount} remote session${remoteCount > 1 ? "s" : ""}!`, {

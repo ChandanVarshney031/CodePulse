@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { TokenBlacklistService } from '../token-blacklist.service';
+import { extractAuthCookie } from '../auth-cookies.util';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
@@ -18,13 +19,15 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest();
     const authHeader = request?.headers?.authorization;
-    if (
-      this.blacklistService &&
+    const bearerToken =
       authHeader &&
       typeof authHeader === 'string' &&
       authHeader.startsWith('Bearer ')
-    ) {
-      const token = authHeader.slice(7).trim();
+        ? authHeader.slice(7).trim()
+        : null;
+    const token = extractAuthCookie(request, 'access') || bearerToken;
+
+    if (this.blacklistService && token) {
       const isBlacklisted = await this.blacklistService.isTokenBlacklisted(token);
       if (isBlacklisted) {
         throw new UnauthorizedException('Token has been revoked');

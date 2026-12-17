@@ -2,8 +2,10 @@ import { Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
+import type { Request } from 'express';
 import * as jwt from 'jsonwebtoken';
 import { VaultService } from '../../security/vault.service';
+import { extractAuthCookie } from '../auth-cookies.util';
 
 interface JwtPayload {
   sub?: unknown;
@@ -19,7 +21,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     @Optional() private vaultService?: VaultService,
   ) {
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: ExtractJwt.fromExtractors([
+        (req: Request) => extractAuthCookie(req, 'access'),
+        ExtractJwt.fromAuthHeaderAsBearerToken(),
+      ]),
       ignoreExpiration: false,
       secretOrKeyProvider: (
         _request: unknown,

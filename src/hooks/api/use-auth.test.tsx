@@ -6,7 +6,11 @@ import {
   useCurrentUser,
   saveAuthToken,
   clearAuthToken,
+  markAuthSession,
+  clearAuthSession,
+  migrateLegacyAuthSession,
   useHasAuthToken,
+  useLogout,
 } from './use-auth';
 import { apiClient } from '@/lib/api-client';
 import { createClient } from '@/lib/supabase/client';
@@ -20,6 +24,7 @@ vi.mock('@/lib/supabase/client', () => ({
 vi.mock('@/lib/api-client', () => ({
   apiClient: {
     get: vi.fn(),
+    post: vi.fn().mockResolvedValue({ data: { success: true, data: {} } }),
   },
   extractData: vi.fn((res) => res?.data?.data ?? res?.data),
 }));
@@ -58,28 +63,31 @@ describe('useCurrentUser & Auth Helpers Test Suite', () => {
     localStorage.clear();
   });
 
-  describe('Auth Token Store Helpers', () => {
-    it('saves and clears auth token in localStorage and triggers events', () => {
+  describe('Auth Session Helpers (no JS-readable tokens)', () => {
+    it('tracks non-secret session state without storing any JWT in localStorage', () => {
       expect(localStorage.getItem('devbattle_token')).toBeNull();
+      expect(localStorage.getItem('devbattle_session_active')).toBeNull();
 
       saveAuthToken('token_abc_123');
-      expect(localStorage.getItem('devbattle_token')).toBe('token_abc_123');
+      expect(localStorage.getItem('devbattle_token')).toBeNull();
+      expect(localStorage.getItem('devbattle_session_active')).toBe('1');
 
       clearAuthToken();
       expect(localStorage.getItem('devbattle_token')).toBeNull();
+      expect(localStorage.getItem('devbattle_session_active')).toBeNull();
     });
 
-    it('useHasAuthToken correctly reflects presence of token', () => {
+    it('useHasAuthToken correctly reflects presence of active session', () => {
       const { result } = renderHook(() => useHasAuthToken());
       expect(result.current).toBe(false);
 
       act(() => {
-        saveAuthToken('test-token');
+        markAuthSession();
       });
       expect(result.current).toBe(true);
 
       act(() => {
-        clearAuthToken();
+        clearAuthSession();
       });
       expect(result.current).toBe(false);
     });
@@ -159,13 +167,16 @@ describe('useCurrentUser & Auth Helpers Test Suite', () => {
       expect(user?.stats?.totalCommits).toBe(447);
     });
 
-    it('3. Unauthenticated Flow with legacy localStorage token', async () => {
+    it('3. Cookie Session Flow with automatic migration from legacy localStorage token', async () => {
       mockSupabase.auth.getUser.mockResolvedValueOnce({
         data: { user: null },
       });
 
       localStorage.setItem('devbattle_token', 'legacy_token_xyz');
 
+      (apiClient.post as any).mockResolvedValueOnce({
+        data: { success: true, data: { migrated: true } },
+      });
       (apiClient.get as any).mockResolvedValueOnce({
         data: {
           success: true,
@@ -182,6 +193,13 @@ describe('useCurrentUser & Auth Helpers Test Suite', () => {
       });
 
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(localStorage.getItem('devbattle_token')).toBeNull();
+      expect(localStorage.getItem('devbattle_session_active')).toBe('1');
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/auth/session/migrate',
+        {},
+        { headers: { Authorization: 'Bearer legacy_token_xyz' } },
+      );
       expect(result.current.data?.username).toBe('legacyuser');
       expect(apiClient.get).toHaveBeenCalledWith('/users/profile');
     });

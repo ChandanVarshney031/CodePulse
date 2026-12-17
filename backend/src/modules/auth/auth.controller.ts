@@ -28,6 +28,13 @@ import {
   verifyCsrfTokenSignature,
 } from '../../common/security/csrf.util';
 import { AuthService } from './auth.service';
+import {
+  clearAuthCookies,
+  extractAuthCookie,
+  sanitizeAuthResponse,
+  setAuthCookies,
+} from './auth-cookies.util';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { SamlSsoService } from './saml-sso.service';
 import type { SamlTenantIdpConfig } from './saml-sso.service';
 import { Fido2AttestationService } from './fido2-attestation.service';
@@ -204,6 +211,9 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponseDto> {
+    const result = await this.authService.authenticateWithGitHub(loginDto.code);
+    setAuthCookies(req, res, result);
+    return sanitizeAuthResponse(result);
     await this.verifyGithubOAuthState(req, res, loginDto.state);
     return this.authService.authenticateWithGitHub(loginDto.code);
   }
@@ -212,8 +222,14 @@ export class AuthController {
   @UseGuards(PowChallengeGuard)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create an account with email and password' })
-  async register(@Body() registerDto: RegisterDto): Promise<AuthResponseDto> {
-    return this.authService.register(registerDto);
+  async register(
+    @Body() registerDto: RegisterDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponseDto> {
+    const result = await this.authService.register(registerDto);
+    setAuthCookies(req, res, result);
+    return sanitizeAuthResponse(result);
   }
 
   @Post('login')
@@ -223,56 +239,103 @@ export class AuthController {
   async login(
     @Body() loginDto: EmailPasswordDto,
     @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponseDto> {
     const forwarded = req.headers?.['x-forwarded-for'];
     const ip = forwarded
       ? (typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : forwarded[0])
       : req.ip || '127.0.0.1';
 
-    return this.authService.authenticateWithPassword(
+    const result = await this.authService.authenticateWithPassword(
       loginDto.email,
       loginDto.password,
       undefined,
       ip,
     );
+    if (!result.is2faRequired && result.accessToken) {
+      setAuthCookies(req, res, result);
+    }
+    return sanitizeAuthResponse(result);
   }
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Rotate and refresh JWT access token using a valid refresh token' })
+  @ApiOperation({ summary: 'Rotate and refresh JWT access token using httpOnly cookie or fallback token' })
   @ApiResponse({
     status: 200,
-    description: 'Fresh access token and rotated refresh token issued',
+    description: 'Fresh access token and rotated refresh token issued via httpOnly cookies',
     type: AuthResponseDto,
   })
   @ApiResponse({ status: 401, description: 'Invalid, reused, or expired refresh token' })
   async refresh(
     @Body() refreshDto: RefreshTokenDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponseDto> {
-    return this.authService.refreshAccessToken(
-      refreshDto.refreshToken,
-      refreshDto.deviceFingerprint,
+    const refreshToken =
+      extractAuthCookie(req, 'refresh') || refreshDto?.refreshToken;
+    if (!refreshToken) {
+      throw new UnauthorizedException('Refresh token is required');
+    }
+    const result = await this.authService.refreshAccessToken(
+      refreshToken,
+      refreshDto?.deviceFingerprint,
     );
+    setAuthCookies(req, res, result);
+    return sanitizeAuthResponse(result);
   }
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Revoke and blacklist refresh token family and access token' })
+  @ApiOperation({ summary: 'Revoke and blacklist refresh token family and access token, and clear auth cookies' })
   @ApiResponse({
     status: 200,
-    description: 'Successfully logged out and token family blacklisted',
+    description: 'Successfully logged out, token family blacklisted, and cookies cleared',
   })
   async logout(
     @Body() logoutDto: LogoutDto,
     @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<{ message: string }> {
-    const authHeader = req.headers['authorization'];
-    const accessToken =
+    const authHeader = req.headers?.['authorization'];
+    const bearerToken =
       typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
         ? authHeader.slice(7).trim()
         : undefined;
-    return this.authService.logout(logoutDto.refreshToken, accessToken);
+    const accessToken =
+      extractAuthCookie(req, 'access') || bearerToken;
+    const refreshToken =
+      extractAuthCookie(req, 'refresh') || logoutDto?.refreshToken;
+
+    const result = await this.authService.logout(refreshToken, accessToken);
+    clearAuthCookies(req, res);
+    return result;
+  }
+
+  @Post('session/migrate')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Migrate a legacy Bearer session token into an httpOnly auth cookie',
+  })
+  async migrateSession(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ migrated: boolean; user: unknown }> {
+    const authHeader = req.headers?.['authorization'];
+    const bearerToken =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : undefined;
+    if (bearerToken && !extractAuthCookie(req, 'access')) {
+      setAuthCookies(req, res, { accessToken: bearerToken, expiresIn: 900 });
+    }
+    return {
+      migrated: true,
+      user: (req as Request & { user?: unknown }).user ?? null,
+    };
   }
 
   @Post('forgot-password')
@@ -396,8 +459,14 @@ export class AuthController {
   @ApiOperation({
     summary: 'Verify 2FA during login using 6-digit TOTP or emergency recovery code to issue full access token',
   })
-  async verifyTwoFactor(@Body() body: TwoFactorVerifyDto) {
-    return this.authService.verifyTwoFactorLogin(body);
+  async verifyTwoFactor(
+    @Body() body: TwoFactorVerifyDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.verifyTwoFactorLogin(body);
+    setAuthCookies(req, res, result);
+    return sanitizeAuthResponse(result);
   }
 
   @Post('2fa/disable')
