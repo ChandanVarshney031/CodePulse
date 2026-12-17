@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
+import {
+  buildGithubFetchOptions,
+  buildProxyResponseHeaders,
+  classifyGithubToken,
+} from './cache-policy';
 
 const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
@@ -18,16 +23,17 @@ export async function GET(request: Request) {
   }
 
   const encodedUsername = encodeURIComponent(username);
-
-  if (force) {
-    revalidateTag(`github-${username}`, { expire: 0 });
-  }
-
-  // Support Client-Side Token (from frontend) OR Fallback to Server-Side Token
   const authHeader = request.headers.get('Authorization');
-  let githubToken = process.env.GITHUB_TOKEN || '';
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    githubToken = authHeader.split(' ')[1];
+  const tokenCtx = classifyGithubToken(
+    authHeader,
+    process.env.GITHUB_TOKEN,
+    username,
+  );
+  const responseHeaders = buildProxyResponseHeaders(tokenCtx.tokenClass);
+
+  // Only server/anonymous callers may invalidate the shared server cache tag
+  if (force && tokenCtx.tokenClass !== 'user') {
+    revalidateTag(`github-${username}`, { expire: 0 });
   }
 
   // Attempt to delegate to NestJS backend proxy if available
@@ -35,33 +41,37 @@ export async function GET(request: Request) {
   if (backendBase) {
     try {
       const backendUrl = `${backendBase.replace(/\/$/, '')}/github/developer?username=${encodeURIComponent(username)}${force ? '&force=true' : ''}`;
+      const backendFetchOpts = buildGithubFetchOptions(username, tokenCtx, {
+        includeAuthHeader: false,
+        extraHeaders: authHeader ? { Authorization: authHeader } : {},
+      });
       const backendRes = await fetch(backendUrl, {
-        headers: authHeader ? { Authorization: authHeader } : {},
+        ...backendFetchOpts,
         signal: AbortSignal.timeout(6000),
       });
 
       if (backendRes.status === 429) {
         return NextResponse.json(
           { error: 'Rate limit exceeded. Please wait a moment before trying again.' },
-          { status: 429 },
+          { status: 429, headers: responseHeaders },
         );
       }
 
       if (backendRes.ok) {
         const payload = await backendRes.json();
         const data = payload && payload.data ? payload.data : payload;
-        return NextResponse.json(data);
+        return NextResponse.json(data, { headers: responseHeaders });
       }
     } catch {
       // Fallback to local fetching below
     }
   }
 
-  // Caching strategy: 1 hour (3600s) default, tied to a unique tag for this user
-  const fetchOptions: RequestInit = {
-    headers: githubToken ? { Authorization: `Bearer ${githubToken}` } : {},
-    next: { revalidate: 3600, tags: [`github-${username}`] }
-  };
+  // Server-token requests use 1-hour shared cache; user-token requests bypass shared cache
+  const fetchOptions = buildGithubFetchOptions(username, tokenCtx);
+  const publicStreakFetchOptions = buildGithubFetchOptions(username, tokenCtx, {
+    includeAuthHeader: false,
+  });
 
   try {
     const userRes = await fetch(`https://api.github.com/users/${encodedUsername}`, fetchOptions);
@@ -80,7 +90,10 @@ export async function GET(request: Request) {
     try {
       const reposRes = await fetch(`https://api.github.com/users/${encodedUsername}/repos?per_page=100`, fetchOptions);
       if (reposRes.ok) {
-        const repos = await reposRes.json();
+        const rawRepos = await reposRes.json();
+        const repos = Array.isArray(rawRepos)
+          ? rawRepos.filter((r: any) => !r?.private)
+          : [];
         totalStars = repos.reduce((acc: number, r: any) => acc + (r.stargazers_count || 0), 0);
         repos.forEach((r: any) => {
            if (r.language && !r.fork) {
@@ -128,13 +141,12 @@ export async function GET(request: Request) {
     let totalCommits = 0;
     try {
       const commitsQuery = encodeURIComponent(`author:${username}`);
-      const commitsRes = await fetch(`https://api.github.com/search/commits?q=${commitsQuery}`, {
-        ...fetchOptions,
-        headers: { 
-          Accept: "application/vnd.github.cloak-preview",
-          ...(githubToken ? { Authorization: `Bearer ${githubToken}` } : {})
-        }
-      });
+      const commitsRes = await fetch(
+        `https://api.github.com/search/commits?q=${commitsQuery}`,
+        buildGithubFetchOptions(username, tokenCtx, {
+          extraHeaders: { Accept: 'application/vnd.github.cloak-preview' },
+        }),
+      );
       if (commitsRes.ok) totalCommits = (await commitsRes.json()).total_count || 0;
     } catch {}
     
@@ -151,7 +163,7 @@ export async function GET(request: Request) {
         let sampleDeletions = 0;
 
         for (const repo of recentRepos) {
-          if (repo.fork) continue;
+          if (repo.fork || repo.private) continue;
           const statsRes = await fetch(
             `https://api.github.com/repos/${encodedUsername}/${encodeURIComponent(repo.name)}/stats/contributors`,
             fetchOptions
@@ -207,7 +219,10 @@ export async function GET(request: Request) {
     let currentStreak = 0;
     let peakStreak = 0;
     try {
-      const streakRes = await fetch(`https://github-contributions-api.deno.dev/${encodedUsername}.json`, fetchOptions);
+      const streakRes = await fetch(
+        `https://github-contributions-api.deno.dev/${encodedUsername}.json`,
+        publicStreakFetchOptions,
+      );
       if (streakRes.ok) {
         const streakData = await streakRes.json();
         const days = streakData.contributions.flat();
@@ -293,7 +308,7 @@ export async function GET(request: Request) {
       }
     };
     
-    return NextResponse.json(devData);
+    return NextResponse.json(devData, { headers: responseHeaders });
   } catch (e: any) {
     console.error("API Route Error:", e);
     return NextResponse.json({ error: e.message || "Failed to fetch data" }, { status: 500 });
