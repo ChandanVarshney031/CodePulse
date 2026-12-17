@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import {
   ZeroDowntimeMigrationEngine,
   DualWriteCoordinator,
@@ -7,6 +8,26 @@ import {
   type ContractPlan,
 } from './zero-downtime';
 
+function renderSqlQuery(queryOrSql: unknown): string {
+  if (typeof queryOrSql === 'string') return queryOrSql;
+  if (
+    queryOrSql &&
+    typeof queryOrSql === 'object' &&
+    'strings' in queryOrSql &&
+    Array.isArray((queryOrSql as { strings: readonly string[] }).strings)
+  ) {
+    const sqlObj = queryOrSql as Prisma.Sql;
+    return sqlObj.strings.reduce(
+      (acc, str, idx) =>
+        acc +
+        str +
+        (idx < sqlObj.values.length ? String(sqlObj.values[idx]) : ''),
+      '',
+    );
+  }
+  return String(queryOrSql);
+}
+
 describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
   let engine: ZeroDowntimeMigrationEngine;
   let mockPrisma: any;
@@ -14,14 +35,14 @@ describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
   beforeEach(() => {
     engine = new ZeroDowntimeMigrationEngine();
     mockPrisma = {
-      $queryRawUnsafe: jest.fn(),
-      $executeRawUnsafe: jest.fn().mockResolvedValue(1),
+      $queryRaw: jest.fn(),
+      $executeRaw: jest.fn().mockResolvedValue(1),
     };
   });
 
   describe('Pre-flight Lock Duration Checker', () => {
     it('returns safe: true when no long-running transactions or conflicting locks exist', async () => {
-      mockPrisma.$queryRawUnsafe.mockResolvedValue([]);
+      mockPrisma.$queryRaw.mockResolvedValue([]);
 
       const result = await engine.checkPreflightLocks(mockPrisma, 'users', 5);
 
@@ -32,7 +53,7 @@ describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
     });
 
     it('returns safe: false when an active exclusive lock or long query is detected', async () => {
-      mockPrisma.$queryRawUnsafe.mockResolvedValue([
+      mockPrisma.$queryRaw.mockResolvedValue([
         {
           pid: 1234,
           duration_sec: 12.4,
@@ -53,7 +74,7 @@ describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
     });
 
     it('falls back safely if the database dialect does not support pg_catalog (e.g. SQLite)', async () => {
-      mockPrisma.$queryRawUnsafe.mockRejectedValue(new Error('no such table: pg_stat_activity'));
+      mockPrisma.$queryRaw.mockRejectedValue(new Error('no such table: pg_stat_activity'));
 
       const result = await engine.checkPreflightLocks(mockPrisma, 'users');
 
@@ -65,8 +86,8 @@ describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
   describe('Safe DDL Execution with fast lock_timeout', () => {
     it('sets lock_timeout and statement_timeout before executing DDL and resets after', async () => {
       const executedSqls: string[] = [];
-      mockPrisma.$executeRawUnsafe.mockImplementation((sql: string) => {
-        executedSqls.push(sql);
+      mockPrisma.$executeRaw.mockImplementation((sql: unknown) => {
+        executedSqls.push(renderSqlQuery(sql).trim());
         return Promise.resolve(1);
       });
 
@@ -87,8 +108,8 @@ describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
 
     it('handles CONCURRENTLY index creation without multi-statement timeout interference', async () => {
       const executedSqls: string[] = [];
-      mockPrisma.$executeRawUnsafe.mockImplementation((sql: string) => {
-        executedSqls.push(sql);
+      mockPrisma.$executeRaw.mockImplementation((sql: unknown) => {
+        executedSqls.push(renderSqlQuery(sql).trim());
         return Promise.resolve(1);
       });
 
@@ -107,7 +128,7 @@ describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
 
   describe('Phase 1: Expand', () => {
     it('executes non-blocking additive DDL after verifying preflight locks', async () => {
-      mockPrisma.$queryRawUnsafe.mockResolvedValue([]); // clean locks
+      mockPrisma.$queryRaw.mockResolvedValue([]); // clean locks
       const plan: ExpandPlan = {
         name: 'expand_users_bio',
         tableName: 'users',
@@ -119,11 +140,14 @@ describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
 
       expect(result.status).toBe('SUCCESS');
       expect(result.applied).toEqual(plan.expandSql);
-      expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledWith(plan.expandSql[0]);
+      const executedSqls = mockPrisma.$executeRaw.mock.calls.map((c: unknown[]) =>
+        renderSqlQuery(c[0]).trim(),
+      );
+      expect(executedSqls).toContain(plan.expandSql[0]);
     });
 
     it('aborts Expand phase if preflight check detects dangerous locks', async () => {
-      mockPrisma.$queryRawUnsafe.mockResolvedValue([
+      mockPrisma.$queryRaw.mockResolvedValue([
         {
           pid: 999,
           duration_sec: 45.0,
@@ -203,7 +227,7 @@ describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
   describe('Phase 3: Backfill with keyset pagination & sleep intervals', () => {
     it('processes records in small batches and emits progress events', async () => {
       // Simulate 2 batches of 2 rows each, then empty
-      mockPrisma.$queryRawUnsafe
+      mockPrisma.$queryRaw
         .mockResolvedValueOnce([{ pk: 1 }, { pk: 2 }])
         .mockResolvedValueOnce([{ pk: 3 }, { pk: 4 }])
         .mockResolvedValueOnce([]);
@@ -225,11 +249,11 @@ describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
       expect(result.batchesCompleted).toBe(2);
       expect(result.isComplete).toBe(true);
       expect(progressEvents.length).toBeGreaterThanOrEqual(2);
-      expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledTimes(2);
+      expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(2);
     });
 
     it('honors maxBatches boundary for throttled execution or testing', async () => {
-      mockPrisma.$queryRawUnsafe.mockResolvedValue([{ pk: 10 }, { pk: 20 }]);
+      mockPrisma.$queryRaw.mockResolvedValue([{ pk: 10 }, { pk: 20 }]);
 
       const result = await engine.runBackfill(mockPrisma, {
         tableName: 'users',
@@ -247,7 +271,7 @@ describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
 
   describe('Automated Verification: Data Parity & Consistency', () => {
     it('returns consistent: true when 100% of rows match with zero discrepancies', async () => {
-      mockPrisma.$queryRawUnsafe
+      mockPrisma.$queryRaw
         .mockResolvedValueOnce([{ count: 1000 }]) // total records
         .mockResolvedValueOnce([{ count: 0 }])    // missing in target
         .mockResolvedValueOnce([{ count: 0 }]);   // mismatches
@@ -266,7 +290,7 @@ describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
     });
 
     it('returns consistent: false and returns discrepancy sample when mismatches exist', async () => {
-      mockPrisma.$queryRawUnsafe
+      mockPrisma.$queryRaw
         .mockResolvedValueOnce([{ count: 1000 }]) // total records
         .mockResolvedValueOnce([{ count: 2 }])    // missing in target
         .mockResolvedValueOnce([{ count: 1 }])    // mismatches
@@ -290,7 +314,7 @@ describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
 
   describe('Phase 4: Contract and Rollback', () => {
     it('executes contract DDL to safely drop legacy columns', async () => {
-      mockPrisma.$queryRawUnsafe.mockResolvedValue([]); // clean locks
+      mockPrisma.$queryRaw.mockResolvedValue([]); // clean locks
 
       const plan: ContractPlan = {
         name: 'contract_users_bio',
@@ -311,7 +335,51 @@ describe('ZeroDowntimeMigrationEngine & DualWriteCoordinator (#377)', () => {
 
       expect(result.status).toBe('SUCCESS');
       expect(result.rolledBack).toEqual(rollbackSql);
-      expect(mockPrisma.$executeRawUnsafe).toHaveBeenCalledWith(rollbackSql[0]);
+      const executedSqls = mockPrisma.$executeRaw.mock.calls.map((c: unknown[]) =>
+        renderSqlQuery(c[0]).trim(),
+      );
+      expect(executedSqls).toContain(rollbackSql[0]);
+    });
+  });
+
+  describe('SQL Identifier & DDL Injection Guards (#7939)', () => {
+    it('rejects invalid PostgreSQL identifiers and stacked/unsafe DDL or fragments', async () => {
+      await expect(
+        engine.checkPreflightLocks(mockPrisma, 'users; DROP TABLE secrets--'),
+      ).rejects.toThrow(/Invalid PostgreSQL identifier/);
+
+      await expect(
+        engine.executeSafeDDL(mockPrisma, 'ALTER TABLE users ADD COLUMN x INT; DROP TABLE users;'),
+      ).rejects.toThrow(/Unsafe or unsupported DDL/);
+
+      await expect(
+        engine.executeSafeDDL(mockPrisma, 'DELETE FROM users;'),
+      ).rejects.toThrow(/Unsafe or unsupported DDL/);
+
+      await expect(
+        engine.runBackfill(mockPrisma, {
+          tableName: 'users" OR 1=1--',
+          sourceColumn: 'bio',
+          targetColumn: 'rich_bio',
+        }),
+      ).rejects.toThrow(/Invalid PostgreSQL identifier/);
+
+      await expect(
+        engine.runBackfill(mockPrisma, {
+          tableName: 'users',
+          sourceColumn: 'bio',
+          targetColumn: 'rich_bio',
+          whereClause: '1=1; DROP TABLE users',
+        }),
+      ).rejects.toThrow(/Unsafe SQL fragment/);
+
+      await expect(
+        engine.verifyDataConsistency(mockPrisma, {
+          tableName: 'users',
+          sourceColumn: 'bio',
+          targetColumn: 'rich_bio; --',
+        }),
+      ).rejects.toThrow(/Invalid PostgreSQL identifier/);
     });
   });
 });

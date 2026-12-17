@@ -599,11 +599,9 @@ export class ReplicaBalancerService implements OnModuleInit, OnModuleDestroy {
         try {
           // Query PostgreSQL replication delay
           // In standard PostgreSQL: EXTRACT(EPOCH FROM (now() - pg_last_xact_replay_timestamp())) * 1000
-          const result = await client.$queryRawUnsafe<
+          const result = await client.$queryRaw<
             Array<{ lag_ms?: number }>
-          >(
-            `SELECT EXTRACT(EPOCH FROM (now() - pg_last_xact_replay_timestamp())) * 1000 AS lag_ms;`,
-          );
+          >`SELECT EXTRACT(EPOCH FROM (now() - pg_last_xact_replay_timestamp())) * 1000 AS lag_ms;`;
           if (result && result[0] && typeof result[0].lag_ms === 'number') {
             return Math.max(0, Math.round(result[0].lag_ms));
           }

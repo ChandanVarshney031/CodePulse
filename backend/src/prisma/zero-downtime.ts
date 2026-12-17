@@ -11,6 +11,7 @@
  */
 
 import { Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 export type MigrationPhase =
   | 'EXPAND'
@@ -181,6 +182,57 @@ export class DualWriteCoordinator {
  */
 export class ZeroDowntimeMigrationEngine {
   private readonly logger = new Logger(ZeroDowntimeMigrationEngine.name);
+  private static readonly VALID_IDENTIFIER_RE = /^[a-z_][a-z0-9_]*$/i;
+  private static readonly ALLOWED_DDL_RE =
+    /^(?:ALTER\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX(?:\s+CONCURRENTLY)?|DROP\s+INDEX(?:\s+CONCURRENTLY)?|DROP\s+TABLE)\b/i;
+  private static readonly UNSAFE_SQL_FRAGMENT_RE =
+    /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|COPY|CALL|DO|EXECUTE|MERGE)\b/i;
+
+  private assertValidIdentifier(identifier: string, fieldName: string): string {
+    if (
+      typeof identifier !== 'string' ||
+      !ZeroDowntimeMigrationEngine.VALID_IDENTIFIER_RE.test(identifier)
+    ) {
+      throw new Error(
+        `Invalid PostgreSQL identifier for ${fieldName}: "${String(identifier)}"`,
+      );
+    }
+    return identifier;
+  }
+
+  private assertSafeSqlFragment(fragment: string, fieldName: string): string {
+    if (typeof fragment !== 'string' || !fragment.trim()) {
+      throw new Error(`Invalid SQL fragment for ${fieldName}`);
+    }
+    if (
+      fragment.includes(';') ||
+      fragment.includes('--') ||
+      fragment.includes('/*') ||
+      fragment.includes('*/') ||
+      ZeroDowntimeMigrationEngine.UNSAFE_SQL_FRAGMENT_RE.test(fragment)
+    ) {
+      throw new Error(`Unsafe SQL fragment rejected for ${fieldName}`);
+    }
+    return fragment;
+  }
+
+  private assertSafeMigrationDdl(ddlSql: string): string {
+    if (typeof ddlSql !== 'string') {
+      throw new Error('DDL statement must be a string');
+    }
+    const normalized = ddlSql.trim().replace(/;+\s*$/, '');
+    if (
+      !normalized ||
+      normalized.includes(';') ||
+      normalized.includes('--') ||
+      normalized.includes('/*') ||
+      normalized.includes('*/') ||
+      !ZeroDowntimeMigrationEngine.ALLOWED_DDL_RE.test(normalized)
+    ) {
+      throw new Error(`Unsafe or unsupported DDL statement rejected`);
+    }
+    return `${normalized};`;
+  }
   public readonly dualWriteCoordinator = new DualWriteCoordinator();
 
   /**
@@ -193,21 +245,27 @@ export class ZeroDowntimeMigrationEngine {
     tableName: string,
     maxDurationSec = 5,
   ): Promise<PreflightLockCheckResult> {
+    const safeTable = this.assertValidIdentifier(tableName, 'tableName');
+    const safeMaxDurationSec = Math.max(
+      0,
+      Number.isFinite(maxDurationSec) ? maxDurationSec : 5,
+    );
     const defaultSafeResult: PreflightLockCheckResult = {
       safe: true,
-      targetTable: tableName,
+      targetTable: safeTable,
       activeLocksCount: 0,
       longRunningQueriesCount: 0,
       blockingQueries: [],
       recommendedLockTimeoutMs: 2000,
     };
 
-    if (typeof prismaOrClient?.$queryRawUnsafe !== 'function') {
+    if (typeof prismaOrClient?.$queryRaw !== 'function') {
       return defaultSafeResult;
     }
 
     try {
-      const query = `
+      const tableIlikePattern = `%${safeTable}%`;
+      const rows: any[] = await prismaOrClient.$queryRaw(Prisma.sql`
         SELECT
           a.pid::int AS pid,
           COALESCE(EXTRACT(EPOCH FROM (clock_timestamp() - a.query_start)), 0)::float AS duration_sec,
@@ -220,13 +278,11 @@ export class ZeroDowntimeMigrationEngine {
         WHERE a.pid <> pg_backend_pid()
           AND a.state <> 'idle'
           AND (
-            (c.relname = '${tableName}' AND l.mode IN ('AccessExclusiveLock', 'ExclusiveLock', 'ShareLock', 'ShareRowExclusiveLock'))
-            OR (a.query ILIKE '%${tableName}%' AND EXTRACT(EPOCH FROM (clock_timestamp() - a.query_start)) > ${maxDurationSec})
+            (c.relname = ${safeTable} AND l.mode IN ('AccessExclusiveLock', 'ExclusiveLock', 'ShareLock', 'ShareRowExclusiveLock'))
+            OR (a.query ILIKE ${tableIlikePattern} AND EXTRACT(EPOCH FROM (clock_timestamp() - a.query_start)) > ${safeMaxDurationSec})
           )
         ORDER BY duration_sec DESC;
-      `;
-
-      const rows: any[] = await prismaOrClient.$queryRawUnsafe(query);
+      `);
       if (!Array.isArray(rows) || rows.length === 0) {
         return defaultSafeResult;
       }
@@ -271,36 +327,46 @@ export class ZeroDowntimeMigrationEngine {
     ddlSql: string,
     options?: { lockTimeoutMs?: number; statementTimeoutMs?: number },
   ): Promise<void> {
-    const lockTimeoutMs = options?.lockTimeoutMs ?? 2000;
-    const statementTimeoutMs = options?.statementTimeoutMs ?? 15000;
+    const safeDdl = this.assertSafeMigrationDdl(ddlSql);
+    const lockTimeoutMs = Math.min(
+      Math.max(100, Math.floor(Number(options?.lockTimeoutMs ?? 2000))),
+      60000,
+    );
+    const statementTimeoutMs = Math.min(
+      Math.max(500, Math.floor(Number(options?.statementTimeoutMs ?? 15000))),
+      300000,
+    );
 
-    if (typeof prismaOrClient?.$executeRawUnsafe !== 'function') {
+    if (typeof prismaOrClient?.$executeRaw !== 'function') {
       return;
     }
 
-    const isConcurrent = /CONCURRENTLY/i.test(ddlSql);
+    const isConcurrent = /CONCURRENTLY/i.test(safeDdl);
+    const ddlFragment = Prisma.raw(safeDdl);
+    const lockTimeoutLiteral = Prisma.raw(`'${lockTimeoutMs}ms'`);
+    const statementTimeoutLiteral = Prisma.raw(`'${statementTimeoutMs}ms'`);
 
     if (isConcurrent) {
-      await prismaOrClient.$executeRawUnsafe(
-        `SET lock_timeout = '${lockTimeoutMs}ms';`,
+      await prismaOrClient.$executeRaw(
+        Prisma.sql`SET lock_timeout = ${lockTimeoutLiteral};`,
       );
       try {
-        await prismaOrClient.$executeRawUnsafe(ddlSql);
+        await prismaOrClient.$executeRaw(Prisma.sql`${ddlFragment}`);
       } finally {
-        await prismaOrClient.$executeRawUnsafe(`RESET lock_timeout;`);
+        await prismaOrClient.$executeRaw(Prisma.sql`RESET lock_timeout;`);
       }
     } else {
-      await prismaOrClient.$executeRawUnsafe(
-        `SET lock_timeout = '${lockTimeoutMs}ms';`,
+      await prismaOrClient.$executeRaw(
+        Prisma.sql`SET lock_timeout = ${lockTimeoutLiteral};`,
       );
-      await prismaOrClient.$executeRawUnsafe(
-        `SET statement_timeout = '${statementTimeoutMs}ms';`,
+      await prismaOrClient.$executeRaw(
+        Prisma.sql`SET statement_timeout = ${statementTimeoutLiteral};`,
       );
       try {
-        await prismaOrClient.$executeRawUnsafe(ddlSql);
+        await prismaOrClient.$executeRaw(Prisma.sql`${ddlFragment}`);
       } finally {
-        await prismaOrClient.$executeRawUnsafe(`RESET lock_timeout;`);
-        await prismaOrClient.$executeRawUnsafe(`RESET statement_timeout;`);
+        await prismaOrClient.$executeRaw(Prisma.sql`RESET lock_timeout;`);
+        await prismaOrClient.$executeRaw(Prisma.sql`RESET statement_timeout;`);
       }
     }
   }
@@ -375,24 +441,50 @@ export class ZeroDowntimeMigrationEngine {
         break;
       }
 
-      let selectSql = `
-        SELECT "${primaryKey}" as pk
-        FROM "${tableName}"
-        WHERE "${targetColumn}" IS NULL
+      const safeTable = this.assertValidIdentifier(tableName, 'tableName');
+      const safePrimaryKey = this.assertValidIdentifier(primaryKey, 'primaryKey');
+      const safeSourceCol = this.assertValidIdentifier(
+        sourceColumn,
+        'sourceColumn',
+      );
+      const safeTargetCol = this.assertValidIdentifier(
+        targetColumn,
+        'targetColumn',
+      );
+      const safeBatchSize = Math.min(
+        Math.max(1, Math.floor(Number(batchSize) || 500)),
+        10000,
+      );
+      const safeWhereClause = whereClause
+        ? this.assertSafeSqlFragment(whereClause, 'whereClause')
+        : undefined;
+      const safeTransformSql = transformSql
+        ? this.assertSafeSqlFragment(transformSql, 'transformSql')
+        : undefined;
+
+      const tableIdent = Prisma.raw(`"${safeTable}"`);
+      const pkIdent = Prisma.raw(`"${safePrimaryKey}"`);
+      const targetIdent = Prisma.raw(`"${safeTargetCol}"`);
+      const sourceIdent = Prisma.raw(`"${safeSourceCol}"`);
+      const whereFragment = safeWhereClause
+        ? Prisma.sql` AND (${Prisma.raw(safeWhereClause)})`
+        : Prisma.empty;
+      const cursorFragment =
+        lastPk !== null ? Prisma.sql` AND ${pkIdent} > ${lastPk}` : Prisma.empty;
+
+      const selectQuery = Prisma.sql`
+        SELECT ${pkIdent} as pk
+        FROM ${tableIdent}
+        WHERE ${targetIdent} IS NULL
+        ${whereFragment}
+        ${cursorFragment}
+        ORDER BY ${pkIdent} ASC
+        LIMIT ${safeBatchSize};
       `;
-      if (whereClause) {
-        selectSql += ` AND (${whereClause})`;
-      }
-      if (lastPk !== null) {
-        selectSql += ` AND "${primaryKey}" > ${
-          typeof lastPk === 'number' ? lastPk : `'${lastPk}'`
-        }`;
-      }
-      selectSql += ` ORDER BY "${primaryKey}" ASC LIMIT ${batchSize};`;
 
       let rows: any[] = [];
-      if (typeof prismaOrClient?.$queryRawUnsafe === 'function') {
-        rows = await prismaOrClient.$queryRawUnsafe(selectSql);
+      if (typeof prismaOrClient?.$queryRaw === 'function') {
+        rows = await prismaOrClient.$queryRaw(selectQuery);
       }
 
       if (!Array.isArray(rows) || rows.length === 0) {
@@ -401,23 +493,22 @@ export class ZeroDowntimeMigrationEngine {
       }
 
       const pks = rows.map((r: any) =>
-        r.pk !== undefined ? r.pk : r[primaryKey],
+        r.pk !== undefined ? r.pk : r[safePrimaryKey],
       );
       lastPk = pks[pks.length - 1];
 
-      const formattedPks = pks
-        .map((k: any) => (typeof k === 'number' ? k : `'${k}'`))
-        .join(',');
-      const targetExpr = transformSql ?? `"${sourceColumn}"`;
+      const targetExpr = safeTransformSql
+        ? Prisma.raw(safeTransformSql)
+        : sourceIdent;
 
-      const updateSql = `
-        UPDATE "${tableName}"
-        SET "${targetColumn}" = ${targetExpr}
-        WHERE "${primaryKey}" IN (${formattedPks});
+      const updateQuery = Prisma.sql`
+        UPDATE ${tableIdent}
+        SET ${targetIdent} = ${targetExpr}
+        WHERE ${pkIdent} IN (${Prisma.join(pks)});
       `;
 
-      if (typeof prismaOrClient?.$executeRawUnsafe === 'function') {
-        await prismaOrClient.$executeRawUnsafe(updateSql);
+      if (typeof prismaOrClient?.$executeRaw === 'function') {
+        await prismaOrClient.$executeRaw(updateQuery);
       }
 
       totalProcessed += pks.length;
@@ -485,39 +576,61 @@ export class ZeroDowntimeMigrationEngine {
       sampleLimit = 10,
     } = options;
 
+    const safeTable = this.assertValidIdentifier(tableName, 'tableName');
+    const safePrimaryKey = this.assertValidIdentifier(primaryKey, 'primaryKey');
+    const safeSourceCol = this.assertValidIdentifier(
+      sourceColumn,
+      'sourceColumn',
+    );
+    const safeTargetCol = this.assertValidIdentifier(
+      targetColumn,
+      'targetColumn',
+    );
+    const safeSampleLimit = Math.min(
+      Math.max(1, Math.floor(Number(sampleLimit) || 10)),
+      1000,
+    );
+
+    const tableIdent = Prisma.raw(`"${safeTable}"`);
+    const pkIdent = Prisma.raw(`"${safePrimaryKey}"`);
+    const sourceIdent = Prisma.raw(`"${safeSourceCol}"`);
+    const targetIdent = Prisma.raw(`"${safeTargetCol}"`);
+
     let totalRecords = 0;
     let missingInTargetCount = 0;
     let mismatchCount = 0;
     let discrepancies: any[] = [];
 
-    if (typeof prismaOrClient?.$queryRawUnsafe === 'function') {
+    if (typeof prismaOrClient?.$queryRaw === 'function') {
       try {
-        const totalResult: any = await prismaOrClient.$queryRawUnsafe(
-          `SELECT COUNT(*)::int as count FROM "${tableName}";`,
+        const totalResult: any = await prismaOrClient.$queryRaw(
+          Prisma.sql`SELECT COUNT(*)::int as count FROM ${tableIdent};`,
         );
         totalRecords = Number(totalResult?.[0]?.count ?? 0);
 
-        const missingResult: any = await prismaOrClient.$queryRawUnsafe(
-          `SELECT COUNT(*)::int as count FROM "${tableName}" WHERE "${targetColumn}" IS NULL AND "${sourceColumn}" IS NOT NULL;`,
+        const missingResult: any = await prismaOrClient.$queryRaw(
+          Prisma.sql`SELECT COUNT(*)::int as count FROM ${tableIdent} WHERE ${targetIdent} IS NULL AND ${sourceIdent} IS NOT NULL;`,
         );
         missingInTargetCount = Number(missingResult?.[0]?.count ?? 0);
 
-        const mismatchResult: any = await prismaOrClient.$queryRawUnsafe(
-          `SELECT COUNT(*)::int as count FROM "${tableName}" WHERE "${sourceColumn}" IS NOT NULL AND "${targetColumn}" IS NOT NULL AND "${sourceColumn}" != "${targetColumn}";`,
+        const mismatchResult: any = await prismaOrClient.$queryRaw(
+          Prisma.sql`SELECT COUNT(*)::int as count FROM ${tableIdent} WHERE ${sourceIdent} IS NOT NULL AND ${targetIdent} IS NOT NULL AND ${sourceIdent} != ${targetIdent};`,
         );
         mismatchCount = Number(mismatchResult?.[0]?.count ?? 0);
 
         if (missingInTargetCount > 0 || mismatchCount > 0) {
-          discrepancies = await prismaOrClient.$queryRawUnsafe(`
-            SELECT "${primaryKey}" as id, "${sourceColumn}" as "sourceValue", "${targetColumn}" as "targetValue"
-            FROM "${tableName}"
-            WHERE ("${targetColumn}" IS NULL AND "${sourceColumn}" IS NOT NULL)
-               OR ("${sourceColumn}" != "${targetColumn}")
-            LIMIT ${sampleLimit};
+          discrepancies = await prismaOrClient.$queryRaw(Prisma.sql`
+            SELECT ${pkIdent} as id, ${sourceIdent} as "sourceValue", ${targetIdent} as "targetValue"
+            FROM ${tableIdent}
+            WHERE (${targetIdent} IS NULL AND ${sourceIdent} IS NOT NULL)
+               OR (${sourceIdent} != ${targetIdent})
+            LIMIT ${safeSampleLimit};
           `);
         }
       } catch (err: any) {
-        this.logger.warn(`Verification query error on "${tableName}": ${err?.message || err}`);
+        this.logger.warn(
+          `Verification query error on "${safeTable}": ${err?.message || err}`,
+        );
       }
     }
 
