@@ -1,4 +1,5 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   ExplainPlanNode,
@@ -88,8 +89,9 @@ export class IndexAdvisorService {
       ];
     }
 
+    const safeLimit = Math.min(Math.max(1, Math.floor(Number(limit) || 20)), 100);
     try {
-      const rows = await this.prisma.$queryRawUnsafe<PgStatStatement[]>(`
+      const rows = await this.prisma.$queryRaw<PgStatStatement[]>`
         SELECT
           queryid::text as "queryId",
           query,
@@ -102,8 +104,8 @@ export class IndexAdvisorService {
         FROM pg_stat_statements
         WHERE query NOT LIKE '%pg_stat%'
         ORDER BY total_exec_time DESC
-        LIMIT ${limit};
-      `);
+        LIMIT ${safeLimit};
+      `;
       return rows;
     } catch {
       this.logger.warn('pg_stat_statements extension not available. Returning empty query set.');
@@ -148,14 +150,85 @@ export class IndexAdvisorService {
       return [];
     }
 
+    const normalizedQuery = this.extractSafeSelectQuery(query);
+    if (!normalizedQuery) {
+      this.logger.warn('Rejected unsafe or non-SELECT query in explainQuery.');
+      return [];
+    }
+
+    const referencedTables = this.extractReferencedTables(normalizedQuery);
+    if (!referencedTables || referencedTables.length === 0) {
+      this.logger.warn('Rejected EXPLAIN for query without valid public table references.');
+      return [];
+    }
+
     try {
-      const result = await this.prisma.$queryRawUnsafe<Array<{ 'QUERY PLAN': unknown }>>(
-        `EXPLAIN (FORMAT JSON) ${query}`,
+      const catalogTables = await this.prisma.$queryRaw<
+        Array<{ tablename: string }>
+      >`
+        SELECT tablename
+        FROM pg_catalog.pg_tables
+        WHERE schemaname = 'public'
+          AND tablename IN (${Prisma.join(referencedTables)})
+      `;
+      const allowedTables = new Set(
+        catalogTables.map((row) => row.tablename.toLowerCase()),
       );
+      if (!referencedTables.every((table) => allowedTables.has(table.toLowerCase()))) {
+        this.logger.warn('Rejected EXPLAIN referencing table absent from pg_catalog.pg_tables.');
+        return [];
+      }
+
+      const result = await this.prisma.$queryRaw<
+        Array<{ 'QUERY PLAN': unknown }>
+      >(Prisma.sql`EXPLAIN (FORMAT JSON) ${Prisma.raw(normalizedQuery)}`);
       return result[0]?.['QUERY PLAN'] || [];
     } catch {
       return [];
     }
+  }
+
+  private extractSafeSelectQuery(query: string): string | null {
+    if (typeof query !== 'string') {
+      return null;
+    }
+    const trimmed = query.trim().replace(/;+\s*$/, '');
+    if (!trimmed || trimmed.length > 4096) {
+      return null;
+    }
+    if (trimmed.includes(';') || trimmed.includes('--') || trimmed.includes('/*') || trimmed.includes('*/')) {
+      return null;
+    }
+    if (!/^SELECT\b/i.test(trimmed)) {
+      return null;
+    }
+    if (
+      /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|COPY|CALL|DO|EXECUTE|MERGE|INTO|LOCK|VACUUM|ANALYZE)\b/i.test(
+        trimmed,
+      )
+    ) {
+      return null;
+    }
+    return trimmed;
+  }
+
+  private extractReferencedTables(query: string): string[] | null {
+    const tables = new Set<string>();
+    const tableRefPattern =
+      /\b(?:FROM|JOIN)\s+(?:([a-zA-Z_][a-zA-Z0-9_]*)\.)?"?([a-zA-Z_][a-zA-Z0-9_]*)"?/gi;
+    let match: RegExpExecArray | null;
+    while ((match = tableRefPattern.exec(query)) !== null) {
+      const schema = match[1];
+      const table = match[2];
+      if (schema && schema.toLowerCase() !== 'public') {
+        return null;
+      }
+      if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(table)) {
+        return null;
+      }
+      tables.add(table);
+    }
+    return Array.from(tables);
   }
 
   /**

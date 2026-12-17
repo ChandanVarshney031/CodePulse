@@ -85,4 +85,61 @@ describe('IndexAdvisorService & PgStatAnalyzer (Autonomous Execution Plan Analyz
     expect(migrationSql).toContain('-- Autonomous Index Advisor Generated Migration');
     expect(migrationSql).toContain('CREATE INDEX CONCURRENTLY IF NOT EXISTS');
   });
+
+  describe('Parameterized $queryRaw & pg_catalog Validation (#7940)', () => {
+    it('uses $queryRaw with clamped limit in fetchTopSlowStatements and avoids $queryRawUnsafe', async () => {
+      const queryRaw = jest.fn().mockResolvedValue([]);
+      const queryRawUnsafe = jest.fn();
+      const prismaAdvisor = new IndexAdvisorService({
+        $queryRaw: queryRaw,
+        $queryRawUnsafe: queryRawUnsafe,
+      } as unknown as ConstructorParameters<typeof IndexAdvisorService>[0]);
+
+      await prismaAdvisor.fetchTopSlowStatements(500);
+
+      expect(queryRawUnsafe).not.toHaveBeenCalled();
+      expect(queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('validates tables against pg_catalog.pg_tables and rejects SQL injection attempts in explainQuery', async () => {
+      const queryRaw = jest
+        .fn()
+        .mockResolvedValueOnce([{ tablename: 'battles' }])
+        .mockResolvedValueOnce([{ 'QUERY PLAN': [{ Plan: { 'Node Type': 'Seq Scan' } }] }]);
+      const queryRawUnsafe = jest.fn();
+      const prismaAdvisor = new IndexAdvisorService({
+        $queryRaw: queryRaw,
+        $queryRawUnsafe: queryRawUnsafe,
+      } as unknown as ConstructorParameters<typeof IndexAdvisorService>[0]);
+
+      const validPlan = await prismaAdvisor.explainQuery(
+        "SELECT * FROM battles WHERE status = 'ACTIVE'",
+      );
+      expect(Array.isArray(validPlan)).toBe(true);
+      expect(queryRaw).toHaveBeenCalledTimes(2);
+      expect(queryRawUnsafe).not.toHaveBeenCalled();
+
+      // Stacked query / comment / DDL / non-public schema must be rejected before querying DB
+      expect(
+        await prismaAdvisor.explainQuery('SELECT * FROM battles; DROP TABLE users'),
+      ).toEqual([]);
+      expect(
+        await prismaAdvisor.explainQuery('SELECT * FROM battles -- inject'),
+      ).toEqual([]);
+      expect(
+        await prismaAdvisor.explainQuery('DELETE FROM battles'),
+      ).toEqual([]);
+      expect(
+        await prismaAdvisor.explainQuery('SELECT * FROM pg_catalog.pg_tables'),
+      ).toEqual([]);
+      expect(queryRaw).toHaveBeenCalledTimes(2);
+
+      // Unknown table absent from pg_catalog.pg_tables must be rejected
+      queryRaw.mockResolvedValueOnce([]);
+      expect(
+        await prismaAdvisor.explainQuery('SELECT * FROM nonexistent_table'),
+      ).toEqual([]);
+      expect(queryRaw).toHaveBeenCalledTimes(3);
+    });
+  });
 });
