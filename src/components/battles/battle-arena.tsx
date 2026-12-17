@@ -234,7 +234,7 @@ function FighterCard({
   );
 }
 
-function StatRow({ icon: Icon, label, value, delay }: { icon: any, label: string, value: number, delay: number }) {
+function StatRow({ icon: Icon, label, value, delay }: { icon: React.ComponentType<{ className?: string }>, label: string, value: number, delay: number }) {
   return (
     <motion.div 
       initial={{ opacity: 0, x: 20 }}
