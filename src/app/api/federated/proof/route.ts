@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
 import {
     ingestSignedFederatedWebhook,
     issueProofOfEngineeringDigest,
@@ -11,17 +12,40 @@ import type {
     SignedWebhookEnvelope,
 } from '@/types/federatedProof';
 
+async function requireAuthenticatedUser() {
+    try {
+        const supabase = await createClient();
+        const {
+            data: { user },
+            error,
+        } = await supabase.auth.getUser();
+        if (error || !user) {
+            return null;
+        }
+        return user;
+    } catch {
+        return null;
+    }
+}
+
 /**
  * GET /api/federated/proof?developerId=...&handle=...
  * Issues a cryptographically signed "Proof of Engineering Activity" (PoEA) digest
  * anchored on the tamper-proof public ledger.
  */
 export async function GET(request: NextRequest) {
+    const user = await requireAuthenticatedUser();
+    if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     try {
         const developerId =
-            request.nextUrl.searchParams.get('developerId') || 'dev_abhi_01';
+            request.nextUrl.searchParams.get('developerId')?.trim() || user.id;
         const handle =
-            request.nextUrl.searchParams.get('handle') || 'code-with-abhi';
+            request.nextUrl.searchParams.get('handle')?.trim() ||
+            user.email?.split('@')[0] ||
+            'authenticated-developer';
 
         const digest = issueProofOfEngineeringDigest(developerId, handle);
         return NextResponse.json(digest, { status: 200 });
@@ -38,10 +62,28 @@ export async function GET(request: NextRequest) {
  * - `action: "verify_digest"`: Cryptographically verifies an issued PoEA digest & Merkle proof.
  */
 export async function POST(request: NextRequest) {
-    try {
-        const body = (await request.json()) as Record<string, unknown>;
+    const user = await requireAuthenticatedUser();
+    if (!user) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
 
-        if (body.action === 'verify_digest' && body.digest) {
+    try {
+        const rawBody = (await request.json()) as unknown;
+        if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+            return NextResponse.json(
+                { error: 'Request body must be a JSON object.' },
+                { status: 400 }
+            );
+        }
+        const body = rawBody as Record<string, unknown>;
+
+        if (body.action === 'verify_digest') {
+            if (!body.digest || typeof body.digest !== 'object') {
+                return NextResponse.json(
+                    { error: 'Missing required `digest` object for verification.' },
+                    { status: 400 }
+                );
+            }
             const digest = body.digest as ProofOfEngineeringDigest;
             const status = verifyProofOfEngineeringDigest(digest);
             const merkleValid = digest.sampleInclusionProof
@@ -89,6 +131,23 @@ export async function POST(request: NextRequest) {
             );
 
             return NextResponse.json({ ingested, digest }, { status: 200 });
+        }
+
+        if (
+            typeof body.signature !== 'string' ||
+            typeof body.platform !== 'string' ||
+            typeof body.developerId !== 'string' ||
+            typeof body.deliveryId !== 'string' ||
+            !body.payload ||
+            typeof body.payload !== 'object'
+        ) {
+            return NextResponse.json(
+                {
+                    error:
+                        'Invalid SignedWebhookEnvelope: missing signature, platform, developerId, deliveryId, or payload.',
+                },
+                { status: 400 }
+            );
         }
 
         const envelope = body as unknown as SignedWebhookEnvelope;
