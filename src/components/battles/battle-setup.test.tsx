@@ -44,4 +44,19 @@ describe("BattleSetup", () => {
     expect(screen.getByRole("textbox", { name: "Opponent" })).toHaveValue("gaearon");
     expect(screen.getByRole("button", { name: /start battle/i })).toBeEnabled();
   });
+
+  it("syncs inputs when initialPlayer1 or initialPlayer2 props update", () => {
+    const onStart = vi.fn();
+    const { rerender } = render(<BattleSetup onStart={onStart} initialPlayer1="octocat" />);
+
+    expect(screen.getByRole("textbox", { name: "Challenger" })).toHaveValue("octocat");
+    expect(screen.getByRole("textbox", { name: "Opponent" })).toHaveValue("");
+
+    rerender(
+      <BattleSetup onStart={onStart} initialPlayer1="gaearon" initialPlayer2="yyx990803" />
+    );
+
+    expect(screen.getByRole("textbox", { name: "Challenger" })).toHaveValue("gaearon");
+    expect(screen.getByRole("textbox", { name: "Opponent" })).toHaveValue("yyx990803");
+  });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useId } from "react";
+import { useState, useId } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Search, ChevronDown, Wand2, Swords, Sparkles, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -32,17 +32,24 @@ export function BattleSetup({
 }: BattleSetupProps) {
   const [player1, setPlayer1] = useState(initialPlayer1);
   const [player2, setPlayer2] = useState(initialPlayer2);
+  const [prevInitialPlayer1, setPrevInitialPlayer1] = useState(initialPlayer1);
+  const [prevInitialPlayer2, setPrevInitialPlayer2] = useState(initialPlayer2);
   const [battleType, setBattleType] = useState(BATTLE_TYPES[0]);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  
-  // Update state when initial props change
-  useEffect(() => {
-    if (initialPlayer1) setPlayer1(initialPlayer1);
-  }, [initialPlayer1]);
 
-  useEffect(() => {
-    if (initialPlayer2) setPlayer2(initialPlayer2);
-  }, [initialPlayer2]);
+  if (initialPlayer1 !== prevInitialPlayer1) {
+    setPrevInitialPlayer1(initialPlayer1);
+    if (initialPlayer1) {
+      setPlayer1(initialPlayer1);
+    }
+  }
+
+  if (initialPlayer2 !== prevInitialPlayer2) {
+    setPrevInitialPlayer2(initialPlayer2);
+    if (initialPlayer2) {
+      setPlayer2(initialPlayer2);
+    }
+  }
   
   // focused states for some extra glow
   const [focusedInput, setFocusedInput] = useState<1 | 2 | null>(null);
