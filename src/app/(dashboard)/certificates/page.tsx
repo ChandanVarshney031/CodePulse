@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import QRCode from 'qrcode';
 import { Award, Download, CheckCircle2, ShieldCheck, QrCode, ExternalLink } from 'lucide-react';
 
@@ -113,9 +114,12 @@ export default function CertificatesPage() {
                 className="inline-block p-2 rounded-xl bg-background/80 border border-border shadow-sm hover:border-primary/50 transition"
               >
                 {qrDataUrl ? (
-                  <img
+                  <Image
                     src={qrDataUrl}
                     alt={`QR code linking to ${verifyPath}`}
+                    width={56}
+                    height={56}
+                    unoptimized
                     className="h-14 w-14 mx-auto rounded"
                   />
                 ) : (
