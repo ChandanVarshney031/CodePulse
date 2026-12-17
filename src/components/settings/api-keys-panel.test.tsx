@@ -56,4 +56,15 @@ describe("ApiKeysPanel", () => {
     expect(screen.queryByText("CI/CD Pipeline Runner")).not.toBeInTheDocument();
     expect(screen.getByTestId("api-keys-count-badge")).toHaveTextContent("1 Active");
   });
+
+  it("exposes dialog role and dismisses drawer on Escape", () => {
+    render(<ApiKeysPanel />);
+
+    fireEvent.click(screen.getByTestId("open-generate-key-drawer-btn"));
+    const dialog = screen.getByRole("dialog", { name: "Generate Scoped API Key" });
+    expect(dialog).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });

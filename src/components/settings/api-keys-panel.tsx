@@ -1,7 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
 import {
   Key,
   Plus,
@@ -290,44 +295,38 @@ export function ApiKeysPanel({
       </div>
 
       {/* Generator & Scoped Permissions Drawer */}
-      <AnimatePresence>
-        {isDrawerOpen && (
-          <div
-            data-testid="generate-key-drawer-wrapper"
-            className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm"
-          >
-            <div className="absolute inset-0" onClick={() => setIsDrawerOpen(false)} />
-
-            <motion.div
-              data-testid="generate-key-drawer"
-              initial={{ x: "100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "100%" }}
-              transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className="relative z-10 w-full max-w-md h-full bg-[#0B0F19] border-l border-white/10 text-white p-6 shadow-2xl flex flex-col justify-between overflow-y-auto"
-            >
-              <div>
-                <div className="flex items-center justify-between pb-4 border-b border-white/10">
-                  <div className="flex items-center gap-2">
-                    <span className="p-2 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
-                      <Key className="w-4 h-4" />
-                    </span>
-                    <div>
-                      <h3 className="text-base font-black text-white">Generate Scoped API Key</h3>
-                      <p className="text-[11px] font-mono text-slate-400">
-                        Granular least-privilege role scopes
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsDrawerOpen(false)}
-                    className="p-1.5 rounded-lg border border-white/10 text-slate-400 hover:text-white"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+      <Sheet open={isDrawerOpen} onOpenChange={setIsDrawerOpen}>
+        <SheetContent
+          side="right"
+          showCloseButton={false}
+          data-testid="generate-key-drawer"
+          className="w-full sm:max-w-md bg-[#0B0F19] border-l border-white/10 text-white p-6 shadow-2xl flex flex-col justify-between overflow-y-auto"
+        >
+          <div>
+            <div className="flex items-center justify-between pb-4 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <span className="p-2 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
+                  <Key className="w-4 h-4" />
+                </span>
+                <div>
+                  <SheetTitle className="text-base font-black text-white">
+                    Generate Scoped API Key
+                  </SheetTitle>
+                  <SheetDescription className="text-[11px] font-mono text-slate-400">
+                    Granular least-privilege role scopes
+                  </SheetDescription>
                 </div>
+              </div>
+
+              <button
+                type="button"
+                aria-label="Close drawer"
+                onClick={() => setIsDrawerOpen(false)}
+                className="p-1.5 rounded-lg border border-white/10 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
                 <form onSubmit={handleGenerateKey} className="mt-5 space-y-4">
                   <div>
@@ -412,10 +411,8 @@ export function ApiKeysPanel({
                 <span>SHA-256 HMAC Encrypted</span>
                 <span>Role Scoped</span>
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
