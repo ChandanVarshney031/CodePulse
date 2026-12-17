@@ -41,11 +41,8 @@ function fixture(attempts = 1) {
         .fn<Promise<{ count: number }>, [NotificationOutboxUpdateManyArgs]>()
         .mockResolvedValue({ count: 1 }),
     },
-    $queryRawUnsafe: jest
-      .fn<
-        Promise<(typeof row)[]>,
-        [string, Date, Date, string, number, number]
-      >()
+    $queryRaw: jest
+      .fn<Promise<(typeof row)[]>, [TemplateStringsArray, ...unknown[]]>()
       .mockResolvedValue([row]),
     $transaction: jest.fn((work: (value: typeof tx) => Promise<number>) =>
       work(tx),
@@ -145,7 +142,15 @@ describe('notification outbox', () => {
       leaseToken: null,
       leaseExpiresAt: null,
     });
-    expect(f.prisma.$queryRawUnsafe.mock.calls[0][4]).toBe(10);
+    expect(f.prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(f.prisma.$queryRaw.mock.calls[0].slice(1)).toEqual([
+      5,
+      expect.any(Date),
+      expect.any(Date),
+      10,
+      expect.any(String),
+      expect.any(Date),
+    ]);
     await expect(f.worker.drain(101)).rejects.toThrow('limit');
   });
 

@@ -3,7 +3,6 @@ import { Interval } from '@nestjs/schedule';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
-  CLAIM_NOTIFICATION_SQL,
   MAX_NOTIFICATION_ATTEMPTS,
   type NotificationTypeValue,
 } from './notification-outbox';
@@ -65,8 +64,8 @@ interface NotificationOutboxPrismaAdapter {
       args: NotificationOutboxUpdateManyArgs,
     ): Promise<{ count: number }>;
   };
-  $queryRawUnsafe<T = NotificationOutboxRecord[]>(
-    query: string,
+  $queryRaw<T = NotificationOutboxRecord[]>(
+    query: TemplateStringsArray,
     ...values: unknown[]
   ): Promise<T>;
   $transaction<T>(
@@ -82,7 +81,7 @@ export class NotificationOutboxService {
   constructor(private readonly prisma: PrismaService) {}
 
   private get db(): NotificationOutboxPrismaAdapter {
-    return this.prisma as unknown as NotificationOutboxPrismaAdapter;
+    return this.prisma;
   }
 
   @Interval(2000)
@@ -118,14 +117,24 @@ export class NotificationOutboxService {
       },
     });
     const token = randomUUID();
-    const rows = await this.db.$queryRawUnsafe<NotificationOutboxRecord[]>(
-      CLAIM_NOTIFICATION_SQL,
-      now,
-      new Date(now.getTime() + 60_000),
-      token,
-      limit,
-      MAX_NOTIFICATION_ATTEMPTS,
-    );
+    const leaseExpiresAt = new Date(now.getTime() + 60_000);
+    const rows = await this.db.$queryRaw<NotificationOutboxRecord[]>`
+      WITH candidates AS (
+        SELECT id FROM notification_outbox
+        WHERE attempts < ${MAX_NOTIFICATION_ATTEMPTS} AND (
+          (status = 'PENDING' AND "nextAttemptAt" <= ${now}) OR
+          (status = 'PROCESSING' AND "leaseExpiresAt" <= ${now})
+        )
+        ORDER BY "createdAt", id
+        LIMIT ${limit}
+        FOR UPDATE SKIP LOCKED
+      )
+      UPDATE notification_outbox AS outbox
+      SET status = 'PROCESSING', attempts = attempts + 1,
+          "leaseToken" = ${token}, "leaseExpiresAt" = ${leaseExpiresAt}
+      FROM candidates WHERE outbox.id = candidates.id
+      RETURNING outbox.*
+    `;
     let delivered = 0;
     for (const row of rows) {
       try {
