@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import ReactECharts from 'echarts-for-react';
 import { motion } from 'motion/react';
 import { CHART_THEME } from '@/lib/constants';
@@ -25,6 +25,33 @@ const TIMEFRAMES: TimeframeConfig[] = [
 ];
 
 const STORAGE_KEY = 'codepulse_chart_timeframe';
+const TIMEFRAME_CHANGE_EVENT = 'codepulse-chart-timeframe-change';
+
+function subscribeTimeframe(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener('storage', callback);
+  window.addEventListener(TIMEFRAME_CHANGE_EVENT, callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener(TIMEFRAME_CHANGE_EVENT, callback);
+  };
+}
+
+function getStoredTimeframeSnapshot(): TimeframeOption {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY) as TimeframeOption | null;
+    if (saved && TIMEFRAMES.some((t) => t.id === saved)) {
+      return saved;
+    }
+  } catch (e) {
+    console.error('Failed to read timeframe preference', e);
+  }
+  return '1M';
+}
+
+function getServerTimeframeSnapshot(): TimeframeOption {
+  return '1M';
+}
 
 interface CommitActivityChartProps {
   className?: string;
@@ -32,23 +59,21 @@ interface CommitActivityChartProps {
 }
 
 export function CommitActivityChart({ className, data = [] }: CommitActivityChartProps) {
-  const [timeframe, setTimeframe] = useState<TimeframeOption>('1M');
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY) as TimeframeOption | null;
-      if (saved && TIMEFRAMES.some((t) => t.id === saved)) {
-        setTimeframe(saved);
-      }
-    } catch (e) {
-      console.error('Failed to read timeframe preference', e);
-    }
-  }, []);
+  const storedTimeframe = useSyncExternalStore(
+    subscribeTimeframe,
+    getStoredTimeframeSnapshot,
+    getServerTimeframeSnapshot,
+  );
+  const [selectedTimeframe, setSelectedTimeframe] = useState<TimeframeOption | null>(null);
+  const timeframe = selectedTimeframe ?? storedTimeframe;
 
   const handleSelectTimeframe = (tf: TimeframeOption) => {
-    setTimeframe(tf);
+    setSelectedTimeframe(tf);
     try {
       localStorage.setItem(STORAGE_KEY, tf);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event(TIMEFRAME_CHANGE_EVENT));
+      }
     } catch (e) {
       console.error('Failed to save timeframe preference', e);
     }
