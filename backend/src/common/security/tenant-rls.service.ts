@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, OnModuleDestroy, UnauthorizedException } from '@nestjs/common';
 import { RlsSecurityMetrics, RlsSessionState, TenantContext } from './tenant-rls.types';
 
@@ -20,7 +21,7 @@ export class TenantRlsService implements OnModuleDestroy {
    */
   public establishTenantSession(context: TenantContext): RlsSessionState {
     this.totalEstablished++;
-    const sessionId = `rls-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const sessionId = `rls-${Date.now()}-${randomUUID()}`;
 
     const state: RlsSessionState = {
       sessionId,
