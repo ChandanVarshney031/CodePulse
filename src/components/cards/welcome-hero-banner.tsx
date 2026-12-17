@@ -4,9 +4,21 @@ import { motion } from "motion/react";
 import { Sparkles, ArrowRight, Zap, Target } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+export interface WelcomeHeroUser {
+  name?: string | null;
+  username?: string;
+}
+
+export interface WelcomeHeroRating {
+  level?: number;
+  xp?: number;
+  xpToNextLevel?: number;
+  tier?: string;
+}
+
 interface WelcomeHeroBannerProps {
-  user: any;
-  rating: any;
+  user?: WelcomeHeroUser | null;
+  rating?: WelcomeHeroRating | null;
   className?: string;
 }
 

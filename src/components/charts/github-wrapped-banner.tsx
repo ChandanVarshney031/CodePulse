@@ -7,9 +7,20 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { DeveloperReplayModal } from "@/components/modals/developer-replay-modal";
 
+export interface GithubWrappedStats {
+  totalCommits?: number;
+  streak?: number;
+  commitActivity?: readonly unknown[];
+}
+
+export interface GithubWrappedLanguage {
+  name: string;
+  count: number;
+}
+
 interface GithubWrappedBannerProps {
-  stats: any;
-  languages: any[];
+  stats: GithubWrappedStats;
+  languages: GithubWrappedLanguage[];
 }
 
 export function GithubWrappedBanner({ stats, languages }: GithubWrappedBannerProps) {

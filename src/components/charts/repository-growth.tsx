@@ -2,7 +2,6 @@
 
 import { useMemo } from 'react';
 import ReactECharts from 'echarts-for-react';
-import { motion } from 'motion/react';
 import { Rocket } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -42,8 +41,9 @@ export function RepositoryGrowth({
             type: 'dashed'
           }
         },
-        formatter: (params: any) => {
+        formatter: (params: Array<{ name?: string; value?: number }>) => {
           const p = params[0];
+          if (!p) return '';
           return `
             <div class="flex flex-col gap-1">
               <span class="text-xs text-sky-400 font-bold uppercase tracking-wider">${p.name}</span>

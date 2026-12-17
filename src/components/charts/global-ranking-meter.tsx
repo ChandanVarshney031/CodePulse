@@ -5,9 +5,17 @@ import { motion } from "motion/react";
 import { Globe, TrendingUp } from "lucide-react";
 import { formatNumber } from "@/lib/utils";
 
+export interface GlobalRankingStats {
+  totalCommits?: number;
+}
+
+export interface GlobalRankingRating {
+  growthScore?: number;
+}
+
 interface GlobalRankingMeterProps {
-  stats: any;
-  rating: any;
+  stats?: GlobalRankingStats | null;
+  rating?: GlobalRankingRating | null;
 }
 
 export function GlobalRankingMeter({ stats, rating }: GlobalRankingMeterProps) {
