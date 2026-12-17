@@ -32,4 +32,14 @@ describe("ProfileShareModal", () => {
     expect(screen.getByRole("button", { name: /Copied!/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: /LinkedIn/ }).getAttribute("href")).toContain(encodeURIComponent(`${window.location.origin}/profile/dev-user`));
   });
+
+  it("formats numeric battleWins when present in stats (#7839)", () => {
+    const userWithWins = {
+      ...user,
+      stats: { streak: 7, battleWins: 1234 },
+    } as User;
+
+    render(<ProfileShareModal isOpen onClose={vi.fn()} user={userWithWins} />);
+    expect(screen.getByText("1,234")).toBeTruthy();
+  });
 });
