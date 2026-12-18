@@ -6,6 +6,7 @@ import { AuthModule } from '../auth/auth.module';
 import { NotificationOutboxService } from './notification-outbox.service';
 import { TemplateCompilerService } from './template-compiler.service';
 import { NotificationBatchDispatcherService } from './notification-batch-dispatcher.service';
+import { RetentionCleanupService } from './retention-cleanup.service';
 
 @Module({
   imports: [AuthModule],
@@ -16,6 +17,7 @@ import { NotificationBatchDispatcherService } from './notification-batch-dispatc
     NotificationOutboxService,
     TemplateCompilerService,
     NotificationBatchDispatcherService,
+    RetentionCleanupService,
   ],
   exports: [
     NotificationsService,
@@ -23,6 +25,7 @@ import { NotificationBatchDispatcherService } from './notification-batch-dispatc
     NotificationOutboxService,
     TemplateCompilerService,
     NotificationBatchDispatcherService,
+    RetentionCleanupService,
   ],
 })
 export class NotificationsModule {}
