@@ -5,6 +5,10 @@ import {
   buildProxyResponseHeaders,
   classifyGithubToken,
 } from './cache-policy';
+import {
+  checkForceRefreshPolicy,
+  extractClientKey,
+} from './force-refresh-guard';
 
 const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
@@ -84,8 +88,33 @@ export async function GET(request: Request) {
   const responseHeaders = buildProxyResponseHeaders(tokenCtx.tokenClass);
 
   // Only server/anonymous callers may invalidate the shared server cache tag
-  if (force && tokenCtx.tokenClass !== 'user') {
-    revalidateTag(`github-${username}`, { expire: 0 });
+  if (force) {
+    const hasAuthOrSession = Boolean(
+      authHeader || request.headers.get('cookie'),
+    );
+    const guardResult = checkForceRefreshPolicy({
+      clientKey: extractClientKey(request),
+      username,
+      hasAuthOrSession,
+      requireSession: process.env.FORCE_REFRESH_REQUIRE_AUTH === 'true',
+    });
+    if (!guardResult.allowed) {
+      return NextResponse.json(
+        { error: guardResult.message },
+        {
+          status: guardResult.status,
+          headers: {
+            ...responseHeaders,
+            ...(guardResult.retryAfterSec
+              ? { 'Retry-After': String(guardResult.retryAfterSec) }
+              : {}),
+          },
+        },
+      );
+    }
+    if (tokenCtx.tokenClass !== 'user') {
+      revalidateTag(`github-${username}`, { expire: 0 });
+    }
   }
 
   // Attempt to delegate to NestJS backend proxy if available
