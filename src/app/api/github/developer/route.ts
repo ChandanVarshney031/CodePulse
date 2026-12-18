@@ -5,6 +5,11 @@ import {
   buildProxyResponseHeaders,
   classifyGithubToken,
 } from './cache-policy';
+import {
+  computeStreaksFromDays,
+  fetchGraphqlStreakFallback,
+  type StreakSource,
+} from './streak-fallback';
 
 const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
@@ -290,6 +295,7 @@ export async function GET(request: Request) {
 
     let currentStreak = 0;
     let peakStreak = 0;
+    let streakSource: StreakSource = 'none';
     try {
       const streakRes = await fetch(
         `https://github-contributions-api.deno.dev/${encodedUsername}.json`,
@@ -298,39 +304,25 @@ export async function GET(request: Request) {
       if (streakRes.ok) {
         const streakData = (await streakRes.json()) as { contributions?: ContributionDay[][] };
         const days = (streakData.contributions ?? []).flat();
-
-        let tempStreak = 0;
-        for (const day of days) {
-          if (day.contributionCount > 0) {
-            tempStreak++;
-            peakStreak = Math.max(peakStreak, tempStreak);
-          } else {
-            tempStreak = 0;
-          }
-        }
-
-        let activeStreak = 0;
-        const today = new Date().toISOString().split('T')[0];
-        let todayIdx = days.findIndex((d) => d.date === today);
-        if (todayIdx === -1) todayIdx = days.length - 1;
-
-        if (todayIdx >= 0 && days[todayIdx].contributionCount === 0) {
-           todayIdx--; 
-        }
-        
-        if (todayIdx >= 0 && days[todayIdx].contributionCount > 0) {
-           for (let i = todayIdx; i >= 0; i--) {
-             if (days[i].contributionCount > 0) {
-               activeStreak++;
-             } else {
-               break;
-             }
-           }
-        }
-        currentStreak = activeStreak;
+        const computed = computeStreaksFromDays(days);
+        currentStreak = computed.currentStreak;
+        peakStreak = computed.peakStreak;
+        streakSource = 'deno';
       }
     } catch (e) {
       console.error("Streak fetch error", e);
+    }
+
+    if (streakSource === 'none') {
+      const fallbackToken = authHeader?.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : process.env.GITHUB_TOKEN;
+      const gqlStreaks = await fetchGraphqlStreakFallback(username, fallbackToken);
+      if (gqlStreaks) {
+        currentStreak = gqlStreaks.currentStreak;
+        peakStreak = gqlStreaks.peakStreak;
+        streakSource = 'graphql';
+      }
     }
 
     const joinedAt = data.created_at ? new Date(data.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : 'Unknown';
@@ -365,6 +357,7 @@ export async function GET(request: Request) {
       globalRank,
       frameworks: frameworksMap,
       topLanguages,
+      streakSource,
       stats: {
         totalCommits,
         totalPRs,
