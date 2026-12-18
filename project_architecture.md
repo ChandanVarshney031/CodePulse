@@ -1,6 +1,6 @@
 # 📖 CodePulse (DevBattle) — Complete Project Architecture Document
 
-> **Version:** 1.0 | **Last Updated:** July 2026  
+> **Version:** 2.0 | **Last Updated:** December 2026  
 > **Author:** code-with-abhi-i5 | **Repository:** [CodePulse on GitHub](https://github.com/code-with-abhi-i5/CodePulse)
 
 ---
