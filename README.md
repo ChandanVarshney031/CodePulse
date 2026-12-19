@@ -132,7 +132,11 @@
 
 # 📖 CodePulse (DevBattle) — Complete Project Architecture Document
 
+<<<<<<< HEAD
+> **Version:** 2.0 | **Last Updated:** December 2026  
+=======
 > **Version:** 1.1 | **Last Updated:** December 2026  
+>>>>>>> origin/main
 > **Author:** code-with-abhi-i5 | **Repository:** [CodePulse on GitHub](https://github.com/code-with-abhi-i5/CodePulse)
 
 ---
@@ -1055,14 +1059,23 @@ cd backend
 docker compose up -d
 ```
 
+<<<<<<< HEAD
+### Step 6: Apply Database Migrations & Seed Data
+=======
 ### Step 6: Apply Migrations and Seed the Database
 Run the exact same Prisma sequence used by the Docker dev entrypoint so your local database matches the Docker setup (`migrate deploy` only applies pending SQL migrations, and `prisma db seed` uses `upsert` operations, so both steps are idempotent and safe to re-run without duplicating data):
+>>>>>>> origin/main
 ```bash
 cd backend
 npx prisma generate
 npx prisma migrate deploy
+<<<<<<< HEAD
+npx prisma db seed
+=======
 npx prisma db seed       # Idempotent: uses upserts, safe to re-run
+>>>>>>> origin/main
 ```
+> Both `prisma migrate deploy` and `prisma db seed` are idempotent and match the Docker startup flow. Only use `npx prisma db push` when iterating on an unmigrated local schema draft before creating a migration.
 
 > [!NOTE]
 > Use `npx prisma migrate deploy` rather than `npx prisma db push` during normal setup. `db push` updates the schema directly without reading or tracking SQL files in `backend/prisma/migrations/`, which can leave your database in a different state from Docker/production (for example, missing custom migration SQL and migration history). Reserve `npx prisma db push` strictly for rapid prototyping of schema changes against a disposable scratch database before creating a tracked migration with `npx prisma migrate dev`.
