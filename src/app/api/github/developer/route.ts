@@ -11,6 +11,10 @@ import {
   fetchGraphqlStreakFallback,
   type StreakSource,
 } from './streak-fallback';
+import {
+  checkForceRefreshPolicy,
+  extractClientKey,
+} from './force-refresh-guard';
 import { fetchStatsWithRetry } from './stats-retry';
 import { detectCodingHabit, resolveDeveloperTimeZone } from './habit';
 
@@ -93,8 +97,33 @@ export async function GET(request: Request) {
   const responseHeaders = buildProxyResponseHeaders(tokenCtx.tokenClass);
 
   // Only server/anonymous callers may invalidate the shared server cache tag
-  if (force && tokenCtx.tokenClass !== 'user') {
-    revalidateTag(`github-${username}`, { expire: 0 });
+  if (force) {
+    const hasAuthOrSession = Boolean(
+      authHeader || request.headers.get('cookie'),
+    );
+    const guardResult = checkForceRefreshPolicy({
+      clientKey: extractClientKey(request),
+      username,
+      hasAuthOrSession,
+      requireSession: process.env.FORCE_REFRESH_REQUIRE_AUTH === 'true',
+    });
+    if (!guardResult.allowed) {
+      return NextResponse.json(
+        { error: guardResult.message },
+        {
+          status: guardResult.status,
+          headers: {
+            ...responseHeaders,
+            ...(guardResult.retryAfterSec
+              ? { 'Retry-After': String(guardResult.retryAfterSec) }
+              : {}),
+          },
+        },
+      );
+    }
+    if (tokenCtx.tokenClass !== 'user') {
+      revalidateTag(`github-${username}`, { expire: 0 });
+    }
   }
 
   // Attempt to delegate to NestJS backend proxy if available
