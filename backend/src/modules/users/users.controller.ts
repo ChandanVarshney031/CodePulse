@@ -16,6 +16,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@ne
 import { UsersService } from './users.service';
 import { PrivacyService } from './privacy.service';
 import { ProfileHistoryService } from './profile-history.service';
+import { MetricSnapshotsService } from './metric-snapshots.service';
 import { UpdateUserDto } from './dto/users.dto';
 import {
   RecordProfileMutationDto,
@@ -38,6 +39,7 @@ export class UsersController {
     private readonly usersService: UsersService,
     private readonly privacyService: PrivacyService,
     @Optional() private readonly profileHistoryService?: ProfileHistoryService,
+    @Optional() private readonly metricSnapshotsService?: MetricSnapshotsService,
   ) {}
 
   @Get('profile')
@@ -105,6 +107,78 @@ export class UsersController {
     @Body() dto: VerifyCertificateDto,
   ): Promise<VerifyCertificateResponseDto> {
     return this.privacyService.verifyCertificate(dto);
+  }
+
+  // --- Opt-in Daily Metric Snapshots & Self-History Compare (#8658) ---
+
+  @Get('snapshots/compare')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Compare current metrics against historical snapshots over a chosen period' })
+  @ApiQuery({ name: 'days', required: false, type: Number })
+  async compareWithPast(@Request() req: any, @Query('days') days?: string) {
+    if (!this.metricSnapshotsService) {
+      throw new NotFoundException('Metric snapshots service unavailable');
+    }
+    const parsedDays = days !== undefined && days !== '' ? Number(days) : 30;
+    return this.metricSnapshotsService.compareWithPast(req.user.id, parsedDays);
+  }
+
+  @Get('snapshots')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List authenticated user metric snapshots' })
+  @ApiQuery({ name: 'days', required: false, type: Number })
+  async listSnapshots(@Request() req: any, @Query('days') days?: string) {
+    if (!this.metricSnapshotsService) {
+      throw new NotFoundException('Metric snapshots service unavailable');
+    }
+    const parsedDays = days !== undefined && days !== '' ? Number(days) : undefined;
+    return this.metricSnapshotsService.listSnapshots(req.user.id, parsedDays);
+  }
+
+  @Put('snapshots/opt-in')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Enable or disable opt-in daily metric snapshots' })
+  async setSnapshotOptIn(@Request() req: any, @Body('enabled') enabled: boolean) {
+    if (!this.metricSnapshotsService) {
+      throw new NotFoundException('Metric snapshots service unavailable');
+    }
+    return this.metricSnapshotsService.setOptIn(req.user.id, enabled);
+  }
+
+  @Post('snapshots')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Capture today\'s metric snapshot (at most once per UTC day, opt-in required)' })
+  async createSnapshot(@Request() req: any) {
+    if (!this.metricSnapshotsService) {
+      throw new NotFoundException('Metric snapshots service unavailable');
+    }
+    return this.metricSnapshotsService.createDailySnapshot(req.user.id);
+  }
+
+  @Delete('snapshots/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Delete a single metric snapshot owned by the current user' })
+  async deleteSnapshot(@Request() req: any, @Param('id') snapshotId: string) {
+    if (!this.metricSnapshotsService) {
+      throw new NotFoundException('Metric snapshots service unavailable');
+    }
+    return this.metricSnapshotsService.deleteSnapshot(req.user.id, snapshotId);
+  }
+
+  @Delete('snapshots')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Delete all metric snapshots owned by the current user' })
+  async deleteAllSnapshots(@Request() req: any) {
+    if (!this.metricSnapshotsService) {
+      throw new NotFoundException('Metric snapshots service unavailable');
+    }
+    return this.metricSnapshotsService.deleteAllSnapshots(req.user.id);
   }
 
   // --- Bi-Temporal Developer Profile History & Time-Travel Architecture (#385) ---
