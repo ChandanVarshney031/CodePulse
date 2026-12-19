@@ -208,8 +208,44 @@ describe('GithubService', () => {
       expect(cacheManagerMock.del).toHaveBeenCalledWith('github:profile:testuser');
       expect(cacheManagerMock.del).toHaveBeenCalledWith('github:repos:testuser:30');
       expect(cacheManagerMock.del).toHaveBeenCalledWith('github:events:testuser:30');
+      expect(cacheManagerMock.del).toHaveBeenCalledWith('github:gists:testuser');
       expect(result.invalidated).toBe(true);
       expect(result.username).toBe('TestUser');
+    });
+
+    it('should cache public gists with 5m TTL on cache MISS', async () => {
+      cacheManagerMock.get.mockResolvedValueOnce(null);
+      mockedAxios.post.mockResolvedValueOnce({
+        data: {
+          data: {
+            user: {
+              gists: {
+                totalCount: 2,
+                nodes: [
+                  {
+                    name: 'g1',
+                    description: 'Helpful CLI tip',
+                    url: 'https://gist.github.com/testuser/g1',
+                    stargazerCount: 9,
+                    createdAt: '2026-12-01T00:00:00Z',
+                    updatedAt: '2026-12-05T00:00:00Z',
+                    files: [{ name: 'tip.sh', language: { name: 'Shell' } }],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      });
+
+      const result = await service.getUserGistsCached(username, undefined, false);
+
+      expect(cacheManagerMock.set).toHaveBeenCalledWith(
+        GITHUB_CACHE_KEYS.GISTS(username),
+        expect.objectContaining({ totalGists: 2, totalStars: 9 }),
+        GITHUB_CACHE_TTL.GISTS,
+      );
+      expect(result.cached).toBe(false);
     });
   });
 

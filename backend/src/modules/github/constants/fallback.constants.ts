@@ -36,4 +36,22 @@ export const GITHUB_FALLBACK = {
   }),
   REPOS: () => [] as unknown[],
   EVENTS: () => [] as unknown[],
+  GISTS: (username: string) => ({
+    username,
+    totalGists: 0,
+    totalStars: 0,
+    topLanguages: [] as Array<{ language: string; count: number }>,
+    latestGists: [] as Array<{
+      id: string;
+      description: string;
+      htmlUrl: string;
+      filesCount: number;
+      primaryLanguage: string;
+      languages: string[];
+      stars: number;
+      comments: number;
+      createdAt: string;
+      updatedAt: string;
+    }>,
+  }),
 };

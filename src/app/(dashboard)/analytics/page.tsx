@@ -15,11 +15,13 @@ import { DiscussionsImpactCard } from "@/components/cards/discussions-impact-car
 import { StaggerContainer, StaggerItem } from "@/components/animations/page-transition";
 import { AnimatedCounter } from "@/components/animations/animated-counter";
 import { AnalyticsExportModal } from "@/components/analytics/analytics-export-modal";
+import { GistsAnalyticsCard } from "@/components/analytics/gists-analytics-card";
 import { ProductivityGauge } from "@/components/analytics/productivity-gauge";
 import { CustomQueryConsole } from "@/components/analytics/custom-query-console";
 import { calculateProductivity, type ProductivityBattle } from "@/lib/productivity-calculator";
 import { apiClient, extractData } from "@/lib/api-client";
 import { useCurrentUser } from "@/hooks/api/use-auth";
+import { useDeveloperGists } from "@/hooks/api/use-gists";
 import { Loader2, BarChart3, TrendingUp, Clock, Calendar, Code, GitCommit, Download } from "lucide-react";
 import { BackToTop } from "@/components/ui/back-to-top";
 import type {
@@ -41,6 +43,13 @@ interface AnalyticsRating extends Partial<DeveloperRating> {
 export default function AnalyticsPage() {
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const { data: currentUser, isLoading } = useCurrentUser();
+  const {
+    data: gistsData,
+    isLoading: isGistsLoading,
+    isError: isGistsError,
+    error: gistsError,
+    refetch: refetchGists,
+  } = useDeveloperGists(currentUser?.username);
   const { data: battles } = useQuery({
     queryKey: ["battles", "user", currentUser?.id],
     enabled: Boolean(currentUser?.id),
@@ -251,6 +260,19 @@ export default function AnalyticsPage() {
         {/* PR & Review Velocity Breakdown (Span 12) */}
         <StaggerItem className="md:col-span-12">
           <PrReviewVelocityCard stats={stats} />
+        </StaggerItem>
+
+        {/* Public GitHub Gists Footprint (Span 12) */}
+        <StaggerItem className="md:col-span-12">
+          <GistsAnalyticsCard
+            data={gistsData}
+            isLoading={isGistsLoading}
+            isError={isGistsError}
+            errorMessage={gistsError instanceof Error ? gistsError.message : undefined}
+            onRetry={() => {
+              void refetchGists();
+            }}
+          />
         </StaggerItem>
 
         {/* GitHub Discussions Impact & Trend (Span 12) */}
