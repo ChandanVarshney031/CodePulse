@@ -8,7 +8,9 @@ import {
   type DeveloperStatsInput,
 } from '../../../lib/persona-classifier';
 import { DeveloperPersonaCard } from '../../../components/cards/developer-persona-card';
+import { StackOverflowCard } from '@/components/cards/stack-overflow-card';
 import { useCurrentUser } from '@/hooks/api/use-auth';
+import { useLinkedStackOverflowId } from '@/hooks/use-stackoverflow-link';
 
 export interface DeveloperProfileResponse {
   username?: string;
@@ -79,6 +81,7 @@ export function buildPersonaInputsFromDeveloper(
 export default function ProfilePage() {
   const { data: currentUser, isLoading: isUserLoading } = useCurrentUser();
   const username = currentUser?.username?.trim() || '';
+  const { stackOverflowUserId, unlinkAccount } = useLinkedStackOverflowId(currentUser?.id);
 
   const [developerData, setDeveloperData] = useState<DeveloperProfileResponse | null>(null);
   const [loadedUsername, setLoadedUsername] = useState<string>('');
@@ -184,6 +187,12 @@ export default function ProfilePage() {
           )}
 
           <DeveloperPersonaCard persona={persona} username={username} />
+
+          <StackOverflowCard
+            userId={stackOverflowUserId}
+            username={username}
+            onUnlink={() => void unlinkAccount()}
+          />
         </>
       )}
     </main>

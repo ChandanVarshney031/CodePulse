@@ -139,6 +139,23 @@ function validateNotifications(value: unknown): SettingsRecord {
   return result;
 }
 
+export function validateStackOverflowUserId(
+  rawId: unknown,
+): string {
+  if (typeof rawId !== 'string' && typeof rawId !== 'number') {
+    throw new BadRequestException(
+      'Stack Overflow account ID must be a numeric string',
+    );
+  }
+  const normalized = String(rawId).trim();
+  if (!/^\d{1,12}$/.test(normalized) || Number(normalized) <= 0) {
+    throw new BadRequestException(
+      'Stack Overflow account ID must be a positive numeric ID (1–12 digits)',
+    );
+  }
+  return normalized;
+}
+
 @Injectable()
 export class SettingsService {
   constructor(
@@ -312,5 +329,60 @@ export class SettingsService {
       userId: payload.sub,
       message: 'You have been unsubscribed from CodePulse weekly digest emails.',
     };
+  }
+
+  async getStackOverflowLink(userId: string): Promise<{ stackOverflowUserId: string | null }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, settings: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const settingsObj = record(user.settings);
+    const integrations = record(settingsObj?.integrations);
+    const linkedId =
+      typeof integrations?.stackOverflowUserId === 'string' &&
+      /^\d{1,12}$/.test(integrations.stackOverflowUserId)
+        ? integrations.stackOverflowUserId
+        : null;
+
+    return { stackOverflowUserId: linkedId };
+  }
+
+  async setStackOverflowLink(
+    userId: string,
+    rawAccountId: string | number | null | undefined,
+  ): Promise<{ stackOverflowUserId: string | null }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, settings: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const nextAccountId =
+      rawAccountId === null || rawAccountId === undefined || rawAccountId === ''
+        ? null
+        : validateStackOverflowUserId(rawAccountId);
+
+    const previous = record(user.settings) ?? {};
+    const prevIntegrations = { ...(record(previous.integrations) ?? {}) };
+    if (nextAccountId === null) {
+      delete prevIntegrations.stackOverflowUserId;
+    } else {
+      prevIntegrations.stackOverflowUserId = nextAccountId;
+    }
+
+    const next = {
+      ...previous,
+      integrations: prevIntegrations,
+    };
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { settings: next as Prisma.InputJsonValue },
+      select: { settings: true },
+    });
+
+    return { stackOverflowUserId: nextAccountId };
   }
 }

@@ -21,6 +21,8 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CompareShareCard } from "@/components/compare/compare-share-card";
 import { RadarExportModal } from "@/components/compare/radar-export-modal";
+import { StackOverflowCard } from "@/components/cards/stack-overflow-card";
+import { useLinkedStackOverflowId } from "@/hooks/use-stackoverflow-link";
 import {
   buildCompareUrlSearch,
   buildMultiCompareUrlSearch,
@@ -54,6 +56,7 @@ interface DevData {
   location?: string;
   joinedAt?: string;
   score: number;
+  stackOverflowUserId?: string | null;
   persona: { title: string; icon?: ComponentType<{ className?: string }>; iconName?: string; type: string };
   habit: { title: string; iconName: string };
   globalRank: { title: string; percentile: number; color: string };
@@ -317,6 +320,7 @@ function readStoredGithubToken(): string {
 
 function CompareDashboard() {
   const { data: currentUser } = useCurrentUser();
+  const { stackOverflowUserId } = useLinkedStackOverflowId(currentUser?.id);
   const searchParams = useSearchParams();
   useRouter();
 
@@ -992,6 +996,33 @@ function CompareDashboard() {
                   developers={comparedDevs}
                   headToHead={isTwoDevMode ? headToHead.data : undefined}
                 />
+
+                {(() => {
+                  const linkedCards = comparedDevs
+                    .map((dev) => {
+                      const matchesCurrent =
+                        Boolean(currentUser?.username) &&
+                        dev.username.toLowerCase() === currentUser!.username.toLowerCase();
+                      const soId =
+                        dev.stackOverflowUserId ??
+                        (matchesCurrent ? stackOverflowUserId : null);
+                      return soId ? { dev, soId } : null;
+                    })
+                    .filter((item): item is { dev: DevData; soId: string } => Boolean(item));
+
+                  if (linkedCards.length === 0) return null;
+                  return (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      {linkedCards.map(({ dev, soId }) => (
+                        <StackOverflowCard
+                          key={dev.username}
+                          userId={soId}
+                          username={dev.username}
+                        />
+                      ))}
+                    </div>
+                  );
+                })()}
 
                 {isTwoDevMode && dev1 && dev2 && (
                   <div>
