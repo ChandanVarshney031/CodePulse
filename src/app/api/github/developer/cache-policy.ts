@@ -1,12 +1,54 @@
 import { createHash } from 'node:crypto';
+import { revalidateTag } from 'next/cache';
+import {
+  GITHUB_CACHE_PROFILES,
+  getDeveloperCacheTags,
+  getDeveloperPrimaryTag,
+} from '@/lib/cache/github-cache-config';
 
 export type GithubTokenClass = 'user' | 'server' | 'anonymous';
+
+export type DeveloperCacheStatus =
+  | 'HIT'
+  | 'STALE'
+  | 'MISS'
+  | 'BYPASS'
+  | 'INVALIDATED';
 
 export interface GithubTokenContext {
   tokenClass: GithubTokenClass;
   token: string;
   cacheKey: string;
 }
+
+export interface DeveloperCacheEntry<T = unknown> {
+  value: T;
+  tags: string[];
+  createdAt: number;
+  revalidateAt: number;
+  expiresAt: number;
+}
+
+export interface DeveloperCacheMetrics {
+  hits: number;
+  staleHits: number;
+  misses: number;
+  bypasses: number;
+  invalidations: number;
+  hitRate: number;
+}
+
+const DEFAULT_PROFILE = GITHUB_CACHE_PROFILES.githubDeveloper;
+const MAX_CACHE_ENTRIES = 500;
+
+const sharedDeveloperCache = new Map<string, DeveloperCacheEntry>();
+const metricsState = {
+  hits: 0,
+  staleHits: 0,
+  misses: 0,
+  bypasses: 0,
+  invalidations: 0,
+};
 
 /**
  * Extracts a Bearer token from an Authorization header if present and non-empty.
@@ -81,9 +123,9 @@ export type NextFetchRequestInit = RequestInit & {
 };
 
 /**
- * Returns fetch caching options isolated by token class:
+ * Returns fetch caching options isolated by token class using centralized TTLs:
  * - User-token requests skip Next.js shared cache completely (`cache: 'no-store'`).
- * - Server/anonymous requests use the 1-hour shared cache tagged per user & server class.
+ * - Server/anonymous requests use the centralized 1-hour shared cache lifetime and tags.
  */
 export function buildGithubFetchOptions(
   username: string,
@@ -108,26 +150,204 @@ export function buildGithubFetchOptions(
   return {
     headers,
     next: {
-      revalidate: 3600,
-      tags: [`github-${username}`, `github-${username}:server`],
+      revalidate: DEFAULT_PROFILE.revalidate,
+      tags: getDeveloperCacheTags(username),
     },
   };
 }
 
 /**
- * Builds HTTP response headers that forbid shared CDN/proxy caching of user-scoped responses.
+ * Builds HTTP response headers using centralized cache lifetimes.
+ * Forbids shared CDN/proxy caching of user-scoped responses.
  */
 export function buildProxyResponseHeaders(
   tokenClass: GithubTokenClass,
+  cacheStatus?: DeveloperCacheStatus,
 ): Record<string, string> {
   if (tokenClass === 'user') {
     return {
       'Cache-Control': 'private, no-store, max-age=0',
       Vary: 'Authorization',
+      'X-CodePulse-Cache': cacheStatus ?? 'BYPASS',
     };
   }
   return {
-    'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=60',
+    'Cache-Control': `public, s-maxage=${DEFAULT_PROFILE.revalidate}, stale-while-revalidate=${DEFAULT_PROFILE.swrHeader}`,
     Vary: 'Authorization',
+    ...(cacheStatus ? { 'X-CodePulse-Cache': cacheStatus } : {}),
   };
+}
+
+/**
+ * Explicitly invalidates shared server cache entries and Next.js cache tags
+ * for a username without affecting private user-token callers.
+ */
+export function invalidateDeveloperCache(username: string): void {
+  const targetTags = new Set(getDeveloperCacheTags(username));
+  for (const [key, entry] of sharedDeveloperCache.entries()) {
+    if (entry.tags.some((tag) => targetTags.has(tag))) {
+      sharedDeveloperCache.delete(key);
+    }
+  }
+  metricsState.invalidations += 1;
+
+  try {
+    revalidateTag(getDeveloperPrimaryTag(username), { expire: 0 });
+  } catch {
+    // Safe fallback when invoked outside a Next.js request context
+  }
+}
+
+export function clearDeveloperMemoryCache(): void {
+  sharedDeveloperCache.clear();
+}
+
+export function resetDeveloperCacheMetrics(): void {
+  metricsState.hits = 0;
+  metricsState.staleHits = 0;
+  metricsState.misses = 0;
+  metricsState.bypasses = 0;
+  metricsState.invalidations = 0;
+}
+
+export function getDeveloperCacheMetrics(): DeveloperCacheMetrics {
+  const servedFromCache = metricsState.hits + metricsState.staleHits;
+  const sharedLookups = servedFromCache + metricsState.misses;
+  return {
+    hits: metricsState.hits,
+    staleHits: metricsState.staleHits,
+    misses: metricsState.misses,
+    bypasses: metricsState.bypasses,
+    invalidations: metricsState.invalidations,
+    hitRate:
+      sharedLookups > 0
+        ? Number((servedFromCache / sharedLookups).toFixed(4))
+        : 0,
+  };
+}
+
+function writeCacheEntry<T>(
+  cacheKey: string,
+  tags: string[],
+  value: T,
+  nowMs: number,
+): void {
+  if (sharedDeveloperCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = sharedDeveloperCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      sharedDeveloperCache.delete(oldestKey);
+    }
+  }
+  sharedDeveloperCache.set(cacheKey, {
+    value,
+    tags,
+    createdAt: nowMs,
+    revalidateAt: nowMs + DEFAULT_PROFILE.revalidate * 1000,
+    expiresAt: nowMs + DEFAULT_PROFILE.expire * 1000,
+  });
+}
+
+/**
+ * Resolves a developer profile payload through a single unified cache boundary
+ * governed by `GITHUB_CACHE_PROFILES.githubDeveloper`:
+ * - User-token callers ALWAYS bypass shared cache (`BYPASS`).
+ * - Fresh shared hits (< `revalidate`) return immediately with 0 upstream calls (`HIT`).
+ * - Entries between `revalidate` and `expire` serve stale while refreshing (`STALE`).
+ * - Cacheable responses exclude degraded/partial warnings or `statsCalculating` states.
+ */
+export async function resolveCachedDeveloperProfile<
+  T extends { warnings?: string[]; statsCalculating?: boolean },
+>(params: {
+  username: string;
+  tokenCtx: GithubTokenContext;
+  force: boolean;
+  compute: () => Promise<{ payload: T | null; status: number }>;
+  shouldCache?: (payload: T) => boolean;
+}): Promise<{
+  payload: T | null;
+  status: number;
+  cacheStatus: DeveloperCacheStatus;
+}> {
+  const { username, tokenCtx, force, compute, shouldCache } = params;
+
+  // Never share or cache user-token requests in shared cache
+  if (tokenCtx.tokenClass === 'user') {
+    metricsState.bypasses += 1;
+    const computed = await compute();
+    return { ...computed, cacheStatus: 'BYPASS' };
+  }
+
+  const tags = getDeveloperCacheTags(username);
+  const nowMs = Date.now();
+
+  if (force) {
+    invalidateDeveloperCache(username);
+  } else {
+    const existing = sharedDeveloperCache.get(tokenCtx.cacheKey) as
+      | DeveloperCacheEntry<T>
+      | undefined;
+
+    if (existing) {
+      if (nowMs < existing.revalidateAt) {
+        metricsState.hits += 1;
+        return {
+          payload: existing.value,
+          status: 200,
+          cacheStatus: 'HIT',
+        };
+      }
+
+      if (nowMs < existing.expiresAt) {
+        metricsState.staleHits += 1;
+        // Revalidate cleanly in background while returning stale payload within `expire` window
+        void compute()
+          .then((fresh) => {
+            if (
+              fresh.status === 200 &&
+              fresh.payload &&
+              isCacheablePayload(fresh.payload, shouldCache)
+            ) {
+              writeCacheEntry(tokenCtx.cacheKey, tags, fresh.payload, Date.now());
+            }
+          })
+          .catch(() => {
+            // Keep existing stale entry until next refresh or expire deadline
+          });
+        return {
+          payload: existing.value,
+          status: 200,
+          cacheStatus: 'STALE',
+        };
+      }
+
+      // Past `expire` window: evict expired entry before recomputing
+      sharedDeveloperCache.delete(tokenCtx.cacheKey);
+    }
+  }
+
+  metricsState.misses += 1;
+  const computed = await compute();
+
+  if (
+    computed.status === 200 &&
+    computed.payload &&
+    isCacheablePayload(computed.payload, shouldCache)
+  ) {
+    writeCacheEntry(tokenCtx.cacheKey, tags, computed.payload, Date.now());
+  }
+
+  return {
+    ...computed,
+    cacheStatus: force ? 'INVALIDATED' : 'MISS',
+  };
+}
+
+function isCacheablePayload<
+  T extends { warnings?: string[]; statsCalculating?: boolean },
+>(payload: T, customCheck?: (payload: T) => boolean): boolean {
+  if (payload.statsCalculating) return false;
+  if (Array.isArray(payload.warnings) && payload.warnings.length > 0) {
+    return false;
+  }
+  return customCheck ? customCheck(payload) : true;
 }

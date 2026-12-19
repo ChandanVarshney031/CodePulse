@@ -4,6 +4,8 @@ import { GET } from "./route";
 import {
   buildGithubCacheKey,
   classifyGithubToken,
+  clearDeveloperMemoryCache,
+  resetDeveloperCacheMetrics,
 } from "./cache-policy";
 
 vi.mock("next/cache", () => ({
@@ -15,6 +17,8 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    clearDeveloperMemoryCache();
+    resetDeveloperCacheMetrics();
     delete process.env.INTERNAL_API_URL;
     delete process.env.NEXT_PUBLIC_API_URL;
     delete process.env.GITHUB_TOKEN;
