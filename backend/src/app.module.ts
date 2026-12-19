@@ -23,6 +23,7 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { SearchModule } from './modules/search/search.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { SettingsModule } from './modules/settings/settings.module';
+import { DiscordModule } from './modules/discord/discord.module';
 import { RecommendationsModule } from './modules/recommendations/recommendations.module';
 import { MetricsModule } from './modules/metrics/metrics.module';
 import { DynamicConfigModule } from './config/dynamic-config.module';
@@ -147,6 +148,7 @@ import { VaultModule } from './common/vault/vault.module';
     SearchModule,
     AdminModule,
     SettingsModule,
+    DiscordModule,
     RecommendationsModule,
     MetricsModule,
     DynamicConfigModule,

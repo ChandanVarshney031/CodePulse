@@ -160,6 +160,7 @@
 15. [Deployment Architecture](#15-deployment-architecture)
 16. [Development Setup Guide](#16-development-setup-guide)
 17. [Terminal CLI (`codepulse`)](#17-terminal-cli-codepulse)
+18. [Discord Bot Integration](#18-discord-bot-integration)
 
 ---
 
@@ -1150,6 +1151,18 @@ cd cli
 npm run build
 npm publish --access public
 ```
+
+---
+
+## 18. Discord Bot Integration
+
+CodePulse includes an official Discord application in [`discord-bot/`](./discord-bot/README.md) with `/rank`, `/stats`, and `/battle` slash commands backed by public CodePulse endpoints (`GET /api/v1/integrations/discord/lookup/:discordUserId` and `GET /api/v1/battles/head-to-head`).
+
+- **OAuth Linking & Revocation**: Users connect or disconnect their Discord account in **Settings → Integrations → Discord** via a CSRF-protected Discord OAuth2 flow (`GET /api/v1/integrations/discord/oauth/url` and `DELETE /api/v1/integrations/discord`).
+- **Rich Embeds**: Linked developers receive Discord embeds displaying **Level**, **XP progress**, **Global Rank**, **Tier**, coding stats, and head-to-head battle links; unlinked users receive an ephemeral setup prompt.
+- **Per-User Rate Limiting & Ed25519 Verification**: Requests verify Discord's `X-Signature-Ed25519` header and enforce a configurable per-user sliding-window rate limit.
+
+See [`discord-bot/README.md`](./discord-bot/README.md) for full Discord Developer Portal setup, environment variables, slash command deployment, and test instructions.
 
 ---
 
