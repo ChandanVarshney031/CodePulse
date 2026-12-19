@@ -480,6 +480,7 @@ model Activity {
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, githubEventId])
+  @@index([createdAt])
   @@map("activities")
 }
 
@@ -519,6 +520,7 @@ model Notification {
   createdAt DateTime         @default(now())
   user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([isRead, createdAt])
   @@map("notifications")
 }
 
