@@ -114,3 +114,65 @@ export function buildMultiCompareUrlSearch(
   const query = params.toString();
   return query ? `?${query}` : "";
 }
+
+export interface RecentComparisonItem {
+  u1: string;
+  u2: string;
+}
+
+/**
+ * Lazily reconciles stored recent comparisons when a lookup resolves a renamed
+ * GitHub account (301 redirect) or confirms a deleted/not-found account (404).
+ */
+export function reconcileRecentComparisons(
+  previous: RecentComparisonItem[],
+  options: {
+    renames?: Record<string, string>;
+    removed?: string[];
+    prepend?: RecentComparisonItem;
+    limit?: number;
+  },
+): RecentComparisonItem[] {
+  const limit = options.limit ?? 5;
+  const renameMap = new Map<string, string>();
+  if (options.renames) {
+    for (const [oldName, newName] of Object.entries(options.renames)) {
+      const k = oldName.trim().toLowerCase();
+      const v = newName.trim();
+      if (k && v) renameMap.set(k, v);
+    }
+  }
+  const removedSet = new Set(
+    (options.removed ?? []).map((u) => u.trim().toLowerCase()).filter(Boolean),
+  );
+
+  const normalizedList: RecentComparisonItem[] = [];
+  const seen = new Set<string>();
+
+  const pushIfValid = (item: RecentComparisonItem) => {
+    const raw1 = item.u1.trim();
+    const raw2 = item.u2.trim();
+    if (!raw1 || !raw2) return;
+    if (removedSet.has(raw1.toLowerCase()) || removedSet.has(raw2.toLowerCase())) {
+      return;
+    }
+    const next1 = renameMap.get(raw1.toLowerCase()) ?? raw1;
+    const next2 = renameMap.get(raw2.toLowerCase()) ?? raw2;
+    if (removedSet.has(next1.toLowerCase()) || removedSet.has(next2.toLowerCase())) {
+      return;
+    }
+    const dedupeKey = `${next1.toLowerCase()}::${next2.toLowerCase()}`;
+    if (seen.has(dedupeKey)) return;
+    seen.add(dedupeKey);
+    normalizedList.push({ u1: next1, u2: next2 });
+  };
+
+  if (options.prepend) {
+    pushIfValid(options.prepend);
+  }
+  for (const entry of previous) {
+    pushIfValid(entry);
+  }
+
+  return normalizedList.slice(0, limit);
+}

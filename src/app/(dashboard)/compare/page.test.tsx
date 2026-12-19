@@ -5,6 +5,7 @@ import ComparePage from "./page";
 import {
   buildCompareUrlSearch,
   parseCompareQueryParams,
+  reconcileRecentComparisons,
 } from "./compare-url";
 
 const searchParamsState = vi.hoisted(() => ({
@@ -387,5 +388,80 @@ describe("ComparePage URL query params, validation & Recent Comparisons (#7823)"
         screen.getByText(/Could not find GitHub user "ghostuser999"/i),
       ).toBeInTheDocument();
     });
+  });
+
+  it("lazily updates recent comparisons when a renamed account redirects or prunes 404 entries (#8653)", async () => {
+    expect(
+      reconcileRecentComparisons(
+        [
+          { u1: "old-alice", u2: "bob" },
+          { u1: "old-alice", u2: "carol" },
+          { u1: "vanished", u2: "bob" },
+        ],
+        {
+          renames: { "old-alice": "new-alice" },
+          removed: ["vanished"],
+          prepend: { u1: "new-alice", u2: "bob" },
+        },
+      ),
+    ).toEqual([
+      { u1: "new-alice", u2: "bob" },
+      { u1: "new-alice", u2: "carol" },
+    ]);
+
+    localStorage.setItem(
+      "codepulse_recent_comparisons",
+      JSON.stringify([
+        { u1: "old-alice", u2: "bob" },
+        { u1: "old-alice", u2: "carol" },
+      ]),
+    );
+    searchParamsState.query = "";
+
+    global.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("username=old-alice")) {
+        return new Response(
+          JSON.stringify({ ...alicePayload, username: "new-alice", name: "Alice Renamed" }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("username=vanished")) {
+        return new Response(JSON.stringify({ error: "Not found" }), { status: 404 });
+      }
+      return new Response(JSON.stringify(bobPayload), { status: 200 });
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ComparePage />
+      </QueryClientProvider>,
+    );
+
+    const recentBtn = screen.getAllByRole("button").find(
+      (btn) => btn.textContent?.trim() === "old-alice vs bob",
+    );
+    expect(recentBtn).toBeDefined();
+    fireEvent.click(recentBtn!);
+
+    await waitFor(() => {
+      expect(screen.getByText("Alice Renamed")).toBeInTheDocument();
+    });
+
+    // Both stored entries referencing old-alice were lazily updated to new-alice
+    const stored = JSON.parse(localStorage.getItem("codepulse_recent_comparisons") || "[]");
+    expect(stored).toEqual([
+      { u1: "new-alice", u2: "bob" },
+      { u1: "new-alice", u2: "carol" },
+    ]);
+    expect(window.history.replaceState).toHaveBeenLastCalledWith(
+      null,
+      "",
+      "?user1=new-alice&user2=bob",
+    );
   });
 });

@@ -28,6 +28,7 @@ import {
   MAX_COMPARE_DEVELOPERS,
   parseCompareQueryParams,
   parseMultiCompareQueryParams,
+  reconcileRecentComparisons,
 } from "./compare-url";
 
 // Types
@@ -379,14 +380,37 @@ function CompareDashboard() {
   };
 
   // Sync to local storage
-  const saveRecent = useCallback((u1: string, u2: string) => {
-    setRecentComparisons(prev => {
-      const filtered = prev.filter(p => !(p.u1 === u1 && p.u2 === u2));
-      const next = [{u1, u2}, ...filtered].slice(0, 5);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      return next;
-    });
-  }, []);
+  const saveRecent = useCallback(
+    (
+      u1: string,
+      u2: string,
+      renames?: Record<string, string>,
+      removed?: string[],
+    ) => {
+      setRecentComparisons((prev) => {
+        const next = reconcileRecentComparisons(prev, {
+          renames,
+          removed,
+          prepend: { u1, u2 },
+        });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        return next;
+      });
+    },
+    [],
+  );
+
+  const reconcileRecentErrors = useCallback(
+    (renames: Record<string, string>, removed: string[]) => {
+      if (Object.keys(renames).length === 0 && removed.length === 0) return;
+      setRecentComparisons((prev) => {
+        const next = reconcileRecentComparisons(prev, { renames, removed });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        return next;
+      });
+    },
+    [],
+  );
 
   const clearRecent = () => {
     setRecentComparisons([]);
@@ -459,10 +483,18 @@ function CompareDashboard() {
     );
 
     const missing: string[] = [];
+    const notFoundHandles: string[] = [];
+    const renames: Record<string, string> = {};
     let rateLimited = false;
     results.forEach((res, idx) => {
+      const queried = allQueries[idx];
       if (!res.data) {
-        missing.push(allQueries[idx]);
+        missing.push(queried);
+        if (res.status === 404) {
+          notFoundHandles.push(queried);
+        }
+      } else if (res.data.username.toLowerCase() !== queried.toLowerCase()) {
+        renames[queried] = res.data.username;
       }
       if (res.status === 429) {
         rateLimited = true;
@@ -476,19 +508,25 @@ function CompareDashboard() {
 
     if (missing.length === 0) {
       const resolvedNames = results.map((r) => r.data!.username);
-      saveRecent(resolvedNames[0], resolvedNames[1]);
+      if (resolvedNames[0] !== q1) setSearch1(resolvedNames[0]);
+      if (resolvedNames[1] !== q2) setSearch2(resolvedNames[1]);
+      if (resolvedNames.length > 2) {
+        setExtraSearches(resolvedNames.slice(2));
+      }
+      saveRecent(resolvedNames[0], resolvedNames[1], renames, notFoundHandles);
       syncCompareUrl(resolvedNames[0], resolvedNames[1], resolvedNames.slice(2));
     } else {
+      reconcileRecentErrors(renames, notFoundHandles);
       const message = rateLimited
         ? "GitHub API rate limit exceeded. Add a GitHub token or wait a moment before trying again."
-        : `Could not find GitHub user${missing.length > 1 ? "s" : ""} ${missing.map((u) => `"${u}"`).join(" and ")}. Check that the username${missing.length > 1 ? "s are" : " is"} spelled correctly and try again.`;
+        : `Could not find GitHub user${missing.length > 1 ? "s" : ""} ${missing.map((u) => `"${u}"`).join(" and ")}. Check that the username${missing.length > 1 ? "s are" : " is"} spelled correctly, or try the updated handle if the account was renamed.`;
       setError(message);
       toast.error(rateLimited ? "Rate limit exceeded" : "Invalid username(s)", {
         description: message,
       });
     }
     setIsLoading(false);
-  }, [extraSearches, fetchDevData, saveRecent, setSearch1, syncCompareUrl]);
+  }, [extraSearches, fetchDevData, reconcileRecentErrors, saveRecent, setSearch1, syncCompareUrl]);
 
   // Trigger comparison automatically when URL query params provide user1..user4
   useEffect(() => {

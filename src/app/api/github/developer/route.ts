@@ -18,6 +18,7 @@ import {
 import { fetchStatsWithRetry } from './stats-retry';
 import { detectCodingHabit, resolveDeveloperTimeZone } from './habit';
 import { fetchGithubDiscussions } from './discussions';
+import { fetchGithubUserWithRedirect } from './redirect-resolver';
 
 const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
@@ -88,7 +89,6 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Invalid GitHub username format' }, { status: 400 });
   }
 
-  const encodedUsername = encodeURIComponent(username);
   const authHeader = request.headers.get('Authorization');
   const tokenCtx = classifyGithubToken(
     authHeader,
@@ -165,11 +165,52 @@ export async function GET(request: Request) {
   });
 
   try {
-    const userRes = await fetch(`https://api.github.com/users/${encodedUsername}`, fetchOptions);
+    const resolvedUserFetch = await fetchGithubUserWithRedirect(
+      username,
+      (targetUser) =>
+        buildGithubFetchOptions(
+          targetUser,
+          classifyGithubToken(authHeader, process.env.GITHUB_TOKEN, targetUser),
+        ),
+    );
+    const userRes = resolvedUserFetch.response;
     if (!userRes.ok) {
-      return NextResponse.json({ error: "Not found" }, { status: userRes.status });
+      const errorMessage =
+        userRes.status === 404
+          ? `GitHub user "${username}" not found. If this account was renamed or deleted, try searching by the new username.`
+          : 'Not found';
+      return NextResponse.json({ error: errorMessage }, { status: userRes.status });
     }
     const data = (await userRes.json()) as GitHubUserResponse;
+    const canonicalLogin = (data.login || resolvedUserFetch.canonicalUsername || username).trim();
+    const canonicalCacheSlug = canonicalLogin.toLowerCase();
+    const canonicalEncodedUsername = encodeURIComponent(canonicalLogin);
+    const wasRenamed =
+      resolvedUserFetch.redirected ||
+      canonicalCacheSlug !== username.toLowerCase();
+
+    const canonicalTokenCtx = wasRenamed
+      ? classifyGithubToken(authHeader, process.env.GITHUB_TOKEN, canonicalCacheSlug)
+      : tokenCtx;
+    const canonicalFetchOptions = wasRenamed
+      ? buildGithubFetchOptions(canonicalCacheSlug, canonicalTokenCtx)
+      : fetchOptions;
+    const canonicalPublicStreakOptions = wasRenamed
+      ? buildGithubFetchOptions(canonicalCacheSlug, canonicalTokenCtx, {
+          includeAuthHeader: false,
+        })
+      : publicStreakFetchOptions;
+    const canonicalResponseHeaders: Record<string, string> = {
+      ...buildProxyResponseHeaders(canonicalTokenCtx.tokenClass),
+      'X-GitHub-Canonical-Login': canonicalLogin,
+      'X-GitHub-Cache-Key': canonicalTokenCtx.cacheKey,
+      ...(wasRenamed ? { 'X-GitHub-Redirected-From': username } : {}),
+    };
+
+    if (force && wasRenamed && canonicalTokenCtx.tokenClass !== 'user') {
+      revalidateTag(`github-${canonicalCacheSlug}`, { expire: 0 });
+    }
+
     const warnings: string[] = [];
 
     const KNOWN_FRAMEWORKS = ['react', 'nextjs', 'vue', 'angular', 'svelte', 'nodejs', 'express', 'django', 'flask', 'spring', 'laravel', 'tailwindcss', 'docker', 'kubernetes', 'tensorflow', 'pytorch', 'graphql', 'mongodb', 'postgresql', 'redis', 'firebase', 'supabase', 'aws', 'gcp', 'azure'];
@@ -180,7 +221,7 @@ export async function GET(request: Request) {
     const frameworksMap: Record<string, number> = {};
 
     try {
-      const reposRes = await fetch(`https://api.github.com/users/${encodedUsername}/repos?per_page=100`, fetchOptions);
+      const reposRes = await fetch(`https://api.github.com/users/${canonicalEncodedUsername}/repos?per_page=100`, canonicalFetchOptions);
       if (reposRes.ok) {
         const rawRepos = await reposRes.json();
         const repos: GitHubRepoItem[] = Array.isArray(rawRepos)
@@ -213,8 +254,8 @@ export async function GET(request: Request) {
 
     let totalPRs = 0;
     try {
-      const prsQuery = encodeURIComponent(`type:pr author:${username}`);
-      const prsRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${prsQuery}`, fetchOptions);
+      const prsQuery = encodeURIComponent(`type:pr author:${canonicalLogin}`);
+      const prsRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${prsQuery}`, canonicalFetchOptions);
       if (prsRes.ok) totalPRs = ((await prsRes.json()) as GitHubSearchResponse).total_count || 0;
       else warnings.push(`prs:${prsRes.status}`);
     } catch (e) {
@@ -223,8 +264,8 @@ export async function GET(request: Request) {
 
     let totalReviews = 0;
     try {
-      const query = encodeURIComponent(`type:pr reviewed-by:${data.login}`);
-      const reviewsRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${query}&per_page=1`, fetchOptions);
+      const query = encodeURIComponent(`type:pr reviewed-by:${canonicalLogin}`);
+      const reviewsRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${query}&per_page=1`, canonicalFetchOptions);
       if (reviewsRes.ok) totalReviews = ((await reviewsRes.json()) as GitHubSearchResponse).total_count ?? 0;
       else warnings.push(`reviews:${reviewsRes.status}`);
     } catch (e) {
@@ -233,8 +274,8 @@ export async function GET(request: Request) {
 
     let totalIssues = 0;
     try {
-      const issuesQuery = encodeURIComponent(`type:issue author:${username}`);
-      const issuesRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${issuesQuery}`, fetchOptions);
+      const issuesQuery = encodeURIComponent(`type:issue author:${canonicalLogin}`);
+      const issuesRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${issuesQuery}`, canonicalFetchOptions);
       if (issuesRes.ok) totalIssues = ((await issuesRes.json()) as GitHubSearchResponse).total_count || 0;
       else warnings.push(`issues:${issuesRes.status}`);
     } catch (e) {
@@ -243,10 +284,10 @@ export async function GET(request: Request) {
 
     let totalCommits = 0;
     try {
-      const commitsQuery = encodeURIComponent(`author:${username}`);
+      const commitsQuery = encodeURIComponent(`author:${canonicalLogin}`);
       const commitsRes = await queuedSearchFetch(
         `https://api.github.com/search/commits?q=${commitsQuery}`,
-        buildGithubFetchOptions(username, tokenCtx, {
+        buildGithubFetchOptions(canonicalCacheSlug, canonicalTokenCtx, {
           extraHeaders: { Accept: 'application/vnd.github.cloak-preview' },
         }),
       );
@@ -261,7 +302,7 @@ export async function GET(request: Request) {
     let statsCalculating = false;
 
     try {
-      const reposRes = await fetch(`https://api.github.com/users/${encodedUsername}/repos?per_page=3&sort=updated`, fetchOptions);
+      const reposRes = await fetch(`https://api.github.com/users/${canonicalEncodedUsername}/repos?per_page=3&sort=updated`, canonicalFetchOptions);
       if (reposRes.ok) {
         const recentRepos = (await reposRes.json()) as GitHubRepoItem[];
         let sampleCommits = 0;
@@ -271,8 +312,8 @@ export async function GET(request: Request) {
         for (const repo of recentRepos) {
           if (repo.fork || repo.private) continue;
           const { response: statsRes, calculating } = await fetchStatsWithRetry(
-            `https://api.github.com/repos/${encodedUsername}/${encodeURIComponent(repo.name)}/stats/contributors`,
-            fetchOptions
+            `https://api.github.com/repos/${canonicalEncodedUsername}/${encodeURIComponent(repo.name)}/stats/contributors`,
+            canonicalFetchOptions
           );
           if (calculating) {
             statsCalculating = true;
@@ -282,7 +323,7 @@ export async function GET(request: Request) {
             const contributors = (await statsRes.json()) as ContributorStatsEntry[];
             if (Array.isArray(contributors)) {
               const userStats = contributors.find(
-                (c) => c.author?.login?.toLowerCase() === username.toLowerCase()
+                (c) => c.author?.login?.toLowerCase() === canonicalLogin.toLowerCase()
               );
               if (userStats && userStats.weeks) {
                 userStats.weeks.forEach((w) => {
@@ -307,7 +348,7 @@ export async function GET(request: Request) {
 
     let habit = { title: "Unknown", iconName: "HelpCircle" };
     try {
-      const eventsRes = await fetch(`https://api.github.com/users/${encodedUsername}/events/public?per_page=50`, fetchOptions);
+      const eventsRes = await fetch(`https://api.github.com/users/${canonicalEncodedUsername}/events/public?per_page=50`, canonicalFetchOptions);
       if (eventsRes.ok) {
         const events = (await eventsRes.json()) as GitHubEventItem[];
         const timeZone = resolveDeveloperTimeZone(explicitTz, data.location);
@@ -324,8 +365,8 @@ export async function GET(request: Request) {
     let streakSource: StreakSource = 'none';
     try {
       const streakRes = await fetch(
-        `https://github-contributions-api.deno.dev/${encodedUsername}.json`,
-        publicStreakFetchOptions,
+        `https://github-contributions-api.deno.dev/${canonicalEncodedUsername}.json`,
+        canonicalPublicStreakOptions,
       );
       if (streakRes.ok) {
         const streakData = (await streakRes.json()) as { contributions?: ContributionDay[][] };
@@ -343,7 +384,7 @@ export async function GET(request: Request) {
       const fallbackToken = authHeader?.startsWith('Bearer ')
         ? authHeader.slice(7).trim()
         : process.env.GITHUB_TOKEN;
-      const gqlStreaks = await fetchGraphqlStreakFallback(username, fallbackToken);
+      const gqlStreaks = await fetchGraphqlStreakFallback(canonicalLogin, fallbackToken);
       if (gqlStreaks) {
         currentStreak = gqlStreaks.currentStreak;
         peakStreak = gqlStreaks.peakStreak;
@@ -351,7 +392,7 @@ export async function GET(request: Request) {
       }
     }
 
-    const discussionsResult = await fetchGithubDiscussions(data.login, fetchOptions);
+    const discussionsResult = await fetchGithubDiscussions(canonicalLogin, canonicalFetchOptions);
     if (discussionsResult.warning) {
       warnings.push(discussionsResult.warning);
     }
@@ -380,8 +421,8 @@ export async function GET(request: Request) {
 
     const devData = {
       id: data.id.toString(),
-      username: data.login,
-      name: data.name || data.login,
+      username: canonicalLogin,
+      name: data.name || canonicalLogin,
       avatar: data.avatar_url,
       bio: data.bio || "No bio available",
       location: data.location || "Earth",
@@ -395,6 +436,8 @@ export async function GET(request: Request) {
       streakSource,
       statsEstimated: !hasAccurateSample,
       statsCalculating,
+      ...(wasRenamed ? { resolvedFrom: username } : {}),
+      cacheKey: canonicalTokenCtx.cacheKey,
       ...(discussionsResult.discussions
         ? { discussions: discussionsResult.discussions }
         : {}),
@@ -416,7 +459,7 @@ export async function GET(request: Request) {
       },
       ...(warnings.length > 0 ? { warnings } : {}),
     };
-    return NextResponse.json(devData, { headers: responseHeaders });
+    return NextResponse.json(devData, { headers: canonicalResponseHeaders });
   } catch (e: unknown) {
     console.error("API Route Error:", e);
     const message = e instanceof Error ? e.message : "Failed to fetch data";

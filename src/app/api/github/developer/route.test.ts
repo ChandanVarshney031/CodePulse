@@ -103,7 +103,7 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
       const url = String(input);
       const headers = (init?.headers ?? {}) as Record<string, string>;
       const auth = headers.Authorization;
-      calls.push({ url, auth, cache: init?.cache, next: (init as any)?.next });
+      calls.push({ url, auth, cache: init?.cache, next: (init as { next?: unknown } | undefined)?.next });
 
       if (url.endsWith("/users/octo-cat")) {
         return new Response(
@@ -243,6 +243,81 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
     } finally {
       fetchSpy.mockRestore();
       warnSpy.mockRestore();
+    }
+  });
+
+  it("resolves 301 account rename redirects to canonical login, uses canonical cache keys/tags, and formats 404 cleanly", async () => {
+    process.env.GITHUB_TOKEN = "ghp_server_rename_test";
+
+    const calls: Array<{ url: string; tags?: string[] }> = [];
+    const fetchSpy = vi.spyOn(global, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      calls.push({ url, tags: (init as { next?: { tags?: string[] } } | undefined)?.next?.tags });
+
+      if (url.endsWith("/users/old-handle")) {
+        return new Response(null, {
+          status: 301,
+          headers: { Location: "https://api.github.com/users/New-Handle" },
+        });
+      }
+      if (url.endsWith("/users/New-Handle")) {
+        return new Response(
+          JSON.stringify({
+            id: 901,
+            login: "New-Handle",
+            name: "Renamed Developer",
+            followers: 40,
+            public_repos: 3,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/users/vanished-handle")) {
+        return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+      }
+      if (url.includes("/users/New-Handle/repos")) {
+        return new Response(
+          JSON.stringify([{ name: "app", stargazers_count: 10, language: "Rust", fork: false, private: false }]),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/search/")) {
+        return new Response(JSON.stringify({ total_count: 6 }), { status: 200 });
+      }
+      if (url.includes("github-contributions-api")) {
+        return new Response(JSON.stringify({ contributions: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+
+    try {
+      const redirectRes = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=old-handle"),
+      );
+      expect(redirectRes.status).toBe(200);
+      expect(redirectRes.headers.get("X-GitHub-Canonical-Login")).toBe("New-Handle");
+      expect(redirectRes.headers.get("X-GitHub-Redirected-From")).toBe("old-handle");
+      expect(redirectRes.headers.get("X-GitHub-Cache-Key")).toBe("github:new-handle:server");
+
+      const data = await redirectRes.json();
+      expect(data.username).toBe("New-Handle");
+      expect(data.name).toBe("Renamed Developer");
+      expect(data.resolvedFrom).toBe("old-handle");
+      expect(data.cacheKey).toBe("github:new-handle:server");
+      expect(data.stats.totalStars).toBe(10);
+
+      // Follow-up repo/search queries used the canonical handle and canonical tags
+      const reposCall = calls.find((c) => c.url.includes("/users/New-Handle/repos"));
+      expect(reposCall?.tags).toEqual(["github-new-handle", "github-new-handle:server"]);
+
+      const notFoundRes = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=vanished-handle"),
+      );
+      expect(notFoundRes.status).toBe(404);
+      const nfData = await notFoundRes.json();
+      expect(nfData.error).toMatch(/renamed or deleted/i);
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 });
