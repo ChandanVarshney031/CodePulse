@@ -5,6 +5,7 @@ import {
   buildProxyResponseHeaders,
   classifyGithubToken,
 } from './cache-policy';
+import { queuedSearchFetch } from './search-queue';
 import { fetchStatsWithRetry } from './stats-retry';
 import { detectCodingHabit, resolveDeveloperTimeZone } from './habit';
 
@@ -178,7 +179,7 @@ export async function GET(request: Request) {
     let totalPRs = 0;
     try {
       const prsQuery = encodeURIComponent(`type:pr author:${username}`);
-      const prsRes = await fetch(`https://api.github.com/search/issues?q=${prsQuery}`, fetchOptions);
+      const prsRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${prsQuery}`, fetchOptions);
       if (prsRes.ok) totalPRs = ((await prsRes.json()) as GitHubSearchResponse).total_count || 0;
       else warnings.push(`prs:${prsRes.status}`);
     } catch (e) {
@@ -188,7 +189,7 @@ export async function GET(request: Request) {
     let totalReviews = 0;
     try {
       const query = encodeURIComponent(`type:pr reviewed-by:${data.login}`);
-      const reviewsRes = await fetch(`https://api.github.com/search/issues?q=${query}&per_page=1`, fetchOptions);
+      const reviewsRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${query}&per_page=1`, fetchOptions);
       if (reviewsRes.ok) totalReviews = ((await reviewsRes.json()) as GitHubSearchResponse).total_count ?? 0;
       else warnings.push(`reviews:${reviewsRes.status}`);
     } catch (e) {
@@ -198,7 +199,7 @@ export async function GET(request: Request) {
     let totalIssues = 0;
     try {
       const issuesQuery = encodeURIComponent(`type:issue author:${username}`);
-      const issuesRes = await fetch(`https://api.github.com/search/issues?q=${issuesQuery}`, fetchOptions);
+      const issuesRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${issuesQuery}`, fetchOptions);
       if (issuesRes.ok) totalIssues = ((await issuesRes.json()) as GitHubSearchResponse).total_count || 0;
       else warnings.push(`issues:${issuesRes.status}`);
     } catch (e) {
@@ -208,7 +209,7 @@ export async function GET(request: Request) {
     let totalCommits = 0;
     try {
       const commitsQuery = encodeURIComponent(`author:${username}`);
-      const commitsRes = await fetch(
+      const commitsRes = await queuedSearchFetch(
         `https://api.github.com/search/commits?q=${commitsQuery}`,
         buildGithubFetchOptions(username, tokenCtx, {
           extraHeaders: { Accept: 'application/vnd.github.cloak-preview' },
