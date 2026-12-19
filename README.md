@@ -160,6 +160,7 @@
 15. [Deployment Architecture](#15-deployment-architecture)
 16. [Development Setup Guide](#16-development-setup-guide)
 17. [Terminal CLI (`codepulse`)](#17-terminal-cli-codepulse)
+18. [Operations Runbook (`docs/runbook.md`)](#18-operations-runbook-docsrunbookmd)
 
 ---
 
@@ -1150,6 +1151,12 @@ cd cli
 npm run build
 npm publish --access public
 ```
+
+---
+
+## 18. Operations Runbook (`docs/runbook.md`)
+
+For incident triage and local troubleshooting—including **shared GitHub token rotation** (local, Docker, and Vercel), **GitHub API rate-limit exhaustion**, **failed Prisma migrations**, **occupied local ports**, and **Redis connection errors**—see the [Operations Runbook](./docs/runbook.md).
 
 ---
 
