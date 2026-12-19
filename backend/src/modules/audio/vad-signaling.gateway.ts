@@ -8,9 +8,21 @@ import {
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { Logger } from '@nestjs/common';
+import { Logger, Optional, UseGuards } from '@nestjs/common';
 import { SpatialAudioService, SpatialAudioConfig } from './spatial-audio.service';
 import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
+import { PrismaService } from '../../prisma/prisma.service';
+import {
+  WsJwtAuthGuard,
+  WsRateLimitGuard,
+  WsConnectionRateLimiter,
+  authenticateWsHandshake,
+  enforceWsEventSecurity,
+  assertWsActorMatchesUser,
+  authorizeBattleAccess,
+  isAuthorizedForWsRoom,
+  markAuthorizedWsRoom,
+} from '../../common/security/ws-security';
 
 export interface WebRtcSignalPayload {
   battleId: string;
@@ -20,6 +32,7 @@ export interface WebRtcSignalPayload {
   signalData: any;
 }
 
+@UseGuards(WsJwtAuthGuard, WsRateLimitGuard)
 @WebSocketGateway({
   cors: WS_CORS_OPTIONS,
   namespace: '/audio',
@@ -29,14 +42,31 @@ export class VadSignalingGateway implements OnGatewayConnection, OnGatewayDiscon
   server: Server;
 
   private readonly logger = new Logger(VadSignalingGateway.name);
+  private readonly rateLimiter = new WsConnectionRateLimiter(
+    'VadSignalingGateway',
+    { windowMs: 10_000, maxEvents: 60, maxAbuseStrikes: 3 },
+  );
 
-  constructor(private readonly spatialAudioService: SpatialAudioService) {}
+  constructor(
+    private readonly spatialAudioService: SpatialAudioService,
+    @Optional() private readonly prisma?: PrismaService,
+  ) {}
 
   handleConnection(client: Socket) {
+    const authUser = authenticateWsHandshake(
+      client,
+      this.logger,
+      'VadSignalingGateway',
+      this.rateLimiter,
+    );
+    if (!authUser && (client?.handshake || typeof client?.disconnect === 'function')) {
+      return;
+    }
     this.logger.log(`Audio WebRTC client connected: ${client.id}`);
   }
 
   handleDisconnect(client: Socket) {
+    this.rateLimiter.clear(client?.id);
     this.logger.log(`Audio WebRTC client disconnected: ${client.id}`);
     const battleId = client.data?.battleId;
     const userId = client.data?.userId;
@@ -59,16 +89,61 @@ export class VadSignalingGateway implements OnGatewayConnection, OnGatewayDiscon
       role: 'player1' | 'player2' | 'caster' | 'spectator';
     },
   ) {
-    const { battleId, userId, role } = payload;
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'VadSignalingGateway',
+      'audio:join',
+      this.rateLimiter,
+    );
+    if (!guard.allowed) {
+      return { status: 'rate_limited' };
+    }
+    if (!assertWsActorMatchesUser(client, payload?.userId, this.logger, 'VadSignalingGateway')) {
+      return { status: 'forbidden' };
+    }
+
+    const { battleId, role } = payload;
+    const userId = guard.user?.sub || payload.userId;
+
+    if (guard.user?.sub && this.prisma) {
+      return authorizeBattleAccess({
+        battleId,
+        userId: guard.user.sub,
+        mode: role === 'spectator' ? 'spectator' : 'player',
+        logger: this.logger,
+        gatewayName: 'VadSignalingGateway',
+        prisma: this.prisma,
+      }).then((authz) => {
+        if (!authz.allowed) {
+          client.emit?.('auth_error', { code: 'FORBIDDEN', message: authz.reason });
+          return { status: 'forbidden' };
+        }
+        return this.completeAudioJoin(client, battleId, userId, role);
+      });
+    }
+
+    return this.completeAudioJoin(client, battleId, userId, role);
+  }
+
+  private completeAudioJoin(
+    client: Socket,
+    battleId: string,
+    userId: string,
+    role: 'player1' | 'player2' | 'caster' | 'spectator',
+  ) {
+    client.data = client.data || {};
     client.data.battleId = battleId;
     client.data.userId = userId;
-    client.join(`audio:${battleId}`);
+    const roomKey = `audio:${battleId}`;
+    markAuthorizedWsRoom(client, roomKey);
+    client.join(roomKey);
 
     const participantState = this.spatialAudioService.registerParticipant(battleId, userId, role);
     const roomLayout = this.spatialAudioService.getRoomAudioLayout(battleId);
 
     // Notify peers of new participant with their spatial configuration
-    client.to(`audio:${battleId}`).emit('audio:peer_joined', {
+    client.to(roomKey).emit('audio:peer_joined', {
       participant: participantState,
     });
 
@@ -87,7 +162,18 @@ export class VadSignalingGateway implements OnGatewayConnection, OnGatewayDiscon
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: WebRtcSignalPayload,
   ) {
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'VadSignalingGateway',
+      'audio:signal',
+      this.rateLimiter,
+    );
+    if (!guard.allowed) return;
     const { battleId, targetId, signalType, signalData } = payload;
+    if (guard.user?.sub && !isAuthorizedForWsRoom(client, `audio:${battleId}`)) {
+      return;
+    }
 
     // Direct peer-to-peer WebRTC signal relay
     this.server.to(`audio:${battleId}`).emit('audio:signal', {
