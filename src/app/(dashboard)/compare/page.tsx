@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CompareShareCard } from "@/components/compare/compare-share-card";
 import { RadarExportModal } from "@/components/compare/radar-export-modal";
+import { ScoreBreakdownPanel } from "@/components/compare/score-breakdown-panel";
 import {
   buildCompareUrlSearch,
   buildMultiCompareUrlSearch,
@@ -975,6 +976,15 @@ function CompareDashboard() {
                     ))}
                   </div>
                 )}
+
+                {isTwoDevMode && dev1 && dev2 && (
+                  <ScoreBreakdownPanel first={dev1} second={dev2} />
+                )}
+
+                {!isTwoDevMode && comparedDevs.length > 2 && (() => {
+                  const byScore = [...comparedDevs].sort((a, b) => b.score - a.score);
+                  return <ScoreBreakdownPanel first={byScore[0]} second={byScore[1]} />;
+                })()}
 
                 {isTwoDevMode && dev1 && dev2 && (
                   <HeadToHeadCard

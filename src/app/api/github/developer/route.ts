@@ -18,6 +18,7 @@ import {
 import { fetchStatsWithRetry } from './stats-retry';
 import { detectCodingHabit, resolveDeveloperTimeZone } from './habit';
 import { fetchGithubDiscussions } from './discussions';
+import { calculatePulseScore } from '@/lib/scoring/pulse-score';
 
 const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
@@ -358,7 +359,12 @@ export async function GET(request: Request) {
 
     const joinedAt = data.created_at ? new Date(data.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : 'Unknown';
     
-    const score = Math.min(100, Math.round((totalCommits * 0.01) + (totalPRs * 0.5) + (totalStars * 1) + ((data.followers ?? 0) * 0.5)));
+    const score = calculatePulseScore({
+      totalCommits,
+      totalPRs,
+      totalStars,
+      followers: data.followers ?? 0,
+    });
     
     let persona = { title: "Weekend Warrior", iconName: "Tent", type: "zinc" };
     if (score > 50) persona = { title: "Consistent Coder", iconName: "CalendarDays", type: "emerald" };
