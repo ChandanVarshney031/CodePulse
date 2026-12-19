@@ -17,6 +17,7 @@ describe("ConnectionDiagnosticsModal", () => {
 
     expect(screen.getByTestId("connection-diagnostics-modal-dialog")).toBeInTheDocument();
     expect(screen.getByText("WebSocket Connection Quality & Diagnostics")).toBeInTheDocument();
+    expect(screen.getByTestId("live-rtt-badge")).toHaveTextContent(/Live RTT: \d+ ms/);
     expect(screen.getByTestId("avg-rtt-stat")).toBeInTheDocument();
     expect(screen.getByTestId("jitter-stat")).toBeInTheDocument();
     expect(screen.getByTestId("packet-loss-stat")).toBeInTheDocument();

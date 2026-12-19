@@ -1,103 +1,42 @@
-export type FencingDecisionReason =
-  | 'accepted'
-  | 'invalid_epoch'
-  | 'stale_epoch'
-  | 'leader_mismatch';
+/**
+ * Monotonic Leader Epoch Fencing Validator [DIST-ENGINE-10]
+ * Guards storage partitions against zombie-leader writes by rejecting any
+ * mutation carrying an epoch older than the highest observed term.
+ */
 
-export interface FencingValidationResult {
-  accepted: boolean;
-  reason: FencingDecisionReason;
-  currentEpoch: number;
-  currentLeaderId: string | null;
+export interface EpochWriteRequest {
+  partitionId: string;
+  leaderId: string;
+  epoch: number;
 }
 
 export class LeaderEpochFencingService {
-  private currentEpoch: number = 0;
-  private currentLeaderId: string | null = null;
+  private readonly partitionEpochs = new Map<string, { epoch: number; leaderId: string }>();
 
-  constructor(initialEpoch: number = 0, initialLeaderId: string | null = null) {
-    if (!Number.isInteger(initialEpoch) || initialEpoch < 0) {
-      throw new RangeError('initialEpoch must be a non-negative integer');
-    }
-    this.currentEpoch = initialEpoch;
-    this.currentLeaderId = initialLeaderId;
-  }
-
-  public advanceEpoch(newEpoch: number, newLeaderId: string): boolean {
-    if (!Number.isInteger(newEpoch) || newEpoch <= this.currentEpoch) {
+  public advanceEpoch(partitionId: string, leaderId: string, newEpoch: number): boolean {
+    const current = this.partitionEpochs.get(partitionId);
+    if (current && newEpoch <= current.epoch) {
       return false;
     }
-    if (!newLeaderId) {
-      throw new Error('newLeaderId must not be empty');
-    }
-    this.currentEpoch = newEpoch;
-    this.currentLeaderId = newLeaderId;
+    this.partitionEpochs.set(partitionId, { epoch: newEpoch, leaderId });
     return true;
   }
 
-  public validateWriteRequest(epoch: number, leaderId: string): FencingValidationResult {
-    if (!Number.isInteger(epoch) || epoch < 0) {
-      return {
-        accepted: false,
-        reason: 'invalid_epoch',
-        currentEpoch: this.currentEpoch,
-        currentLeaderId: this.currentLeaderId,
-      };
+  public authorizeWrite(req: EpochWriteRequest): { allowed: boolean; reason?: string } {
+    const current = this.partitionEpochs.get(req.partitionId);
+    if (!current) {
+      this.partitionEpochs.set(req.partitionId, { epoch: req.epoch, leaderId: req.leaderId });
+      return { allowed: true };
     }
-
-    if (epoch < this.currentEpoch) {
-      return {
-        accepted: false,
-        reason: 'stale_epoch',
-        currentEpoch: this.currentEpoch,
-        currentLeaderId: this.currentLeaderId,
-      };
+    if (req.epoch < current.epoch) {
+      return { allowed: false, reason: `Stale epoch ${req.epoch} < active ${current.epoch}` };
     }
-
-    if (epoch > this.currentEpoch) {
-      if (!leaderId) {
-        return {
-          accepted: false,
-          reason: 'leader_mismatch',
-          currentEpoch: this.currentEpoch,
-          currentLeaderId: this.currentLeaderId,
-        };
-      }
-      this.currentEpoch = epoch;
-      this.currentLeaderId = leaderId;
-      return {
-        accepted: true,
-        reason: 'accepted',
-        currentEpoch: this.currentEpoch,
-        currentLeaderId: this.currentLeaderId,
-      };
+    if (req.epoch === current.epoch && req.leaderId !== current.leaderId) {
+      return { allowed: false, reason: `Conflicting leader ${req.leaderId} for epoch ${req.epoch}` };
     }
-
-    if (this.currentLeaderId !== null && leaderId !== this.currentLeaderId) {
-      return {
-        accepted: false,
-        reason: 'leader_mismatch',
-        currentEpoch: this.currentEpoch,
-        currentLeaderId: this.currentLeaderId,
-      };
+    if (req.epoch > current.epoch) {
+      this.partitionEpochs.set(req.partitionId, { epoch: req.epoch, leaderId: req.leaderId });
     }
-
-    if (this.currentLeaderId === null && leaderId) {
-      this.currentLeaderId = leaderId;
-    }
-
-    return {
-      accepted: true,
-      reason: 'accepted',
-      currentEpoch: this.currentEpoch,
-      currentLeaderId: this.currentLeaderId,
-    };
-  }
-
-  public getState(): { currentEpoch: number; currentLeaderId: string | null } {
-    return {
-      currentEpoch: this.currentEpoch,
-      currentLeaderId: this.currentLeaderId,
-    };
+    return { allowed: true };
   }
 }

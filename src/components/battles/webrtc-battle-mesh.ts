@@ -29,19 +29,36 @@ export interface P2PDiagnostics {
   fecDiagnostics?: TransportDiagnostics;
 }
 
+export interface KeystrokeDeltaPayload {
+  delta?: string;
+  cursorPosition?: number;
+  p2pTimestamp?: number;
+  [key: string]: unknown;
+}
+
+export interface RtcMeshSignalPayload {
+  battleId?: string;
+  userId?: string;
+  sdp?: RTCSessionDescriptionInit;
+  candidate?: RTCIceCandidateInit;
+  sequence?: number;
+  remoteHash?: string;
+  [key: string]: unknown;
+}
+
 export interface WebRtcBattleMeshConfig {
   battleId: string;
   userId: string;
   isInitiator: boolean;
   iceServers?: RTCIceServer[];
   connectionTimeoutMs?: number; // default 3000ms
-  onKeystroke?: (data: any) => void;
+  onKeystroke?: (data: KeystrokeDeltaPayload) => void;
   onCursorUpdate?: (cursor: CursorStateSample) => void;
   onTerminalStream?: (chunk: TerminalChunk) => void;
   onModeChange?: (mode: 'p2p' | 'websocket-relay') => void;
   onDiagnosticsUpdate?: (diag: P2PDiagnostics) => void;
   onStateCheckpointMismatch?: (mismatch: { sequence: number; localHash: string; remoteHash: string }) => void;
-  signalingSend: (event: string, payload: any) => void;
+  signalingSend: (event: string, payload: unknown) => void;
 }
 
 export const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
@@ -56,8 +73,8 @@ export class WebRtcBattleMesh {
   private readonly config: WebRtcBattleMeshConfig;
 
   private mode: 'connecting' | 'p2p' | 'websocket-relay' | 'disconnected' = 'connecting';
-  private connectionTimer: any = null;
-  private pingInterval: any = null;
+  private connectionTimer: ReturnType<typeof setTimeout> | null = null;
+  private pingInterval: ReturnType<typeof setInterval> | null = null;
 
   // Diagnostics telemetry
   private rttMs = 10;
@@ -139,7 +156,10 @@ export class WebRtcBattleMesh {
       this.emitDiagnostics();
 
       // Configure peer connection
-      const PCClass = (typeof window !== 'undefined' ? window.RTCPeerConnection : (globalThis as any).RTCPeerConnection);
+      const PCClass =
+        typeof window !== 'undefined'
+          ? window.RTCPeerConnection
+          : (globalThis as unknown as { RTCPeerConnection: typeof RTCPeerConnection }).RTCPeerConnection;
       const pc = new PCClass({
         iceServers: this.config.iceServers,
       });
@@ -195,19 +215,20 @@ export class WebRtcBattleMesh {
           this.fallbackToWebSocketRelay('P2P connection timed out (3s SLA reached)');
         }
       }, this.config.connectionTimeoutMs);
-    } catch (err: any) {
-      this.fallbackToWebSocketRelay(`Initialization error: ${err?.message || err}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.fallbackToWebSocketRelay(`Initialization error: ${msg}`);
     }
   }
 
   /**
    * Handles incoming signaling messages forwarded by BattlesGateway.
    */
-  public async handleSignal(event: string, payload: any): Promise<void> {
+  public async handleSignal(event: string, payload: RtcMeshSignalPayload): Promise<void> {
     if (!this.peerConnection) return;
 
     try {
-      if (event === 'webrtc:p2p_offer' && !this.config.isInitiator) {
+      if (event === 'webrtc:p2p_offer' && !this.config.isInitiator && payload.sdp) {
         await this.peerConnection.setRemoteDescription(new RTCSessionDescription(payload.sdp));
         const answer = await this.peerConnection.createAnswer();
         await this.peerConnection.setLocalDescription(answer);
@@ -216,21 +237,22 @@ export class WebRtcBattleMesh {
           userId: this.config.userId,
           sdp: answer,
         });
-      } else if (event === 'webrtc:p2p_answer' && this.config.isInitiator) {
+      } else if (event === 'webrtc:p2p_answer' && this.config.isInitiator && payload.sdp) {
         await this.peerConnection.setRemoteDescription(new RTCSessionDescription(payload.sdp));
       } else if (event === 'webrtc:p2p_ice_candidate') {
         if (payload.candidate) {
           await this.peerConnection.addIceCandidate(new RTCIceCandidate(payload.candidate));
         }
-      } else if (event === 'webrtc:p2p_state_desync') {
+      } else if (event === 'webrtc:p2p_state_desync' && typeof payload.sequence === 'number') {
         this.config.onStateCheckpointMismatch?.({
           sequence: payload.sequence,
           localHash: this.recentStateHashes.get(payload.sequence) || '',
           remoteHash: payload.remoteHash || '',
         });
       }
-    } catch (err: any) {
-      this.fallbackToWebSocketRelay(`Signal handling error: ${err?.message || err}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.fallbackToWebSocketRelay(`Signal handling error: ${msg}`);
     }
   }
 
@@ -339,7 +361,7 @@ export class WebRtcBattleMesh {
    * Sends a keystroke delta directly over WebRTC DataChannel (sub-10ms),
    * with immediate seamless fallback to WebSocket relay if P2P is not open.
    */
-  public sendKeystroke(delta: any): boolean {
+  public sendKeystroke(delta: KeystrokeDeltaPayload): boolean {
     if (this.mode === 'p2p' && this.dataChannel && this.dataChannel.readyState === 'open') {
       try {
         const payload = JSON.stringify({
@@ -374,7 +396,9 @@ export class WebRtcBattleMesh {
         });
         this.fecTransport.transmit(new TextEncoder().encode(msg));
         return;
-      } catch {}
+      } catch (err: unknown) {
+        console.warn('[WebRtcBattleMesh] Cursor send failed, falling back to relay:', err);
+      }
     }
     this.config.signalingSend('webrtc:cursor', { lineNumber, column, timestamp: Date.now() });
   }
@@ -394,7 +418,9 @@ export class WebRtcBattleMesh {
         });
         this.fecTransport.transmit(new TextEncoder().encode(msg));
         return;
-      } catch {}
+      } catch (err: unknown) {
+        console.warn('[WebRtcBattleMesh] Terminal stream send failed, falling back to relay:', err);
+      }
     }
     this.config.signalingSend('webrtc:terminal_chunk', { streamType, text, sequence });
   }
@@ -564,14 +590,18 @@ export class WebRtcBattleMesh {
     if (this.dataChannel) {
       try {
         this.dataChannel.close();
-      } catch {}
+      } catch (err: unknown) {
+        console.warn('[WebRtcBattleMesh] Failed to close DataChannel cleanly:', err);
+      }
       this.dataChannel = null;
     }
 
     if (this.peerConnection) {
       try {
         this.peerConnection.close();
-      } catch {}
+      } catch (err: unknown) {
+        console.warn('[WebRtcBattleMesh] Failed to close PeerConnection cleanly:', err);
+      }
       this.peerConnection = null;
     }
 

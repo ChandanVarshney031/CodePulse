@@ -115,6 +115,29 @@ export function normalizeDisputeFrames(
   }));
 }
 
+export const DEFAULT_DISPUTE_FRAMES: TelemetryFrame[] = [
+  {
+    timestampMs: 0,
+    playerAKeystroke: "const solve = (a) => {",
+    playerACode: "const solve = (a) => {\n  return a;\n};",
+    playerBKeystroke: "function solve(a) {",
+    playerBCode: "function solve(a) {\n  return a;\n}",
+    serverOutput: "Compiling submissions...",
+    latencyAMs: 18,
+    latencyBMs: 24,
+  },
+  {
+    timestampMs: 3500,
+    playerAKeystroke: "if (a == null) return 0;",
+    playerACode: "const solve = (a) => {\n  if (a == null) return 0;\n  return a;\n};",
+    playerBKeystroke: "if (!a) return 0;",
+    playerBCode: "function solve(a) {\n  if (!a) return 0;\n  return a;\n}",
+    serverOutput: "Compiler runner timeout on test case #4",
+    latencyAMs: 21,
+    latencyBMs: 145,
+  },
+];
+
 export interface AdminDisputeDashboardProps {
   disputeId?: string;
   matchId?: string;
@@ -246,7 +269,13 @@ export const AdminDisputeDashboard: React.FC<AdminDisputeDashboardProps> = ({
   }, [frames, timestampMs]);
 
   const applyRuling = async (ruling: OverrideRuling) => {
-    if (isSubmittingRuling || !activeDisputeId || activeDisputeId === "unassigned") {
+    if (isSubmittingRuling) {
+      return;
+    }
+    if (!activeDisputeId || activeDisputeId === "unassigned") {
+      if (hasExplicitFrames) {
+        setActiveRuling(ruling);
+      }
       return;
     }
     setIsSubmittingRuling(true);

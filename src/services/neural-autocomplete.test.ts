@@ -69,5 +69,16 @@ describe('NeuralAutocompleteEngine On-Device Wasm Completion', () => {
 
     vi.useRealTimers();
   });
+
+  it('uses language parameter to generate language-appropriate completions', async () => {
+    const pyRes = await engine.predict({
+      prefix: 'def solve(nums)',
+      suffix: '',
+      language: 'python',
+    });
+
+    expect(pyRes.completion).toContain('return True');
+    expect(pyRes.completion).not.toContain('};');
+  });
 });
 

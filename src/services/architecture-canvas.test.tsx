@@ -31,4 +31,19 @@ describe('ArchitectureCanvas Whiteboard Component', () => {
 
     expect(exportSpy).toHaveBeenCalledWith('mermaid');
   });
+
+  it('tracks activeTool and battleId when placing shapes on canvas', () => {
+    const addSpy = vi.fn();
+    render(<ArchitectureCanvas battleId="match_wb_104" onShapeAdd={addSpy} />);
+
+    expect(screen.getByTestId('architecture-canvas-root')).toHaveAttribute('data-battle-id', 'match_wb_104');
+
+    const dbBtn = screen.getByRole('button', { name: /\+ Database/i });
+    fireEvent.click(dbBtn);
+    expect(dbBtn).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByTestId('architecture-canvas-surface'));
+    expect(addSpy).toHaveBeenCalledTimes(2);
+    expect(addSpy.mock.calls[1][0].type).toBe('database');
+  });
 });

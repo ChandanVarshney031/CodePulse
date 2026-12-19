@@ -16,9 +16,11 @@ export class BruteForceGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const response = context.switchToHttp().getResponse();
 
-    // Extract target identifier from body
+    // Extract target identifier from body (normalized to match AuthService)
     const body = request.body || {};
-    const identifier = body.email || body.username || body.authEmail;
+    const rawIdentifier = body.email || body.username || body.authEmail;
+    const identifier =
+      typeof rawIdentifier === 'string' ? rawIdentifier.trim().toLowerCase() : rawIdentifier;
 
     // Extract sanitized client IP address with strict validation
     const ip = this.extractClientIp(request);

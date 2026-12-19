@@ -1,20 +1,16 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion } from "motion/react";
 import {
   Trophy,
-  Swords,
   Radio,
   Clock,
   CheckCircle2,
-  ChevronRight,
   Shield,
   Search,
   ExternalLink,
-  Users,
   Flame,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -402,6 +398,7 @@ export function TournamentBracket({
   return (
     <div
       data-testid="tournament-bracket-view"
+      data-tournament-id={tournamentId}
       className={cn("w-full flex flex-col gap-6 text-slate-100", className)}
     >
       {/* Header & Controls */}
@@ -412,6 +409,7 @@ export function TournamentBracket({
               DOUBLE ELIMINATION
             </span>
             <span className="text-xs text-slate-400 font-mono">16 Teams</span>
+            <span className="text-xs text-slate-500 font-mono">#{tournamentId}</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white mt-1 flex items-center gap-2">
             <Trophy className="w-6 h-6 text-amber-400" />

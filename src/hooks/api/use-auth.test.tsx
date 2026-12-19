@@ -8,12 +8,17 @@ import {
   clearAuthToken,
   markAuthSession,
   clearAuthSession,
-  migrateLegacyAuthSession,
   useHasAuthToken,
-  useLogout,
 } from './use-auth';
 import { apiClient } from '@/lib/api-client';
 import { createClient } from '@/lib/supabase/client';
+
+interface MockSupabaseClient {
+  auth: {
+    getUser: ReturnType<typeof vi.fn>;
+    signOut: ReturnType<typeof vi.fn>;
+  };
+}
 
 // Mock Supabase Client
 vi.mock('@/lib/supabase/client', () => ({
@@ -38,13 +43,14 @@ function createWrapper() {
       },
     },
   });
-  return ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-  );
+  function AuthTestWrapper({ children }: { children: React.ReactNode }) {
+    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  }
+  return AuthTestWrapper;
 }
 
 describe('useCurrentUser & Auth Helpers Test Suite', () => {
-  let mockSupabase: any;
+  let mockSupabase: MockSupabaseClient;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -56,7 +62,7 @@ describe('useCurrentUser & Auth Helpers Test Suite', () => {
         signOut: vi.fn().mockResolvedValue({ error: null }),
       },
     };
-    (createClient as any).mockReturnValue(mockSupabase);
+    vi.mocked(createClient).mockReturnValue(mockSupabase as unknown as ReturnType<typeof createClient>);
   });
 
   afterEach(() => {
@@ -118,7 +124,7 @@ describe('useCurrentUser & Auth Helpers Test Suite', () => {
         stats: { totalCommits: 1200, totalPRs: 85 },
       };
 
-      (apiClient.get as any).mockResolvedValueOnce({
+      vi.mocked(apiClient.get).mockResolvedValueOnce({
         data: {
           success: true,
           data: mockBackendUser,
@@ -152,7 +158,7 @@ describe('useCurrentUser & Auth Helpers Test Suite', () => {
       });
 
       // Backend fails with 500 error
-      (apiClient.get as any).mockRejectedValueOnce(new Error('Internal Server Error 500'));
+      vi.mocked(apiClient.get).mockRejectedValueOnce(new Error('Internal Server Error 500'));
 
       const { result } = renderHook(() => useCurrentUser(), {
         wrapper: createWrapper(),
@@ -174,10 +180,10 @@ describe('useCurrentUser & Auth Helpers Test Suite', () => {
 
       localStorage.setItem('devbattle_token', 'legacy_token_xyz');
 
-      (apiClient.post as any).mockResolvedValueOnce({
+      vi.mocked(apiClient.post).mockResolvedValueOnce({
         data: { success: true, data: { migrated: true } },
       });
-      (apiClient.get as any).mockResolvedValueOnce({
+      vi.mocked(apiClient.get).mockResolvedValueOnce({
         data: {
           success: true,
           data: {
@@ -209,7 +215,7 @@ describe('useCurrentUser & Auth Helpers Test Suite', () => {
         data: { user: null },
       });
 
-      (apiClient.get as any).mockResolvedValueOnce({
+      vi.mocked(apiClient.get).mockResolvedValueOnce({
         data: {
           success: true,
           data: {
@@ -231,7 +237,7 @@ describe('useCurrentUser & Auth Helpers Test Suite', () => {
 
     it('5. Network Failure on all endpoints: returns null safely without throwing uncaught errors', async () => {
       mockSupabase.auth.getUser.mockRejectedValueOnce(new Error('Supabase unreachable'));
-      (apiClient.get as any).mockRejectedValueOnce(new Error('Backend offline'));
+      vi.mocked(apiClient.get).mockRejectedValueOnce(new Error('Backend offline'));
 
       const { result } = renderHook(() => useCurrentUser(), {
         wrapper: createWrapper(),

@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildTopographyGraph } from '@/lib/topography/analyser';
+import {
+    getCachedTopographyGraph,
+    getLiveTelemetry,
+    setCachedTopographyGraph,
+    updateLiveTelemetry,
+} from '@/lib/topography/telemetry-store';
 import type { LiveTelemetryPayload } from '@/types/topography';
 
 function isWithinWorkspace(workspaceRoot: string, candidatePath: string): boolean {
@@ -32,15 +38,10 @@ function resolveWorkspaceTargetDir(repoParam: string | null): string | null {
     }
 }
 
-// In-memory live developer cursor & test-failure state (can be synced via Socket.IO or CI webhook)
-const liveTelemetry: Required<LiveTelemetryPayload> = {
-    cursors: {},
-    failedModules: [],
-};
-
 export async function GET(request: NextRequest) {
     try {
         const repoParam = request.nextUrl.searchParams.get('repoPath');
+        const forceRefresh = request.nextUrl.searchParams.get('refresh') === '1';
         const targetDir = resolveWorkspaceTargetDir(repoParam);
         if (!targetDir) {
             return NextResponse.json(
@@ -49,7 +50,15 @@ export async function GET(request: NextRequest) {
             );
         }
 
-        const graph = await buildTopographyGraph(targetDir, liveTelemetry);
+        if (!forceRefresh) {
+            const cached = getCachedTopographyGraph(targetDir);
+            if (cached) {
+                return NextResponse.json(cached, { status: 200 });
+            }
+        }
+
+        const graph = await buildTopographyGraph(targetDir, getLiveTelemetry());
+        setCachedTopographyGraph(targetDir, graph);
         return NextResponse.json(graph, { status: 200 });
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown topography error';
@@ -63,13 +72,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
     try {
         const body = (await request.json()) as LiveTelemetryPayload;
-        if (body.cursors && typeof body.cursors === 'object') {
-            liveTelemetry.cursors = { ...liveTelemetry.cursors, ...body.cursors };
-        }
-        if (Array.isArray(body.failedModules)) {
-            liveTelemetry.failedModules = body.failedModules;
-        }
-        return NextResponse.json({ ok: true, telemetry: liveTelemetry }, { status: 200 });
+        const telemetry = updateLiveTelemetry(body);
+        return NextResponse.json({ ok: true, telemetry }, { status: 200 });
     } catch {
         return NextResponse.json({ error: 'Invalid telemetry payload' }, { status: 400 });
     }
