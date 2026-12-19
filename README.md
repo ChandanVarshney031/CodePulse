@@ -132,7 +132,7 @@
 
 # 📖 CodePulse (DevBattle) — Complete Project Architecture Document
 
-> **Version:** 1.0 | **Last Updated:** July 2026  
+> **Version:** 1.1 | **Last Updated:** December 2026  
 > **Author:** code-with-abhi-i5 | **Repository:** [CodePulse on GitHub](https://github.com/code-with-abhi-i5/CodePulse)
 
 ---
@@ -1076,7 +1076,7 @@ Requires Docker with Compose v2. From the repository root:
 docker compose -f docker-compose.dev.yml up --build
 # or: sh scripts/dev-setup.sh   (Windows: scripts\dev-setup.bat)
 ```
-This starts PostgreSQL 16, Redis 7, Mailpit, the NestJS API and the Next.js app. The backend waits for a healthy database, then runs `prisma migrate deploy` and `prisma db seed` before starting, so the database is ready with no manual steps. Both are idempotent: restarting or re-running `up` will not duplicate data.
+This starts PostgreSQL 16, Redis 7, Mailpit, the NestJS API and the Next.js app. The backend waits for a healthy database, then runs `prisma generate`, `prisma migrate deploy`, and `prisma db seed` before starting, so the database is ready with no manual steps. Both `migrate deploy` and `prisma db seed` (via upserts) are idempotent: restarting or re-running `up` will not duplicate data.
 
 - Frontend: http://localhost:3000, API: http://localhost:3001/api/v1, Swagger: http://localhost:3001/api/docs, Mailpit: http://localhost:8025
 - Source is bind-mounted, so edits hot-reload. Optional secrets (`GITHUB_TOKEN`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `JWT_SECRET`) are read from a root `.env`.
@@ -1126,12 +1126,17 @@ cd backend
 docker compose up -d
 ```
 
-### Step 6: Apply the Database Schema
+### Step 6: Apply Migrations and Seed the Database
+Run the exact same Prisma sequence used by the Docker dev entrypoint so your local database matches the Docker setup (`migrate deploy` only applies pending SQL migrations, and `prisma db seed` uses `upsert` operations, so both steps are idempotent and safe to re-run without duplicating data):
 ```bash
 cd backend
 npx prisma generate
-npx prisma db push
+npx prisma migrate deploy
+npx prisma db seed       # Idempotent: uses upserts, safe to re-run
 ```
+
+> [!NOTE]
+> Use `npx prisma migrate deploy` rather than `npx prisma db push` during normal setup. `db push` updates the schema directly without reading or tracking SQL files in `backend/prisma/migrations/`, which can leave your database in a different state from Docker/production (for example, missing custom migration SQL and migration history). Reserve `npx prisma db push` strictly for rapid prototyping of schema changes against a disposable scratch database before creating a tracked migration with `npx prisma migrate dev`.
 
 ### Step 7: Start the Backend
 ```bash
