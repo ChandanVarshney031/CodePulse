@@ -149,14 +149,14 @@ export class AuthService {
       !(await this.verifyPassword(password, user.passwordHash))
     ) {
       if (this.bruteForceService) {
-        await this.bruteForceService.recordFailedAttempt(user?.username || email, clientIp);
+        await this.bruteForceService.recordFailedAttempt(email, clientIp);
       }
       throw new UnauthorizedException('Invalid email or password.');
     }
 
     // Reset failure counter on successful credentials verification
     if (this.bruteForceService) {
-      await this.bruteForceService.recordSuccessfulLogin(user.username || email, clientIp);
+      await this.bruteForceService.recordSuccessfulLogin(email, clientIp);
     }
 
     // Two-Factor Authentication Check:

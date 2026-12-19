@@ -17,6 +17,7 @@ import {
 } from './force-refresh-guard';
 import { fetchStatsWithRetry } from './stats-retry';
 import { detectCodingHabit, resolveDeveloperTimeZone } from './habit';
+import { fetchGithubDiscussions } from './discussions';
 
 const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
@@ -350,6 +351,11 @@ export async function GET(request: Request) {
       }
     }
 
+    const discussionsResult = await fetchGithubDiscussions(data.login, fetchOptions);
+    if (discussionsResult.warning) {
+      warnings.push(discussionsResult.warning);
+    }
+
     const joinedAt = data.created_at ? new Date(data.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : 'Unknown';
     
     const score = Math.min(100, Math.round((totalCommits * 0.01) + (totalPRs * 0.5) + (totalStars * 1) + ((data.followers ?? 0) * 0.5)));
@@ -389,6 +395,9 @@ export async function GET(request: Request) {
       streakSource,
       statsEstimated: !hasAccurateSample,
       statsCalculating,
+      ...(discussionsResult.discussions
+        ? { discussions: discussionsResult.discussions }
+        : {}),
       stats: {
         totalCommits,
         totalPRs,
@@ -401,6 +410,9 @@ export async function GET(request: Request) {
         repos: totalRepos,
         linesAdded,
         linesDeleted,
+        ...(discussionsResult.discussions
+          ? { discussions: discussionsResult.discussions }
+          : {}),
       },
       ...(warnings.length > 0 ? { warnings } : {}),
     };

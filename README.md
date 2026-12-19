@@ -159,6 +159,7 @@
 14. [Environment Variables](#14-environment-variables)
 15. [Deployment Architecture](#15-deployment-architecture)
 16. [Development Setup Guide](#16-development-setup-guide)
+17. [Terminal CLI (`codepulse`)](#17-terminal-cli-codepulse)
 
 ---
 
@@ -1103,6 +1104,52 @@ npm run dev              # Starts Next.js on port 3000
 3. For local Mailpit, open `http://localhost:8025` and click the reset link. For real delivery, configure Gmail/Outlook SMTP above and check the recipient inbox (including Spam/Junk).
 4. Choose a new password, then sign in with it. A reset link expires after 30 minutes and cannot be reused.
 5. Visiting `/dashboard` without a valid session redirects to `/login`.
+
+---
+
+## 17. Terminal CLI (`codepulse`)
+
+Check any GitHub developer's stats, coding streak, and global CodePulse rank without leaving the terminal. The CLI lives in [`cli/`](./cli) and is packaged as `codepulse` for `npx` execution.
+
+### Quick Start with `npx`
+```bash
+# Compact terminal tables
+npx codepulse stats octocat
+npx codepulse streak octocat
+npx codepulse rank octocat
+
+# Stable JSON output for scripting
+npx codepulse stats octocat --json
+npx codepulse streak octocat --json
+npx codepulse rank octocat --json
+```
+
+### Run from a Local Clone
+```bash
+cd cli
+npm run build
+node dist/main.js stats octocat
+node dist/main.js streak octocat --api-url http://localhost:3000
+```
+
+### Options & Environment Variables
+
+| Option / Env Var | Default | Description |
+| :--- | :--- | :--- |
+| `--json` | `false` | Emit valid, stable JSON to `stdout` instead of a formatted table |
+| `-u, --api-url <url>` | `https://code-pulse-three.vercel.app` | Target CodePulse base URL (falls back to `CODEPULSE_API_URL` or `NEXT_PUBLIC_APP_URL`) |
+| `-t, --timeout <ms>` | `10000` | Request timeout in milliseconds |
+
+### Exit Codes
+- `0`: Developer profile fetched and rendered cleanly to `stdout`.
+- `1`: Unknown user (`404`), invalid username/options, network error, or timeout (clear diagnostic printed to `stderr`).
+
+### Publishing the npm Package
+```bash
+cd cli
+npm run build
+npm publish --access public
+```
 
 ---
 

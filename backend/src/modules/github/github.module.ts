@@ -4,6 +4,7 @@ import Redis from 'ioredis';
 import { AiModule } from '../ai/ai.module';
 import { MessagingModule } from '../messaging/messaging.module';
 import { GithubController } from './github.controller';
+import { GithubGraphqlService } from './github-graphql.service';
 import { GithubService } from './github.service';
 import { GithubWebhookController } from './github.webhook.controller';
 import { GithubWebhookService } from './github.webhook.service';
@@ -17,6 +18,7 @@ import { CustomThrottlerGuard } from '../../common/guards/custom-throttler.guard
   controllers: [GithubController, GithubWebhookController],
   providers: [
     GithubService,
+    GithubGraphqlService,
     GithubWebhookService,
     CircuitBreakerService,
     CommitVerifierService,

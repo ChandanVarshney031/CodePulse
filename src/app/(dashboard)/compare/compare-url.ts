@@ -1,9 +1,16 @@
 export const GITHUB_USERNAME_REGEX =
   /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
+export const MAX_COMPARE_DEVELOPERS = 4;
+
 export interface ParsedCompareParams {
   user1: string;
   user2: string;
+  invalidUsernames: string[];
+}
+
+export interface ParsedMultiCompareParams {
+  usernames: string[];
   invalidUsernames: string[];
 }
 
@@ -42,6 +49,37 @@ export function parseCompareQueryParams(
 }
 
 /**
+ * Parses up to 4 developers from ?user1=&user2=&user3=&user4= (with optional ?users=a,b,c,d fallback).
+ */
+export function parseMultiCompareQueryParams(
+  searchParams: Pick<URLSearchParams, "get">,
+): ParsedMultiCompareParams {
+  const pair = parseCompareQueryParams(searchParams);
+  const slot3 = (searchParams.get("user3") || "").trim();
+  const slot4 = (searchParams.get("user4") || "").trim();
+
+  let candidates: string[] = [];
+  if (pair.user1 || pair.user2 || slot3 || slot4) {
+    candidates = [pair.user1, pair.user2, slot3, slot4].filter(Boolean);
+  } else {
+    const csv = (searchParams.get("users") || "").trim();
+    if (csv) {
+      candidates = csv
+        .split(",")
+        .map((u) => u.trim())
+        .filter(Boolean)
+        .slice(0, MAX_COMPARE_DEVELOPERS);
+    }
+  }
+
+  const invalidUsernames = candidates.filter((u) => !isValidGithubUsername(u));
+  return {
+    usernames: candidates,
+    invalidUsernames,
+  };
+}
+
+/**
  * Builds the canonical ?user1=&user2= query string while preserving unrelated params
  * and cleaning legacy alias parameters.
  */
@@ -50,18 +88,28 @@ export function buildCompareUrlSearch(
   user1: string,
   user2: string,
 ): string {
+  return buildMultiCompareUrlSearch(currentSearch, [user1, user2]);
+}
+
+/**
+ * Builds a shareable query string supporting 2 to 4 developers (?user1=..&user4=..)
+ * while keeping ?user1=&user2= clean when only two developers are compared.
+ */
+export function buildMultiCompareUrlSearch(
+  currentSearch: string,
+  usernames: string[],
+): string {
   const params = new URLSearchParams(currentSearch);
-  for (const legacyKey of ["dev1", "dev2", "u1", "u2"]) {
+  for (const legacyKey of ["dev1", "dev2", "u1", "u2", "users"]) {
     params.delete(legacyKey);
   }
 
-  const u1 = user1.trim();
-  const u2 = user2.trim();
-  if (u1) params.set("user1", u1);
-  else params.delete("user1");
-
-  if (u2) params.set("user2", u2);
-  else params.delete("user2");
+  for (let i = 0; i < MAX_COMPARE_DEVELOPERS; i++) {
+    const key = `user${i + 1}`;
+    const value = (usernames[i] || "").trim();
+    if (value) params.set(key, value);
+    else params.delete(key);
+  }
 
   const query = params.toString();
   return query ? `?${query}` : "";
