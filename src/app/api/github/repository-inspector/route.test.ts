@@ -26,7 +26,19 @@ describe("repository inspector API", () => {
       if (url.pathname.endsWith("/readme")) return new Response(null, { status: 404 });
       if (url.pathname.endsWith("/CONTRIBUTING.md")) return new Response(null, { status: 404 });
       if (url.pathname.endsWith("/.github/workflows")) return Response.json([{ name: "test.yml" }]);
-      if (url.pathname.endsWith("/commits")) return Response.json([{ commit: { committer: { date: "2026-11-01T00:00:00Z" } } }]);
+      if (url.pathname.endsWith("/commits")) {
+        if (url.searchParams.has("since")) {
+          return Response.json([{}], {
+            headers: { link: '<https://api.github.com/repos/owner/project/commits?per_page=1&page=27>; rel="last"' },
+          });
+        }
+        return Response.json([{ commit: { committer: { date: "2026-11-01T00:00:00Z" } } }]);
+      }
+      if (url.pathname.endsWith("/contributors")) {
+        return Response.json([{}], {
+          headers: { link: '<https://api.github.com/repos/owner/project/contributors?per_page=1&anon=false&page=19>; rel="last"' },
+        });
+      }
       if (url.pathname.endsWith("/pulls")) return Response.json([{}], {
         headers: { link: '<https://api.github.com/repos/owner/project/pulls?state=open&per_page=1&page=4>; rel="last"' },
       });
@@ -49,9 +61,25 @@ describe("repository inspector API", () => {
     ]);
     expect(data.punchcard).toBeNull();
     expect(data.openPullRequests).toBe(4);
+    expect(data.contributorsCount).toBe(19);
+    expect(data.recentCommitsCount).toBe(27);
     expect(data.health).toEqual({
       hasReadme: false, hasLicense: true, openIssues: 2, closedIssues: 8,
       hasContributing: false, hasCi: true, lastCommitAt: "2026-11-01T00:00:00Z",
     });
+  });
+
+  it("returns 429 when GitHub rate limit is exceeded", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ message: "rate limit" }), {
+          status: 403,
+          headers: { "x-ratelimit-remaining": "0" },
+        }),
+      ),
+    );
+    const response = await GET(new Request("http://localhost/api/github/repository-inspector?repo=owner/project"));
+    expect(response.status).toBe(429);
   });
 });
