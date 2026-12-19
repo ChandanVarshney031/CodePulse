@@ -8,6 +8,7 @@ import {
   type DeveloperStatsInput,
 } from '../../../lib/persona-classifier';
 import { DeveloperPersonaCard } from '../../../components/cards/developer-persona-card';
+import { CompetitiveProgrammingCard } from '@/components/cards/competitive-programming-card';
 import { useCurrentUser } from '@/hooks/api/use-auth';
 
 export interface DeveloperProfileResponse {
@@ -184,6 +185,8 @@ export default function ProfilePage() {
           )}
 
           <DeveloperPersonaCard persona={persona} username={username} />
+
+          <CompetitiveProgrammingCard />
         </>
       )}
     </main>
