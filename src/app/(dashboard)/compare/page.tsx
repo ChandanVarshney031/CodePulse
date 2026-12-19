@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CompareShareCard } from "@/components/compare/compare-share-card";
 import { RadarExportModal } from "@/components/compare/radar-export-modal";
+import { PrivateContributionsNotice } from "@/components/compare/private-contributions-notice";
 import {
   buildCompareUrlSearch,
   buildMultiCompareUrlSearch,
@@ -58,6 +59,8 @@ interface DevData {
   habit: { title: string; iconName: string };
   globalRank: { title: string; percentile: number; color: string };
   frameworks: Record<string, number>;
+  calendarContributions?: number;
+  publicEventsCount?: number;
   topLanguages: { name: string; count: number }[];
   stats: DevStats;
 }
@@ -975,6 +978,8 @@ function CompareDashboard() {
                     ))}
                   </div>
                 )}
+
+                <PrivateContributionsNotice profiles={comparedDevs} />
 
                 {isTwoDevMode && dev1 && dev2 && (
                   <HeadToHeadCard

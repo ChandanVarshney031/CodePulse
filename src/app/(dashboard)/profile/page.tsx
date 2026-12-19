@@ -8,10 +8,13 @@ import {
   type DeveloperStatsInput,
 } from '../../../lib/persona-classifier';
 import { DeveloperPersonaCard } from '../../../components/cards/developer-persona-card';
+import { PrivateContributionsNotice } from '@/components/compare/private-contributions-notice';
 import { useCurrentUser } from '@/hooks/api/use-auth';
 
 export interface DeveloperProfileResponse {
   username?: string;
+  calendarContributions?: number;
+  publicEventsCount?: number;
   topLanguages?: Array<{ name: string; count?: number }>;
   stats?: {
     totalCommits?: number;
@@ -182,6 +185,21 @@ export default function ProfilePage() {
               </button>
             </div>
           )}
+
+          <PrivateContributionsNotice
+            profiles={
+              developerData
+                ? [
+                    {
+                      username: developerData.username || username,
+                      calendarContributions: developerData.calendarContributions,
+                      publicEventsCount: developerData.publicEventsCount,
+                      stats: developerData.stats,
+                    },
+                  ]
+                : []
+            }
+          />
 
           <DeveloperPersonaCard persona={persona} username={username} />
         </>

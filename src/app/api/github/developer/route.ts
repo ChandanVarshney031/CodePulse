@@ -7,8 +7,9 @@ import {
 } from './cache-policy';
 import { queuedSearchFetch } from './search-queue';
 import {
+  computeCalendarTotal,
   computeStreaksFromDays,
-  fetchGraphqlStreakFallback,
+  fetchGraphqlContributionDays,
   type StreakSource,
 } from './streak-fallback';
 import {
@@ -306,10 +307,12 @@ export async function GET(request: Request) {
     }
 
     let habit = { title: "Unknown", iconName: "HelpCircle" };
+    let publicEventsCount = 0;
     try {
       const eventsRes = await fetch(`https://api.github.com/users/${encodedUsername}/events/public?per_page=50`, fetchOptions);
       if (eventsRes.ok) {
         const events = (await eventsRes.json()) as GitHubEventItem[];
+        publicEventsCount = Array.isArray(events) ? events.length : 0;
         const timeZone = resolveDeveloperTimeZone(explicitTz, data.location);
         habit = detectCodingHabit(events, { timeZone });
       } else {
@@ -321,6 +324,7 @@ export async function GET(request: Request) {
 
     let currentStreak = 0;
     let peakStreak = 0;
+    let calendarContributions: number | undefined;
     let streakSource: StreakSource = 'none';
     try {
       const streakRes = await fetch(
@@ -333,6 +337,9 @@ export async function GET(request: Request) {
         const computed = computeStreaksFromDays(days);
         currentStreak = computed.currentStreak;
         peakStreak = computed.peakStreak;
+        if (days.length > 0) {
+          calendarContributions = computeCalendarTotal(days);
+        }
         streakSource = 'deno';
       }
     } catch (e) {
@@ -343,10 +350,12 @@ export async function GET(request: Request) {
       const fallbackToken = authHeader?.startsWith('Bearer ')
         ? authHeader.slice(7).trim()
         : process.env.GITHUB_TOKEN;
-      const gqlStreaks = await fetchGraphqlStreakFallback(username, fallbackToken);
-      if (gqlStreaks) {
+      const gqlDays = await fetchGraphqlContributionDays(username, fallbackToken);
+      if (gqlDays) {
+        const gqlStreaks = computeStreaksFromDays(gqlDays);
         currentStreak = gqlStreaks.currentStreak;
         peakStreak = gqlStreaks.peakStreak;
+        calendarContributions = computeCalendarTotal(gqlDays);
         streakSource = 'graphql';
       }
     }
@@ -393,6 +402,10 @@ export async function GET(request: Request) {
       frameworks: frameworksMap,
       topLanguages,
       streakSource,
+      publicEventsCount,
+      ...(typeof calendarContributions === 'number'
+        ? { calendarContributions }
+        : {}),
       statsEstimated: !hasAccurateSample,
       statsCalculating,
       ...(discussionsResult.discussions

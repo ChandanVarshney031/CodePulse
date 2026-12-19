@@ -388,4 +388,54 @@ describe("ComparePage URL query params, validation & Recent Comparisons (#7823)"
       ).toBeInTheDocument();
     });
   });
+
+  it("shows a dismissible private-contributions notice on ComparePage only when mismatch passes threshold", async () => {
+    searchParamsState.query = "user1=alice&user2=bob";
+    global.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("username=bob")) {
+        return new Response(
+          JSON.stringify({
+            ...bobPayload,
+            calendarContributions: 750,
+            publicEventsCount: 4,
+            stats: {
+              ...bobPayload.stats,
+              totalCommits: 30,
+              totalPRs: 2,
+              totalIssues: 1,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          ...alicePayload,
+          calendarContributions: 1200,
+          publicEventsCount: 40,
+        }),
+        { status: 200 },
+      );
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ComparePage />
+      </QueryClientProvider>,
+    );
+
+    const notice = await screen.findByTestId("private-contributions-notice");
+    expect(notice).toHaveTextContent("@bob");
+    expect(notice).toHaveTextContent("750");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Dismiss contribution visibility notice/i }),
+    );
+    expect(screen.queryByTestId("private-contributions-notice")).not.toBeInTheDocument();
+  });
 });
