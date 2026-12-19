@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CodePulse Profile Card — Options</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="header">
+        <h1>CodePulse GitHub Overlay</h1>
+        <p class="subtitle">
+          Display public CodePulse stats, rank, and coding streak on GitHub profile pages.
+        </p>
+      </header>
+
+      <section class="panel">
+        <label class="toggle-row" for="enabledToggle">
+          <div>
+            <span class="label-title">Enable GitHub Profile Card</span>
+            <span class="label-desc">
+              Show the CodePulse standing card on github.com user profile pages when a profile exists.
+            </span>
+          </div>
+          <input id="enabledToggle" type="checkbox" checked />
+        </label>
+
+        <div class="field">
+          <label class="label-title" for="apiBaseUrlInput">CodePulse URL</label>
+          <input
+            id="apiBaseUrlInput"
+            type="url"
+            placeholder="https://code-pulse-three.vercel.app"
+            spellcheck="false"
+          />
+          <p class="label-desc">
+            Default: <code>https://code-pulse-three.vercel.app</code> (set a custom URL for self-hosted deployments).
+          </p>
+        </div>
+
+        <div class="field">
+          <label class="label-title" for="cacheTtlMinutesInput">Cache Duration (minutes)</label>
+          <input
+            id="cacheTtlMinutesInput"
+            type="number"
+            min="0"
+            max="60"
+            step="1"
+            value="5"
+          />
+          <p class="label-desc">
+            Public stats are cached briefly in local browser storage to reduce repeat requests.
+          </p>
+        </div>
+
+        <div class="actions">
+          <button id="saveButton" type="button" class="btn btn-primary">
+            Save Settings
+          </button>
+          <button id="clearCacheButton" type="button" class="btn btn-secondary">
+            Clear Cached Profiles
+          </button>
+        </div>
+
+        <p id="statusMessage" class="status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="panel privacy-box">
+        <h2>Privacy Guarantee</h2>
+        <p>
+          This extension only reads the public GitHub username from the active profile URL and fetches public CodePulse metrics.
+          <strong>No GitHub tokens, cookies, authentication credentials, or personal browsing data are collected or sent.</strong>
+        </p>
+      </section>
+    </main>
+
+    <script src="options.js"></script>
+  </body>
+</html>
