@@ -1,60 +1,102 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
-/**
- * AES-256-GCM Envelope Encryption Sealer [CRYPTO-GUARD-02]
- * Generates a unique per-record data encryption key (DEK), seals the payload
- * with authenticated encryption, and wraps the DEK under the master KEK.
- */
-
 export interface SealedEnvelope {
-  wrappedDekHex: string;
-  dekIvHex: string;
-  dekTagHex: string;
-  ciphertextHex: string;
-  payloadIvHex: string;
-  payloadTagHex: string;
+  keyId: string;
+  algorithm: 'aes-256-gcm';
+  iv: string;
+  authTag: string;
+  ciphertext: string;
+  wrappedDek: string;
+  dekIv: string;
+  dekAuthTag: string;
 }
 
 export class AesGcmEnvelopeSealService {
-  public seal(plaintext: string, kek: Buffer): SealedEnvelope {
-    if (kek.length !== 32) {
-      throw new Error('KEK must be 32 bytes for AES-256-GCM');
-    }
-    const dek = randomBytes(32);
-    const payloadIv = randomBytes(12);
-    const payloadCipher = createCipheriv('aes-256-gcm', dek, payloadIv);
-    const ciphertext = Buffer.concat([payloadCipher.update(plaintext, 'utf8'), payloadCipher.final()]);
-    const payloadTag = payloadCipher.getAuthTag();
+  private static readonly ALGORITHM = 'aes-256-gcm' as const;
+  private static readonly KEY_BYTES = 32;
+  private static readonly IV_BYTES = 12;
 
-    const dekIv = randomBytes(12);
-    const dekCipher = createCipheriv('aes-256-gcm', kek, dekIv);
-    const wrappedDek = Buffer.concat([dekCipher.update(dek), dekCipher.final()]);
-    const dekTag = dekCipher.getAuthTag();
+  public seal(
+    plaintext: string | Buffer,
+    kek: Buffer,
+    keyId: string,
+    aad?: string | Buffer,
+  ): SealedEnvelope {
+    this.assertValidKek(kek);
+    if (!keyId) {
+      throw new Error('keyId must not be empty');
+    }
+
+    const dek = randomBytes(AesGcmEnvelopeSealService.KEY_BYTES);
+    const dataIv = randomBytes(AesGcmEnvelopeSealService.IV_BYTES);
+    const dataCipher = createCipheriv(AesGcmEnvelopeSealService.ALGORITHM, dek, dataIv);
+    if (aad !== undefined) {
+      dataCipher.setAAD(typeof aad === 'string' ? Buffer.from(aad, 'utf8') : aad);
+    }
+    const payload = typeof plaintext === 'string' ? Buffer.from(plaintext, 'utf8') : plaintext;
+    const ciphertext = Buffer.concat([dataCipher.update(payload), dataCipher.final()]);
+    const authTag = dataCipher.getAuthTag();
+
+    const dekIv = randomBytes(AesGcmEnvelopeSealService.IV_BYTES);
+    const kekCipher = createCipheriv(AesGcmEnvelopeSealService.ALGORITHM, kek, dekIv);
+    kekCipher.setAAD(Buffer.from(keyId, 'utf8'));
+    const wrappedDek = Buffer.concat([kekCipher.update(dek), kekCipher.final()]);
+    const dekAuthTag = kekCipher.getAuthTag();
+
+    dek.fill(0);
 
     return {
-      wrappedDekHex: wrappedDek.toString('hex'),
-      dekIvHex: dekIv.toString('hex'),
-      dekTagHex: dekTag.toString('hex'),
-      ciphertextHex: ciphertext.toString('hex'),
-      payloadIvHex: payloadIv.toString('hex'),
-      payloadTagHex: payloadTag.toString('hex'),
+      keyId,
+      algorithm: AesGcmEnvelopeSealService.ALGORITHM,
+      iv: dataIv.toString('base64'),
+      authTag: authTag.toString('base64'),
+      ciphertext: ciphertext.toString('base64'),
+      wrappedDek: wrappedDek.toString('base64'),
+      dekIv: dekIv.toString('base64'),
+      dekAuthTag: dekAuthTag.toString('base64'),
     };
   }
 
-  public unseal(envelope: SealedEnvelope, kek: Buffer): string {
-    const dekDecipher = createDecipheriv('aes-256-gcm', kek, Buffer.from(envelope.dekIvHex, 'hex'));
-    dekDecipher.setAuthTag(Buffer.from(envelope.dekTagHex, 'hex'));
+  public unseal(envelope: SealedEnvelope, kek: Buffer, aad?: string | Buffer): Buffer {
+    this.assertValidKek(kek);
+    if (envelope.algorithm !== AesGcmEnvelopeSealService.ALGORITHM) {
+      throw new Error(`Unsupported algorithm: ${String(envelope.algorithm)}`);
+    }
+
+    const kekDecipher = createDecipheriv(
+      AesGcmEnvelopeSealService.ALGORITHM,
+      kek,
+      Buffer.from(envelope.dekIv, 'base64'),
+    );
+    kekDecipher.setAAD(Buffer.from(envelope.keyId, 'utf8'));
+    kekDecipher.setAuthTag(Buffer.from(envelope.dekAuthTag, 'base64'));
     const dek = Buffer.concat([
-      dekDecipher.update(Buffer.from(envelope.wrappedDekHex, 'hex')),
-      dekDecipher.final(),
+      kekDecipher.update(Buffer.from(envelope.wrappedDek, 'base64')),
+      kekDecipher.final(),
     ]);
 
-    const payloadDecipher = createDecipheriv('aes-256-gcm', dek, Buffer.from(envelope.payloadIvHex, 'hex'));
-    payloadDecipher.setAuthTag(Buffer.from(envelope.payloadTagHex, 'hex'));
-    const plaintext = Buffer.concat([
-      payloadDecipher.update(Buffer.from(envelope.ciphertextHex, 'hex')),
-      payloadDecipher.final(),
-    ]);
-    return plaintext.toString('utf8');
+    try {
+      const dataDecipher = createDecipheriv(
+        AesGcmEnvelopeSealService.ALGORITHM,
+        dek,
+        Buffer.from(envelope.iv, 'base64'),
+      );
+      if (aad !== undefined) {
+        dataDecipher.setAAD(typeof aad === 'string' ? Buffer.from(aad, 'utf8') : aad);
+      }
+      dataDecipher.setAuthTag(Buffer.from(envelope.authTag, 'base64'));
+      return Buffer.concat([
+        dataDecipher.update(Buffer.from(envelope.ciphertext, 'base64')),
+        dataDecipher.final(),
+      ]);
+    } finally {
+      dek.fill(0);
+    }
+  }
+
+  private assertValidKek(kek: Buffer): void {
+    if (!Buffer.isBuffer(kek) || kek.length !== AesGcmEnvelopeSealService.KEY_BYTES) {
+      throw new RangeError('KEK must be a 32-byte Buffer for AES-256-GCM');
+    }
   }
 }

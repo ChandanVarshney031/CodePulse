@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useCallback, useState, useMemo } from "react";
+import { useEffect, useCallback, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   type LucideIcon,
@@ -40,6 +40,11 @@ import {
 } from "@/components/ui/command";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { NAV_ITEMS } from "@/lib/constants";
+import {
+  KEYBOARD_SHORTCUT_GROUPS,
+  isTypingTarget,
+  type AppShortcutItem,
+} from "@/lib/shortcuts";
 import { useCurrentUser } from "@/hooks/api/use-auth";
 import { mockRepositories } from "@/lib/mock-data";
 import { formatNumber, cn } from "@/lib/utils";
@@ -194,6 +199,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const { data: currentUser } = useCurrentUser();
   const [mode, setMode] = useState<"main" | "battle" | "shortcuts">("main");
   const [searchQuery, setSearchQuery] = useState("");
+  const commandContainerRef = useRef<HTMLDivElement>(null);
+  const previousFocusedRef = useRef<HTMLElement | null>(null);
+  const openedDirectlyToShortcutsRef = useRef(false);
+  const wasOpenRef = useRef(open);
 
   const cleanQuery = useMemo(() => {
     return searchQuery.trim().replace(/^@/, "");
@@ -208,16 +217,40 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     return mockRepositories;
   }, [currentUser]);
 
+  // Capture and restore focus when the dialog opens and closes
+  useEffect(() => {
+    if (open && !wasOpenRef.current && !previousFocusedRef.current) {
+      previousFocusedRef.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+    } else if (!open && wasOpenRef.current) {
+      const target = previousFocusedRef.current;
+      previousFocusedRef.current = null;
+      if (target && target.isConnected) {
+        queueMicrotask(() => target.focus());
+      }
+    }
+    wasOpenRef.current = open;
+  }, [open]);
+
   // Reset internal state when dialog closes
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
+      if (nextOpen && !open && !previousFocusedRef.current) {
+        previousFocusedRef.current =
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null;
+      }
       if (!nextOpen) {
         setMode("main");
         setSearchQuery("");
+        openedDirectlyToShortcutsRef.current = false;
       }
       onOpenChange(nextOpen);
     },
-    [onOpenChange]
+    [open, onOpenChange]
   );
 
   // Global Keyboard Shortcuts (Cmd+K, Cmd+B, and ?)
@@ -229,34 +262,87 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         if (open) {
           handleOpenChange(false);
         } else {
+          openedDirectlyToShortcutsRef.current = false;
           setMode("main");
           setSearchQuery("");
-          onOpenChange(true);
+          handleOpenChange(true);
         }
+        return;
       }
 
       // Open directly into Quick Battle mode on Cmd+B / Ctrl+B
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
         e.preventDefault();
+        openedDirectlyToShortcutsRef.current = false;
         setMode("battle");
         setSearchQuery("");
-        onOpenChange(true);
+        handleOpenChange(true);
+        return;
       }
 
-      // Open Keyboard Shortcuts on '?' when not in an active input
+      // Trap Tab focus inside the open dialog (including sibling close controls)
+      if (e.key === "Tab" && open && commandContainerRef.current) {
+        const dialogRoot =
+          (commandContainerRef.current.closest(
+            '[role="dialog"]',
+          ) as HTMLElement | null) ?? commandContainerRef.current;
+        const focusables = Array.from(
+          dialogRoot.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter(
+          (el) =>
+            !el.hasAttribute("disabled") &&
+            el.getAttribute("aria-hidden") !== "true",
+        );
+
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+
+        if (e.shiftKey) {
+          if (active === first || !dialogRoot.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !dialogRoot.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+
+      // Open Keyboard Shortcuts on '?' outside inputs/text fields and other modals
       if (
-        e.key === "?" &&
-        !["input", "textarea"].includes(
-          (e.target as HTMLElement)?.tagName?.toLowerCase()
-        )
+        (e.key === "?" || (e.code === "Slash" && e.shiftKey)) &&
+        !e.repeat &&
+        !e.isComposing &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !isTypingTarget(e.target)
       ) {
+        const openModal = document.querySelector('[aria-modal="true"]');
+        const isDifferentModalOpen =
+          Boolean(openModal) &&
+          !(
+            open &&
+            commandContainerRef.current &&
+            openModal?.contains(commandContainerRef.current)
+          );
+        if (isDifferentModalOpen) {
+          return;
+        }
         e.preventDefault();
+        e.stopPropagation();
+        openedDirectlyToShortcutsRef.current = true;
         setMode("shortcuts");
         setSearchQuery("");
-        onOpenChange(true);
+        handleOpenChange(true);
       }
     },
-    [open, onOpenChange, handleOpenChange]
+    [open, handleOpenChange]
   );
 
   useEffect(() => {
@@ -290,14 +376,38 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     );
   };
 
-  // Intercept Escape key when in "battle" or "shortcuts" mode to return to "main"
+  // Handle Escape mode transitions inside the palette / shortcuts dialog
   const handleDialogKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape" && (mode === "battle" || mode === "shortcuts")) {
-      e.preventDefault();
-      e.stopPropagation();
-      setMode("main");
-      setSearchQuery("");
+    if (e.key === "Escape") {
+      if (mode === "shortcuts" && openedDirectlyToShortcutsRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleOpenChange(false);
+        return;
+      }
+      if (mode === "battle" || mode === "shortcuts") {
+        e.preventDefault();
+        e.stopPropagation();
+        setMode("main");
+        setSearchQuery("");
+        return;
+      }
     }
+  };
+
+  const handleShortcutSelect = (item: AppShortcutItem) => {
+    if (item.href) {
+      handleSelect(item.href);
+      return;
+    }
+    if (item.paletteMode) {
+      openedDirectlyToShortcutsRef.current = false;
+      setMode(item.paletteMode);
+      setSearchQuery("");
+      handleOpenChange(true);
+      return;
+    }
+    handleOpenChange(false);
   };
 
   return (
@@ -321,6 +431,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       className="glass-strong max-w-[580px] rounded-2xl! border border-white/[0.08] bg-[#0d1117]/95! shadow-2xl shadow-purple-500/5"
     >
       <Command
+        ref={commandContainerRef}
         className="bg-transparent!"
         onKeyDown={handleDialogKeyDown}
       >
@@ -397,72 +508,34 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           {/* ======================================================== */}
           {mode === "shortcuts" && (
             <div className="p-2 space-y-3" data-testid="shortcuts-dialog-content">
-              <CommandGroup heading="Global Shortcuts">
-                <CommandItem
-                  onSelect={() => {
-                    setMode("main");
-                    onOpenChange(true);
-                  }}
-                  className="flex items-center justify-between rounded-xl p-2.5 cursor-pointer"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Search className="h-4 w-4 text-purple-400" />
-                    <span>Open Command Palette</span>
-                  </div>
-                  <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/10 font-mono text-[10px]">
-                    ⌘K / Ctrl+K
-                  </kbd>
-                </CommandItem>
-                <CommandItem
-                  onSelect={() => {
-                    setMode("battle");
-                    onOpenChange(true);
-                  }}
-                  className="flex items-center justify-between rounded-xl p-2.5 cursor-pointer"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Swords className="h-4 w-4 text-rose-400" />
-                    <span>Start Quick Battle Mode</span>
-                  </div>
-                  <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/10 font-mono text-[10px]">
-                    ⌘B / Ctrl+B
-                  </kbd>
-                </CommandItem>
-                <CommandItem
-                  onSelect={() => setMode("shortcuts")}
-                  className="flex items-center justify-between rounded-xl p-2.5 cursor-pointer"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Keyboard className="h-4 w-4 text-indigo-400" />
-                    <span>Show Keyboard Shortcuts Dialog</span>
-                  </div>
-                  <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/10 font-mono text-[10px]">
-                    ?
-                  </kbd>
-                </CommandItem>
-              </CommandGroup>
-
-              <CommandGroup heading="Global Navigation (G then Key)">
-                {[
-                  { label: "Dashboard", href: "/dashboard", key: "G D" },
-                  { label: "Battles Arena", href: "/battles", key: "G B" },
-                  { label: "Repositories", href: "/repositories", key: "G R" },
-                  { label: "Leaderboards", href: "/leaderboard", key: "G L" },
-                  { label: "Settings", href: "/settings", key: "G S" },
-                  { label: "Challenges", href: "/challenges", key: "G C" },
-                ].map((item) => (
-                  <CommandItem
-                    key={item.href}
-                    onSelect={() => handleSelect(item.href)}
-                    className="flex items-center justify-between rounded-xl p-2.5 cursor-pointer"
-                  >
-                    <span>{item.label}</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-[10px] text-muted-foreground">
-                      {item.key}
-                    </kbd>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
+              {KEYBOARD_SHORTCUT_GROUPS.map((group) => (
+                <CommandGroup key={group.area} heading={group.area}>
+                  {group.shortcuts.map((item) => {
+                    const IconComponent =
+                      item.paletteMode === "battle"
+                        ? Swords
+                        : item.paletteMode === "shortcuts"
+                        ? Keyboard
+                        : Search;
+                    return (
+                      <CommandItem
+                        key={item.id}
+                        value={`${group.area} ${item.description} ${item.keyLabel}`}
+                        onSelect={() => handleShortcutSelect(item)}
+                        className="flex items-center justify-between rounded-xl p-2.5 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <IconComponent className="h-4 w-4 text-purple-400" />
+                          <span>{item.description}</span>
+                        </div>
+                        <kbd className="px-2 py-0.5 rounded bg-white/10 border border-white/10 font-mono text-[10px] text-muted-foreground">
+                          {item.keyLabel}
+                        </kbd>
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              ))}
             </div>
           )}
 
@@ -620,6 +693,29 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 
               {/* Quick Actions */}
               <CommandGroup heading="Quick Actions">
+                <CommandItem
+                  key="keyboard-shortcuts-entry"
+                  value="Keyboard Shortcuts help keybindings ?"
+                  onSelect={() => {
+                    openedDirectlyToShortcutsRef.current = false;
+                    setMode("shortcuts");
+                    setSearchQuery("");
+                  }}
+                  className="gap-3 rounded-lg px-3 py-2.5 data-selected:bg-white/[0.06] cursor-pointer"
+                >
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                    <Keyboard className="h-4 w-4" />
+                  </div>
+                  <div className="flex flex-1 flex-col">
+                    <span className="text-sm font-medium">
+                      Keyboard Shortcuts
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      View all keyboard shortcuts grouped by area
+                    </span>
+                  </div>
+                  <CommandShortcut>?</CommandShortcut>
+                </CommandItem>
                 {QUICK_ACTIONS.map((action) => {
                   const IconComponent =
                     CMD_ICON_MAP[action.icon] ?? Zap;
@@ -689,7 +785,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               <CommandSeparator className="bg-white/[0.06]" />
 
               {/* Search Suggestions */}
-              <CommandGroup heading="Shortcuts">
+              <CommandGroup heading="Quick Links">
                 {SEARCH_SUGGESTIONS.map((item) => {
                   const IconComponent = CMD_ICON_MAP[item.icon] ?? Search;
                   return (

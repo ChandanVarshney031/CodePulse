@@ -71,8 +71,13 @@ describe("TournamentBracket", () => {
   });
 
   it("displays LIVE badge for live matches", () => {
-    render(<TournamentBracket />);
+    render(<TournamentBracket tournamentId="custom-tourney-42" />);
 
+    expect(screen.getByTestId("tournament-bracket-view")).toHaveAttribute(
+      "data-tournament-id",
+      "custom-tourney-42"
+    );
+    expect(screen.getByText("#custom-tourney-42")).toBeInTheDocument();
     expect(screen.getByTestId("match-live-badge-ub-m7")).toBeInTheDocument();
     expect(screen.getByTestId("match-live-badge-ub-m7")).toHaveTextContent("LIVE");
   });

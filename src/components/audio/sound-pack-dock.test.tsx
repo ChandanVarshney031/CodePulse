@@ -37,9 +37,11 @@ describe("SoundPackDock", () => {
     render(<SoundPackDock initialPack="retro-8bit" onPackChange={onPackChangeMock} />);
 
     const samplePassBtn = screen.getByTestId("sample-passed-retro-8bit");
+    expect(samplePassBtn).toHaveAttribute("data-playing", "false");
     fireEvent.click(samplePassBtn);
 
-    // Clicking sample does not switch active pack unnecessarily
+    // Clicking sample highlights playingSample without switching active pack
+    expect(samplePassBtn).toHaveAttribute("data-playing", "true");
     expect(screen.getByTestId("active-badge-retro-8bit")).toBeInTheDocument();
   });
 
