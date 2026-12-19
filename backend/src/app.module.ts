@@ -13,6 +13,7 @@ import { ChallengesModule } from './modules/challenges/challenges.module';
 import { XpModule } from './modules/xp/xp.module';
 import { LevelsModule } from './modules/levels/levels.module';
 import { BadgesModule } from './modules/badges/badges.module';
+import { CertificatesModule } from './modules/certificates/certificates.module';
 import { BattlesModule } from './modules/battles/battles.module';
 import { LeaderboardsModule } from './modules/leaderboards/leaderboards.module';
 import { FriendsModule } from './modules/friends/friends.module';
@@ -133,6 +134,7 @@ import { VaultModule } from './common/vault/vault.module';
     XpModule,
     LevelsModule,
     BadgesModule,
+    CertificatesModule,
     BattlesModule,
     LeaderboardsModule,
     FriendsModule,
