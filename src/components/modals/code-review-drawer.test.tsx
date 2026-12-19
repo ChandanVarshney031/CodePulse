@@ -261,4 +261,16 @@ describe("CodeReviewDrawer - Strict Focus Trap & Engineering Requirements", () =
     vi.advanceTimersByTime(400);
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("renders unresolvedCount badge in header", () => {
+    render(
+      <CodeReviewDrawer
+        isOpen
+        onClose={onClose}
+        reviewData={mockReviewData}
+      />
+    );
+
+    expect(screen.getByTestId("unresolved-count-badge")).toHaveTextContent("2 Unresolved");
+  });
 });

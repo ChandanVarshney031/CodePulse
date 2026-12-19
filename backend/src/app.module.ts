@@ -13,6 +13,7 @@ import { ChallengesModule } from './modules/challenges/challenges.module';
 import { XpModule } from './modules/xp/xp.module';
 import { LevelsModule } from './modules/levels/levels.module';
 import { BadgesModule } from './modules/badges/badges.module';
+import { CertificatesModule } from './modules/certificates/certificates.module';
 import { BattlesModule } from './modules/battles/battles.module';
 import { LeaderboardsModule } from './modules/leaderboards/leaderboards.module';
 import { FriendsModule } from './modules/friends/friends.module';
@@ -38,6 +39,7 @@ import { EsportsModule } from './modules/esports/esports.module';
 import { CryptoModule } from './modules/crypto/crypto.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { GraphqlGatewayModule } from './modules/graphql/graphql.module';
+import { BookmarksModule } from './modules/bookmarks/bookmarks.module';
 import { McpModule } from './modules/mcp/mcp.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { CollabModule } from './modules/collab/collab.module';
@@ -74,6 +76,9 @@ import { SystemMetricsService } from './common/services/system-metrics.service';
 import { LoadShedderMiddleware } from './common/middleware/load-shedder.middleware';
 import { CsrfMiddleware } from './common/middleware/csrf.middleware';
 import { CommonModule } from './common/common.module';
+import { RedisStreamsModule } from './common/redis/redis-streams.module';
+import { EventsModule as CommonEventsModule } from './common/events/events.module';
+import { ClocksModule } from './common/clocks/clocks.module';
 import { VaultModule } from './common/vault/vault.module';
 
 @Module({
@@ -133,6 +138,7 @@ import { VaultModule } from './common/vault/vault.module';
     XpModule,
     LevelsModule,
     BadgesModule,
+    CertificatesModule,
     BattlesModule,
     LeaderboardsModule,
     FriendsModule,
@@ -159,6 +165,9 @@ import { VaultModule } from './common/vault/vault.module';
     IdentityModule,
     GuardsModule,
     CommonModule,
+    RedisStreamsModule,
+    CommonEventsModule,
+    ClocksModule,
     VaultModule,
     GraphqlGatewayModule,
     McpModule,
@@ -170,6 +179,7 @@ import { VaultModule } from './common/vault/vault.module';
     GamificationModule,
     AudioModule,
     AiModule,
+    BookmarksModule,
     TournamentsModule,
     OpsModule,
     MessagingModule,

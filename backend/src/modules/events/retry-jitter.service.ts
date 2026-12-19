@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 
 export type CircuitBreakerState = 'CLOSED' | 'OPEN' | 'HALF_OPEN';
 
@@ -32,7 +32,7 @@ export class RetryJitterService {
   private readonly cooldownPeriodMs: number;
   private readonly halfOpenMaxTrials: number;
 
-  constructor(options?: CircuitBreakerOptions) {
+  constructor(@Optional() options?: CircuitBreakerOptions) {
     this.failureThreshold = options?.failureThreshold ?? 5;
     this.cooldownPeriodMs = options?.cooldownPeriodMs ?? 5000;
     this.halfOpenMaxTrials = options?.halfOpenMaxTrials ?? 3;

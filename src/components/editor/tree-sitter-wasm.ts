@@ -104,9 +104,12 @@ export function detectLanguageFromFilename(filename: string): LanguageGrammarSpe
   return found ?? SUPPORTED_TREE_SITTER_LANGUAGES[0];
 }
 
-export function extractSyntaxErrorNodes(source: string): TreeSitterSyntaxErrorNode[] {
+const SYNTAX_ERROR_MARKER_RE = /\b(?:TODO_SYNTAX_ERR|@@SYNTAX_ERROR@@|\?\?\?=)\b/;
+const FN_DECL_RE = /(?:export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_]+)|def\s+([A-Za-z0-9_]+)|fn\s+([A-Za-z0-9_]+)/;
+const CLS_DECL_RE = /(?:export\s+)?(?:class|struct|interface|enum)\s+([A-Za-z0-9_]+)/;
+
+function extractSyntaxErrorNodesFromLines(lines: string[]): TreeSitterSyntaxErrorNode[] {
   const errors: TreeSitterSyntaxErrorNode[] = [];
-  const lines = source.split('\n');
 
   let braceBalance = 0;
   let parenBalance = 0;
@@ -115,22 +118,23 @@ export function extractSyntaxErrorNodes(source: string): TreeSitterSyntaxErrorNo
   for (let i = 0; i < lines.length; i++) {
     const lineText = lines[i];
     const lineNum = i + 1;
+    const len = lineText.length;
 
-    for (let c = 0; c < lineText.length; c++) {
-      const ch = lineText[c];
-      if (ch === '{') braceBalance++;
-      else if (ch === '}') braceBalance--;
-      else if (ch === '(') parenBalance++;
-      else if (ch === ')') parenBalance--;
-      else if (ch === '[') bracketBalance++;
-      else if (ch === ']') bracketBalance--;
+    for (let c = 0; c < len; c++) {
+      const code = lineText.charCodeAt(c);
+      if (code === 123) braceBalance++;
+      else if (code === 125) braceBalance--;
+      else if (code === 40) parenBalance++;
+      else if (code === 41) parenBalance--;
+      else if (code === 91) bracketBalance++;
+      else if (code === 93) bracketBalance--;
 
       if (braceBalance < 0 || parenBalance < 0 || bracketBalance < 0) {
         errors.push({
           line: lineNum,
           column: c + 1,
-          endColumn: Math.max(c + 2, lineText.length + 1),
-          message: `Unmatched closing delimiter "${ch}"`,
+          endColumn: Math.max(c + 2, len + 1),
+          message: `Unmatched closing delimiter "${lineText[c]}"`,
           snippet: lineText.trim(),
         });
         braceBalance = Math.max(0, braceBalance);
@@ -139,11 +143,11 @@ export function extractSyntaxErrorNodes(source: string): TreeSitterSyntaxErrorNo
       }
     }
 
-    if (/\b(?:TODO_SYNTAX_ERR|@@SYNTAX_ERROR@@|\?\?\?=)\b/.test(lineText)) {
+    if (len >= 4 && SYNTAX_ERROR_MARKER_RE.test(lineText)) {
       errors.push({
         line: lineNum,
         column: 1,
-        endColumn: Math.max(2, lineText.length + 1),
+        endColumn: Math.max(2, len + 1),
         message: 'Unexpected token / syntax error in AST node',
         snippet: lineText.trim(),
       });
@@ -165,16 +169,18 @@ export function extractSyntaxErrorNodes(source: string): TreeSitterSyntaxErrorNo
   return errors;
 }
 
-export function extractAstSymbols(source: string): TreeSitterSymbolNode[] {
-  const lines = source.split('\n');
+export function extractSyntaxErrorNodes(source: string): TreeSitterSyntaxErrorNode[] {
+  return extractSyntaxErrorNodesFromLines(source.split('\n'));
+}
+
+function extractAstSymbolsFromLines(lines: string[]): TreeSitterSymbolNode[] {
   const symbols: TreeSitterSymbolNode[] = [];
   const activeScopes: string[] = ['file'];
 
-  lines.forEach((line, idx) => {
+  for (let idx = 0; idx < lines.length; idx++) {
+    const line = lines[idx];
     const lineNum = idx + 1;
-    const fnMatch = line.match(/(?:export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_]+)|def\s+([A-Za-z0-9_]+)|fn\s+([A-Za-z0-9_]+)/);
-    const clsMatch = line.match(/(?:export\s+)?(?:class|struct|interface|enum)\s+([A-Za-z0-9_]+)/);
-
+    const clsMatch = CLS_DECL_RE.exec(line);
     if (clsMatch) {
       const name = clsMatch[1];
       symbols.push({
@@ -184,7 +190,11 @@ export function extractAstSymbols(source: string): TreeSitterSymbolNode[] {
         endLine: lines.length,
         scopePath: [...activeScopes, name],
       });
-    } else if (fnMatch) {
+      continue;
+    }
+
+    const fnMatch = FN_DECL_RE.exec(line);
+    if (fnMatch) {
       const name = fnMatch[1] || fnMatch[2] || fnMatch[3];
       symbols.push({
         name,
@@ -194,16 +204,26 @@ export function extractAstSymbols(source: string): TreeSitterSymbolNode[] {
         scopePath: [...activeScopes, name],
       });
     }
-  });
+  }
 
   return symbols;
+}
+
+export function extractAstSymbols(source: string): TreeSitterSymbolNode[] {
+  return extractAstSymbolsFromLines(source.split('\n'));
 }
 
 export class TreeSitterWasmEngine {
   private readonly loadedLanguages = new Set<string>();
   private readonly documentTrees = new Map<
     string,
-    { languageId: string; source: string; version: number }
+    {
+      languageId: string;
+      source: string;
+      version: number;
+      symbols: TreeSitterSymbolNode[];
+      errors: TreeSitterSyntaxErrorNode[];
+    }
   >();
 
   constructor(
@@ -273,13 +293,13 @@ export class TreeSitterWasmEngine {
     newSource: string;
     edit?: { startIndex: number; oldEndIndex: number; newEndIndex: number };
   }): Promise<IncrementalParseResult> {
-    const t0 = typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now()
-      : Date.now();
-
     if (!this.loadedLanguages.has(params.languageId)) {
       await this.loadLanguageGrammar(params.languageId);
     }
+
+    const t0 = typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
 
     const prev = this.documentTrees.get(params.uri);
     const nextVersion = (prev?.version ?? 0) + 1;
@@ -292,13 +312,23 @@ export class TreeSitterWasmEngine {
       reconciledSource = `${before}${after}`;
     }
 
-    const symbols = extractAstSymbols(reconciledSource);
-    const errors = extractSyntaxErrorNodes(reconciledSource);
+    let symbols: TreeSitterSymbolNode[];
+    let errors: TreeSitterSyntaxErrorNode[];
+    if (prev && prev.languageId === params.languageId && prev.source === reconciledSource) {
+      symbols = prev.symbols;
+      errors = prev.errors;
+    } else {
+      const lines = reconciledSource.split('\n');
+      symbols = extractAstSymbolsFromLines(lines);
+      errors = extractSyntaxErrorNodesFromLines(lines);
+    }
 
     this.documentTrees.set(params.uri, {
       languageId: params.languageId,
       source: reconciledSource,
       version: nextVersion,
+      symbols,
+      errors,
     });
 
     const t1 = typeof performance !== 'undefined' && typeof performance.now === 'function'

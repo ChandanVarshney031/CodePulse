@@ -41,4 +41,16 @@ describe("LiveHypeMeter", () => {
 
     expect(clearTimeoutSpy).toHaveBeenCalled();
   });
+
+  it("increments hypeIndex and activates storm at >= 90 on reaction bursts", () => {
+    render(<LiveHypeMeter battleId="battle-storm-1" initialHypeIndex={80} />);
+
+    const root = screen.getByTestId("live-hype-meter");
+    expect(root).toHaveAttribute("data-battle-id", "battle-storm-1");
+    expect(root).toHaveAttribute("data-storm-active", "false");
+
+    fireEvent.click(screen.getByTitle("React 🔥"));
+    expect(screen.getByText("90")).toBeInTheDocument();
+    expect(root).toHaveAttribute("data-storm-active", "true");
+  });
 });

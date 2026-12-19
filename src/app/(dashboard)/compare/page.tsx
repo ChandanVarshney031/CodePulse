@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef, Suspense, type ComponentType } from "react";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
@@ -19,6 +20,11 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CompareShareCard } from "@/components/compare/compare-share-card";
 import { RadarExportModal } from "@/components/compare/radar-export-modal";
+import {
+  buildCompareUrlSearch,
+  isValidGithubUsername,
+  parseCompareQueryParams,
+} from "./compare-url";
 
 // Types
 interface DevStats {
@@ -161,7 +167,14 @@ function ProfileCard({ dev, isWinner }: { dev: DevData; isWinner: boolean }) {
       <div className="flex flex-col items-center text-center">
         <div className="relative mb-4">
           <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-black/10 dark:border-[rgba(255,255,255,0.12)]">
-            <img alt={dev.name} className="w-full h-full object-cover" src={dev.avatar} />
+            <Image
+              alt={dev.name || dev.username}
+              className="w-full h-full object-cover"
+              src={dev.avatar}
+              width={80}
+              height={80}
+              unoptimized
+            />
           </div>
           {isWinner && (
             <motion.div
@@ -296,10 +309,9 @@ function CompareDashboard() {
   const searchParams = useSearchParams();
   useRouter();
 
-  const initialQ1 =
-    searchParams.get("user1") || searchParams.get("dev1") || searchParams.get("u1") || "";
-  const initialQ2 =
-    searchParams.get("user2") || searchParams.get("dev2") || searchParams.get("u2") || "";
+  const parsedInitial = parseCompareQueryParams(searchParams);
+  const initialQ1 = parsedInitial.user1;
+  const initialQ2 = parsedInitial.user2;
 
   const [search1Input, setSearch1Input] = useState<string | null>(null);
   const [search2, setSearch2] = useState(initialQ2);
@@ -324,7 +336,7 @@ function CompareDashboard() {
   const [showTokenInput, setShowTokenInput] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isRadarExportOpen, setIsRadarExportOpen] = useState(false);
-  const autoComparedKeyRef = useRef<string | null>(null);
+  const lastSearchParamsRef = useRef<string | null>(null);
 
   const search1 =
     search1Input ?? (initialQ1 || (!dev1 ? currentUser?.username ?? "" : ""));
@@ -361,70 +373,111 @@ function CompareDashboard() {
     });
   };
 
-  const fetchDevData = useCallback(async (username: string, forceRefresh = false): Promise<DevData | null> => {
-    if (!username) return null;
-    try {
-      const fetchUrl = `/api/github/developer?username=${username}${forceRefresh ? '&force=true' : ''}`;
-      const headers: Record<string, string> = {};
-      if (githubToken) {
-        headers['Authorization'] = `Bearer ${githubToken}`;
+  const fetchDevData = useCallback(
+    async (
+      username: string,
+      forceRefresh = false,
+    ): Promise<{ data: DevData | null; status?: number }> => {
+      if (!username) return { data: null };
+      try {
+        const fetchUrl = `/api/github/developer?username=${encodeURIComponent(username)}${forceRefresh ? "&force=true" : ""}`;
+        const headers: Record<string, string> = {};
+        if (githubToken) {
+          headers["Authorization"] = `Bearer ${githubToken}`;
+        }
+        const res = await fetch(fetchUrl, { headers });
+        if (!res.ok) return { data: null, status: res.status };
+        const data = await res.json();
+        return { data, status: res.status };
+      } catch (e) {
+        console.error(e);
+        return { data: null };
       }
-      const res = await fetch(fetchUrl, { headers });
-      if (!res.ok) throw new Error("Not found");
-      const data = await res.json();
-      return data;
-    } catch (e) {
-      console.error(e);
-      return null;
-    }
-  }, [githubToken]);
+    },
+    [githubToken],
+  );
+
+  const syncCompareUrl = useCallback(
+    (u1: string, u2: string) => {
+      const nextSearch = buildCompareUrlSearch(searchParams.toString(), u1, u2);
+      const nextUrl = nextSearch || window.location.pathname;
+      window.history.replaceState(null, "", nextUrl);
+    },
+    [searchParams],
+  );
 
   const handleCompare = useCallback(async (u1: string, u2: string, forceRefresh = false) => {
     const q1 = u1.trim();
     const q2 = u2.trim();
     if (!q1 || !q2) return;
-    
+
+    const invalidInputs = [q1, q2].filter((u) => !isValidGithubUsername(u));
+    if (invalidInputs.length > 0) {
+      setDev1(null);
+      setDev2(null);
+      const message = `Invalid GitHub username${invalidInputs.length > 1 ? "s" : ""}: ${invalidInputs.map((u) => `"${u}"`).join(", ")}. Usernames must be 1–39 alphanumeric characters or single hyphens.`;
+      setError(message);
+      toast.error("Invalid username(s)", { description: message });
+      return;
+    }
+
     setIsLoading(true);
     setError("");
     setSearch1(q1);
     setSearch2(q2);
-    
-    const [d1, d2] = await Promise.all([
+    syncCompareUrl(q1, q2);
+
+    const [res1, res2] = await Promise.all([
       fetchDevData(q1, forceRefresh),
-      fetchDevData(q2, forceRefresh)
+      fetchDevData(q2, forceRefresh),
     ]);
-    
-    if (d1 && d2) {
-      setDev1(d1);
-      setDev2(d2);
-      saveRecent(d1.username, d2.username);
-      // Update URL silently
-      const params = new URLSearchParams(searchParams.toString());
-      params.set('user1', q1);
-      params.set('user2', q2);
-      params.set('dev1', q1);
-      params.set('dev2', q2);
-      window.history.replaceState(null, '', `?${params.toString()}`);
+
+    if (res1.data && res2.data) {
+      setDev1(res1.data);
+      setDev2(res2.data);
+      saveRecent(res1.data.username, res2.data.username);
+      syncCompareUrl(res1.data.username, res2.data.username);
     } else {
-      setError("Could not fetch one or both users. Check if usernames are correct and GitHub API limits.");
-      toast.error("Invalid username(s)", {
-        description: "Check if both GitHub usernames are correct and try again.",
+      setDev1(null);
+      setDev2(null);
+      const missing: string[] = [];
+      if (!res1.data) missing.push(q1);
+      if (!res2.data) missing.push(q2);
+      const rateLimited = res1.status === 429 || res2.status === 429;
+      const message = rateLimited
+        ? "GitHub API rate limit exceeded. Add a GitHub token or wait a moment before trying again."
+        : `Could not find GitHub user${missing.length > 1 ? "s" : ""} ${missing.map((u) => `"${u}"`).join(" and ")}. Check that the username${missing.length > 1 ? "s are" : " is"} spelled correctly and try again.`;
+      setError(message);
+      toast.error(rateLimited ? "Rate limit exceeded" : "Invalid username(s)", {
+        description: message,
       });
     }
     setIsLoading(false);
-  }, [fetchDevData, saveRecent, searchParams, setSearch1]);
+  }, [fetchDevData, saveRecent, setSearch1, syncCompareUrl]);
 
-  // Trigger initial comparison from URL query params
+  // Trigger comparison automatically when URL query params provide user1 & user2
   useEffect(() => {
-    const q1 = searchParams.get('user1') || searchParams.get('dev1') || searchParams.get('u1');
-    const q2 = searchParams.get('user2') || searchParams.get('dev2') || searchParams.get('u2');
-    const compareKey = q1 && q2 ? `${q1}:${q2}` : null;
-
-    if (q1 && q2 && !dev1 && !dev2 && !isLoading && autoComparedKeyRef.current !== compareKey) {
-      autoComparedKeyRef.current = compareKey;
-      void Promise.resolve().then(() => handleCompare(q1, q2));
+    const rawSearch = searchParams.toString();
+    if (lastSearchParamsRef.current === rawSearch) {
+      return;
     }
-  }, [searchParams, dev1, dev2, isLoading, handleCompare]);
+    lastSearchParamsRef.current = rawSearch;
+
+    const parsed = parseCompareQueryParams(searchParams);
+    if (parsed.invalidUsernames.length > 0) {
+      const message = `Invalid GitHub username${parsed.invalidUsernames.length > 1 ? "s" : ""} in URL: ${parsed.invalidUsernames.map((u) => `"${u}"`).join(", ")}. Usernames must be 1–39 alphanumeric characters or single hyphens.`;
+      void Promise.resolve().then(() => {
+        setDev1(null);
+        setDev2(null);
+        setError(message);
+      });
+      return;
+    }
+
+    if (parsed.user1 && parsed.user2) {
+      void Promise.resolve().then(() => handleCompare(parsed.user1, parsed.user2));
+    }
+  }, [searchParams, handleCompare]);
 
   const handleSwap = () => {
     if (!search1 && !search2 && !dev1 && !dev2) return;
@@ -439,14 +492,11 @@ function CompareDashboard() {
     setDev1(newDev1);
     setDev2(newDev2);
 
-    if (newSearch1 && newSearch2) {
-      saveRecent(newSearch1, newSearch2);
-      const params = new URLSearchParams(searchParams.toString());
-      params.set('user1', newSearch1);
-      params.set('user2', newSearch2);
-      params.set('dev1', newSearch1);
-      params.set('dev2', newSearch2);
-      window.history.replaceState(null, '', `?${params.toString()}`);
+    if (newSearch1.trim() && newSearch2.trim()) {
+      if (newDev1 && newDev2) {
+        saveRecent(newDev1.username, newDev2.username);
+      }
+      syncCompareUrl(newSearch1, newSearch2);
     }
   };
 
@@ -482,6 +532,14 @@ function CompareDashboard() {
           <p className="text-sm text-[#A1A1AA] max-w-md mx-auto">
             Put two GitHub profiles head-to-head. Streaks, contributions, languages — who comes out on top?
           </p>
+          <a
+            href="https://github.com/code-with-abhi-i5/CodePulse/blob/main/docs/scoring.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-block mt-2 text-xs text-emerald-500 hover:underline"
+          >
+            How Pulse Score &amp; Tiers are calculated
+          </a>
         </div>
 
         <div className="mb-10">

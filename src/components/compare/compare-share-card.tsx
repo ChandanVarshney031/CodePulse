@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { Download, Share2, Check, Sparkles, Swords } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -161,11 +162,16 @@ export function CompareShareCard({
           <div className="grid grid-cols-2 gap-6 relative">
             <div className="space-y-3">
               <div className="flex items-center gap-2">
-                <img
-                  src={dev1.avatar || undefined}
-                  alt={dev1.username}
-                  className="w-10 h-10 rounded-full border border-cyan-400/30"
-                />
+                {dev1.avatar ? (
+                  <Image
+                    src={dev1.avatar}
+                    alt={`${dev1.username} avatar`}
+                    width={40}
+                    height={40}
+                    unoptimized
+                    className="w-10 h-10 rounded-full border border-cyan-400/30 object-cover"
+                  />
+                ) : null}
                 <div>
                   <h4 className="font-bold text-white text-base leading-tight truncate">
                     {dev1.name || dev1.username}
@@ -189,11 +195,16 @@ export function CompareShareCard({
                   </h4>
                   <p className="text-xs text-purple-400">@{dev2.username}</p>
                 </div>
-                <img
-                  src={dev2.avatar || undefined}
-                  alt={dev2.username}
-                  className="w-10 h-10 rounded-full border border-purple-400/30"
-                />
+                {dev2.avatar ? (
+                  <Image
+                    src={dev2.avatar}
+                    alt={`${dev2.username} avatar`}
+                    width={40}
+                    height={40}
+                    unoptimized
+                    className="w-10 h-10 rounded-full border border-purple-400/30 object-cover"
+                  />
+                ) : null}
               </div>
               <div className="text-2xl font-black text-purple-300">{score2} pts</div>
               <div className="text-xs text-slate-300 space-y-1">
