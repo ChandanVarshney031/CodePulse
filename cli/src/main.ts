@@ -3,11 +3,37 @@
 import { Command } from 'commander';
 import { CliAuthManager } from './auth';
 import { BattleSyncManager } from './commands/battle';
+import {
+  type CliRuntimeDeps,
+  type DeveloperCommandKind,
+  type DeveloperCommandOptions,
+  DEFAULT_API_URL,
+  DEFAULT_TIMEOUT_MS,
+  runDeveloperCommand,
+} from './commands/profile';
 import { LocalChallengeRunner } from './commands/test';
 import { generateShellCompletions } from './completions';
 import * as fs from 'fs';
 
-export function createCliProgram(): Command {
+const PROFILE_COMMANDS: ReadonlyArray<{
+  name: DeveloperCommandKind;
+  description: string;
+}> = [
+  {
+    name: 'stats',
+    description: 'Show full developer telemetry, commits, stars, streak, and rank for a username',
+  },
+  {
+    name: 'streak',
+    description: 'Show current and peak coding streak for a username',
+  },
+  {
+    name: 'rank',
+    description: 'Show Pulse score, global rank percentile, and developer tier for a username',
+  },
+];
+
+export function createCliProgram(deps: CliRuntimeDeps = {}): Command {
   const program = new Command();
   const auth = new CliAuthManager();
   const battleManager = new BattleSyncManager();
@@ -15,8 +41,27 @@ export function createCliProgram(): Command {
 
   program
     .name('codepulse')
-    .description('Official CodePulse CLI for Terminal-Based Battles, Local CI Testing & Real-Time Sync')
+    .description('Official CodePulse CLI for Terminal Stats, Streaks, Ranks, Coding Battles & Local CI Testing')
     .version('1.0.0');
+
+  for (const entry of PROFILE_COMMANDS) {
+    program
+      .command(`${entry.name} <username>`)
+      .description(entry.description)
+      .option('--json', 'Output machine-readable JSON instead of a formatted table', false)
+      .option(
+        '-u, --api-url <url>',
+        `CodePulse base URL (defaults to CODEPULSE_API_URL or ${DEFAULT_API_URL})`,
+      )
+      .option(
+        '-t, --timeout <ms>',
+        `Request timeout in milliseconds (default: ${DEFAULT_TIMEOUT_MS})`,
+        String(DEFAULT_TIMEOUT_MS),
+      )
+      .action(async (username: string, options: DeveloperCommandOptions) => {
+        await runDeveloperCommand(entry.name, username, options, deps);
+      });
+  }
 
   // 1. codepulse login
   program
@@ -110,5 +155,11 @@ export function createCliProgram(): Command {
 }
 
 if (require.main === module) {
-  createCliProgram().parse(process.argv);
+  createCliProgram()
+    .parseAsync(process.argv)
+    .catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`Error: ${msg}`);
+      process.exitCode = 1;
+    });
 }
