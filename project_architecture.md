@@ -504,6 +504,19 @@ GitHub API → Raw JSON → Process → Score Calculation → Persona Assignment
                                     → Final DevData JSON → Frontend
 ```
 
+### 8.2 Dynamic Developer Badge SVG
+
+**File:** `src/app/api/badge/[username]/route.ts`
+
+**Endpoint:** `GET /api/badge/:username`
+
+**Embed in GitHub README** (live deployment `https://code-pulse-three.vercel.app`, or replace with your `NEXT_PUBLIC_APP_URL` when self-hosting):
+```markdown
+[![CodePulse Badge](https://code-pulse-three.vercel.app/api/badge/your-username)](https://code-pulse-three.vercel.app)
+```
+```html
+<a href="https://code-pulse-three.vercel.app">
+  <img src="https://code-pulse-three.vercel.app/api/badge/your-username" alt="CodePulse Developer Badge" />
 ### 8.2 Dynamic GitHub Profile SVG Badge Generator
 
 **File:** [`src/app/api/badge/[username]/route.ts`](./src/app/api/badge/[username]/route.ts)
