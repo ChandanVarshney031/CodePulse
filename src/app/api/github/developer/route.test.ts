@@ -5,6 +5,7 @@ import {
   buildGithubCacheKey,
   classifyGithubToken,
 } from "./cache-policy";
+import { clearGithubEtagCache } from "./etag-cache";
 
 vi.mock("next/cache", () => ({
   revalidateTag: vi.fn(),
@@ -15,6 +16,7 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    clearGithubEtagCache();
     delete process.env.INTERNAL_API_URL;
     delete process.env.NEXT_PUBLIC_API_URL;
     delete process.env.GITHUB_TOKEN;
@@ -103,7 +105,7 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
       const url = String(input);
       const headers = (init?.headers ?? {}) as Record<string, string>;
       const auth = headers.Authorization;
-      calls.push({ url, auth, cache: init?.cache, next: (init as any)?.next });
+      calls.push({ url, auth, cache: init?.cache, next: (init as { next?: unknown } | undefined)?.next });
 
       if (url.endsWith("/users/octo-cat")) {
         return new Response(
@@ -243,6 +245,145 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
     } finally {
       fetchSpy.mockRestore();
       warnSpy.mockRestore();
+    }
+  });
+
+  it("sends If-None-Match on refresh, reuses cached bodies on 304, handles missing ETags, and reduces rate-limit usage", async () => {
+    process.env.GITHUB_TOKEN = "ghp_server_etag_test";
+    let clock = 1_700_000_000_000;
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => clock);
+
+    let primaryRateLimitRemaining = 60;
+    const seenIfNoneMatch: Array<{ url: string; ifNoneMatch?: string; status: number }> = [];
+
+    const endpointEtags: Record<string, string | null> = {
+      user: '"etag-user-1"',
+      repos100: '"etag-repos100-1"',
+      repos3: null, // Simulate an upstream response missing ETag
+      searchPrs: '"etag-prs-1"',
+      searchReviews: '"etag-reviews-1"',
+      searchIssues: '"etag-issues-1"',
+      searchCommits: '"etag-commits-1"',
+      events: '"etag-events-1"',
+    };
+
+    const fetchSpy = vi.spyOn(global, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes("github-contributions-api")) {
+        return new Response(JSON.stringify({ contributions: [] }), { status: 200 });
+      }
+      if (url.endsWith("/graphql")) {
+        return new Response(JSON.stringify({ data: { user: null } }), { status: 200 });
+      }
+
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      const ifNoneMatch = headers["If-None-Match"];
+
+      let key: keyof typeof endpointEtags = "events";
+      let body: unknown = [];
+      if (url.endsWith("/users/etag-dev")) {
+        key = "user";
+        body = { id: 9, login: "etag-dev", name: "ETag Dev", followers: 18, public_repos: 2 };
+      } else if (url.includes("/users/etag-dev/repos?per_page=100")) {
+        key = "repos100";
+        body = [{ name: "alpha", stargazers_count: 14, language: "TypeScript", fork: false, private: false }];
+      } else if (url.includes("/users/etag-dev/repos?per_page=3")) {
+        key = "repos3";
+        body = [];
+      } else if (url.includes("reviewed-by")) {
+        key = "searchReviews";
+        body = { total_count: 4 };
+      } else if (url.includes("type%3Apr")) {
+        key = "searchPrs";
+        body = { total_count: 12 };
+      } else if (url.includes("type%3Aissue")) {
+        key = "searchIssues";
+        body = { total_count: 3 };
+      } else if (url.includes("/search/commits")) {
+        key = "searchCommits";
+        body = { total_count: 250 };
+      }
+
+      const currentEtag = endpointEtags[key];
+      // GitHub returns 304 Not Modified WITHOUT decrementing X-RateLimit-Remaining when ETag matches
+      if (currentEtag && ifNoneMatch === currentEtag) {
+        seenIfNoneMatch.push({ url, ifNoneMatch, status: 304 });
+        return new Response(null, {
+          status: 304,
+          headers: {
+            ETag: currentEtag,
+            "X-RateLimit-Remaining": String(primaryRateLimitRemaining),
+          },
+        });
+      }
+
+      // Unconditional 200 or cache-miss costs 1 unit of primary rate limit
+      primaryRateLimitRemaining -= 1;
+      seenIfNoneMatch.push({ url, ifNoneMatch, status: 200 });
+      const resHeaders: Record<string, string> = {
+        "Content-Type": "application/json",
+        "X-RateLimit-Remaining": String(primaryRateLimitRemaining),
+      };
+      if (currentEtag) {
+        resHeaders.ETag = currentEtag;
+      }
+      return new Response(JSON.stringify(body), { status: 200, headers: resHeaders });
+    });
+
+    try {
+      // 1. Initial population: 8 GitHub endpoints return 200 -> spends 8 primary rate-limit units (60 -> 52)
+      const firstRes = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=etag-dev"),
+      );
+      expect(firstRes.status).toBe(200);
+      const firstBody = await firstRes.json();
+      expect(firstBody.stats.totalStars).toBe(14);
+      expect(firstBody.stats.totalCommits).toBe(250);
+      expect(firstRes.headers.get("X-GitHub-304-Hits")).toBe("0");
+      expect(firstRes.headers.get("X-GitHub-ETag-Revalidated")).toBe("false");
+      const firstFreshUntil = firstRes.headers.get("X-GitHub-Cache-Fresh-Until");
+      expect(firstFreshUntil).toBeTruthy();
+
+      const rateLimitAfterInitial = primaryRateLimitRemaining;
+      expect(rateLimitAfterInitial).toBe(52);
+
+      // 2. Refresh 30 minutes later with force=true:
+      // 7 endpoints with ETags send If-None-Match and get 304 (0 rate limit spent);
+      // 1 endpoint missing an ETag sends no If-None-Match and gets 200 (spends 1 rate limit unit instead of 8!)
+      clock += 1_800_000;
+      seenIfNoneMatch.length = 0;
+
+      const refreshRes = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=etag-dev&force=true"),
+      );
+      expect(refreshRes.status).toBe(200);
+      const refreshBody = await refreshRes.json();
+      expect(refreshBody.stats.totalStars).toBe(14);
+      expect(refreshBody.stats.totalCommits).toBe(250);
+
+      expect(refreshRes.headers.get("X-GitHub-304-Hits")).toBe("7");
+      expect(refreshRes.headers.get("X-GitHub-RateLimit-Saved")).toBe("7");
+      expect(refreshRes.headers.get("X-GitHub-ETag-Revalidated")).toBe("true");
+
+      // Freshness timestamp extended forward by 30 minutes
+      const extendedFreshUntil = refreshRes.headers.get("X-GitHub-Cache-Fresh-Until");
+      expect(new Date(extendedFreshUntil!).getTime()).toBeGreaterThan(
+        new Date(firstFreshUntil!).getTime(),
+      );
+
+      // Rate-limit spent during refresh dropped from 8 units (without ETag) to 1 unit (7 saved via 304)
+      const rateLimitSpentOnRefresh = rateLimitAfterInitial - primaryRateLimitRemaining;
+      expect(rateLimitSpentOnRefresh).toBe(1);
+
+      const missingEtagCall = seenIfNoneMatch.find((c) => c.url.includes("per_page=3"));
+      expect(missingEtagCall?.ifNoneMatch).toBeUndefined();
+      expect(missingEtagCall?.status).toBe(200);
+
+      const revalidatedCalls = seenIfNoneMatch.filter((c) => c.status === 304);
+      expect(revalidatedCalls).toHaveLength(7);
+    } finally {
+      fetchSpy.mockRestore();
+      nowSpy.mockRestore();
     }
   });
 });
