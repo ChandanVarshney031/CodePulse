@@ -553,14 +553,3 @@ export function generateMonthlyData(months: number = 12): { month: string; value
   }
   return data;
 }
-
-// ===========================
-// Dashboard Stats
-// ===========================
-
-export const mockDashboardStats = [
-  { title: "Total Commits", value: 12847, change: 12.5, icon: "GitCommit", color: "purple" },
-  { title: "Pull Requests", value: 834, change: 8.3, icon: "GitPullRequest", color: "blue" },
-  { title: "Code Reviews", value: 1256, change: -2.1, icon: "Eye", color: "emerald" },
-  { title: "Active Streak", value: 47, change: 0, icon: "Flame", color: "orange", suffix: "days" },
-];
