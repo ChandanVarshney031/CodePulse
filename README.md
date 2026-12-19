@@ -984,99 +984,12 @@ sequenceDiagram
 
 ### 14.2 Backend (`backend/.env`)
 
-| Variable | Example | Purpose |
-|----------|---------|---------|
-| `DATABASE_URL` | `postgresql://user:pass@host:5432/db` | PostgreSQL connection string (Prisma). |
-| `DIRECT_URL` | `postgresql://user:pass@host:5432/db` | Direct DB connection (bypasses connection pooler). |
-| `GITHUB_CLIENT_ID` | `Iv1.xxxxxxxxxx` | GitHub OAuth App Client ID. |
-| `GITHUB_CLIENT_SECRET` | `xxxxxxxxxxxx` | GitHub OAuth App Client Secret. |
-| `GITHUB_CALLBACK_URL` | `http://localhost:3000/auth/callback` | OAuth redirect URI. |
-| `JWT_SECRET` | `your-secret-key` | Secret key for signing JWT tokens. |
-| `PORT` | `3001` | Backend server port. |
-| `APP_URL` | `http://localhost:3000` | Public frontend URL used to construct password-reset links. |
-| `SMTP_HOST`, `SMTP_PORT` | `localhost`, `1025` | SMTP server used for password-reset emails. Defaults to local Mailpit. |
-| `SMTP_USER`, `SMTP_PASSWORD` | optional | SMTP authentication when required by the provider. |
-| `SMTP_SECURE` | `false` | Enables TLS for SMTP when set to `true`. |
-| `MAIL_FROM` | `DevBattle <noreply@example.com>` | Sender address for reset emails. |
+## ?? Documentation & Architecture
 
-Mailpit captures messages locally; it does **not** deliver them to Gmail or Outlook. To deliver real email, replace the local SMTP values in `backend/.env` with a provider account:
-
-**Gmail** (requires 2-Step Verification and a Google App Password; do not use your normal Google password):
-```env
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=465
-SMTP_SECURE=true
-SMTP_USER=your-sending-address@gmail.com
-SMTP_PASSWORD=your-google-app-password
-MAIL_FROM=DevBattle <your-sending-address@gmail.com>
-```
-
-**Outlook.com / Microsoft 365**:
-```env
-SMTP_HOST=smtp-mail.outlook.com
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=your-sending-address@outlook.com
-SMTP_PASSWORD=your-mailbox-password-or-provider-app-password
-MAIL_FROM=DevBattle <your-sending-address@outlook.com>
-```
-
-After changing `backend/.env`, restart the backend. `APP_URL` must be a URL recipients can open; `http://localhost:3000` only works for your own machine during local testing. For local testing, keep the Mailpit values and read messages at `http://localhost:8025`. Never commit SMTP credentials.
-
----
-
-## 15. Deployment Architecture
-
-### 15.1 Frontend Deployment (Vercel)
-
-| Aspect | Detail |
-|--------|--------|
-| **Platform** | Vercel (automatic from GitHub pushes) |
-| **Build Command** | `next build` |
-| **Framework** | Next.js 16.2.9 (auto-detected by Vercel) |
-| **Edge Runtime** | API routes run on Vercel's serverless functions |
-| **Cache** | Next.js Data Cache persisted across deployments |
-| **CDN** | Vercel's global Edge Network for static assets |
-
-### 15.2 Backend Deployment
-
-| Aspect | Detail |
-|--------|--------|
-| **Framework** | NestJS (Node.js) |
-| **Database** | Supabase PostgreSQL (cloud-hosted) |
-| **ORM** | Prisma (auto-generates migrations) |
-| **Docker** | `docker-compose.yml` available for local PostgreSQL + Redis |
-
-### 15.3 Infrastructure Diagram
-
-```mermaid
-graph TB
-    subgraph "Vercel (Frontend)"
-        A["Next.js App<br/>SSR + API Routes"]
-    end
-
-    subgraph "Cloud (Backend)"
-        B["NestJS API<br/>REST + Swagger"]
-    end
-
-    subgraph "Supabase"
-        C["PostgreSQL<br/>14 Tables"]
-    end
-
-    subgraph "External APIs"
-        D["GitHub API"]
-        E["Contributions API"]
-    end
-
-    Users -->|"HTTPS"| A
-    A -->|"Axios"| B
-    A -->|"Server fetch + Cache"| D
-    A -->|"Streak Data"| E
-    B -->|"Prisma"| C
-    B -->|"Octokit"| D
-```
-
----
+- [Architecture Overview & Tech Stack](docs/architecture/overview-and-stack.md)
+- [Frontend, Backend, Database & Auth](docs/architecture/frontend-backend-auth.md)
+- [Folder Structure, Features, Env & Deployment](docs/architecture/structure-and-deployment.md)
+- [Full Project Architecture](project_architecture.md)
 
 ## 16. Development Setup Guide
 
