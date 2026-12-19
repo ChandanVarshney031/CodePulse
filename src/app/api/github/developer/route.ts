@@ -5,6 +5,7 @@ import {
   buildProxyResponseHeaders,
   classifyGithubToken,
 } from './cache-policy';
+import { fetchStatsWithRetry } from './stats-retry';
 import { detectCodingHabit, resolveDeveloperTimeZone } from './habit';
 
 const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
@@ -221,6 +222,7 @@ export async function GET(request: Request) {
     let avgAdditionsPerCommit = 42;
     let avgDeletionsPerCommit = 25;
     let hasAccurateSample = false;
+    let statsCalculating = false;
 
     try {
       const reposRes = await fetch(`https://api.github.com/users/${encodedUsername}/repos?per_page=3&sort=updated`, fetchOptions);
@@ -232,11 +234,15 @@ export async function GET(request: Request) {
 
         for (const repo of recentRepos) {
           if (repo.fork || repo.private) continue;
-          const statsRes = await fetch(
+          const { response: statsRes, calculating } = await fetchStatsWithRetry(
             `https://api.github.com/repos/${encodedUsername}/${encodeURIComponent(repo.name)}/stats/contributors`,
             fetchOptions
           );
-          if (statsRes.ok && statsRes.status === 200) {
+          if (calculating) {
+            statsCalculating = true;
+            continue;
+          }
+          if (statsRes && statsRes.ok && statsRes.status === 200) {
             const contributors = (await statsRes.json()) as ContributorStatsEntry[];
             if (Array.isArray(contributors)) {
               const userStats = contributors.find(
@@ -337,6 +343,10 @@ export async function GET(request: Request) {
     else if (score > 40) globalRank = { title: "Top 15% Worldwide", percentile: 15, color: "text-emerald-400" };
     else if (score > 25) globalRank = { title: "Top 30% Worldwide", percentile: 30, color: "text-teal-400" };
 
+    if (statsCalculating && !hasAccurateSample) {
+      warnings.push('stats_calculating');
+    }
+
     const linesAdded = hasAccurateSample ? totalCommits * avgAdditionsPerCommit : totalCommits * 42 + (data.followers || 0) * 15;
     const linesDeleted = hasAccurateSample ? totalCommits * avgDeletionsPerCommit : Math.floor((totalCommits * 42 + (data.followers || 0) * 15) * 0.6);
 
@@ -354,6 +364,8 @@ export async function GET(request: Request) {
       globalRank,
       frameworks: frameworksMap,
       topLanguages,
+      statsEstimated: !hasAccurateSample,
+      statsCalculating,
       stats: {
         totalCommits,
         totalPRs,
