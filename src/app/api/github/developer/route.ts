@@ -18,6 +18,11 @@ import {
 import { fetchStatsWithRetry } from './stats-retry';
 import { detectCodingHabit, resolveDeveloperTimeZone } from './habit';
 import { fetchGithubDiscussions } from './discussions';
+import {
+  filterDeveloperRepositories,
+  parseRepoFilterOptions,
+  type RepoExclusionBreakdown,
+} from './repo-filter';
 
 const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
@@ -35,7 +40,10 @@ interface GitHubUserResponse {
 
 interface GitHubRepoItem {
   name: string;
+  private?: boolean;
   fork?: boolean;
+  archived?: boolean;
+  is_template?: boolean;
   stargazers_count?: number;
   language?: string | null;
   description?: string | null;
@@ -78,6 +86,7 @@ export async function GET(request: Request) {
   const rawUsername = searchParams.get('username');
   const force = searchParams.get('force') === 'true';
   const explicitTz = searchParams.get('tz') ?? searchParams.get('timezone');
+  const repoFilterOptions = parseRepoFilterOptions(searchParams);
 
   if (!rawUsername || !rawUsername.trim()) {
     return NextResponse.json({ error: 'Username is required' }, { status: 400 });
@@ -175,7 +184,13 @@ export async function GET(request: Request) {
     const KNOWN_FRAMEWORKS = ['react', 'nextjs', 'vue', 'angular', 'svelte', 'nodejs', 'express', 'django', 'flask', 'spring', 'laravel', 'tailwindcss', 'docker', 'kubernetes', 'tensorflow', 'pytorch', 'graphql', 'mongodb', 'postgresql', 'redis', 'firebase', 'supabase', 'aws', 'gcp', 'azure'];
 
     let totalStars = 0;
-    const totalRepos = data.public_repos || 0;
+    let totalRepos = data.public_repos || 0;
+    let excludedReposCount = 0;
+    let excludedRepoBreakdown: RepoExclusionBreakdown = {
+      forks: 0,
+      archived: 0,
+      templates: 0,
+    };
     const languagesMap: Record<string, number> = {};
     const frameworksMap: Record<string, number> = {};
 
@@ -183,12 +198,20 @@ export async function GET(request: Request) {
       const reposRes = await fetch(`https://api.github.com/users/${encodedUsername}/repos?per_page=100`, fetchOptions);
       if (reposRes.ok) {
         const rawRepos = await reposRes.json();
-        const repos: GitHubRepoItem[] = Array.isArray(rawRepos)
-          ? (rawRepos as GitHubRepoItem[]).filter((r) => !r?.private)
-          : [];
+        const filtered = filterDeveloperRepositories(
+          Array.isArray(rawRepos) ? (rawRepos as GitHubRepoItem[]) : [],
+          repoFilterOptions,
+        );
+        const repos = filtered.included;
+        excludedReposCount = filtered.excludedCount;
+        excludedRepoBreakdown = filtered.excludedBreakdown;
+        totalRepos = Math.max(
+          0,
+          Math.max(data.public_repos || 0, filtered.publicCount) - excludedReposCount,
+        );
         totalStars = repos.reduce((acc, r) => acc + (r.stargazers_count || 0), 0);
         repos.forEach((r) => {
-           if (r.language && !r.fork) {
+           if (r.language) {
               languagesMap[r.language] = (languagesMap[r.language] || 0) + 1;
            }
 
@@ -263,13 +286,16 @@ export async function GET(request: Request) {
     try {
       const reposRes = await fetch(`https://api.github.com/users/${encodedUsername}/repos?per_page=3&sort=updated`, fetchOptions);
       if (reposRes.ok) {
-        const recentRepos = (await reposRes.json()) as GitHubRepoItem[];
+        const rawRecent = await reposRes.json();
+        const recentRepos = filterDeveloperRepositories(
+          Array.isArray(rawRecent) ? (rawRecent as GitHubRepoItem[]) : [],
+          repoFilterOptions,
+        ).included;
         let sampleCommits = 0;
         let sampleAdditions = 0;
         let sampleDeletions = 0;
 
         for (const repo of recentRepos) {
-          if (repo.fork || repo.private) continue;
           const { response: statsRes, calculating } = await fetchStatsWithRetry(
             `https://api.github.com/repos/${encodedUsername}/${encodeURIComponent(repo.name)}/stats/contributors`,
             fetchOptions
@@ -395,6 +421,13 @@ export async function GET(request: Request) {
       streakSource,
       statsEstimated: !hasAccurateSample,
       statsCalculating,
+      repoFilter: {
+        excludedCount: excludedReposCount,
+        excludedBreakdown: excludedRepoBreakdown,
+        includeForks: repoFilterOptions.includeForks,
+        includeArchived: repoFilterOptions.includeArchived,
+        includeTemplates: repoFilterOptions.includeTemplates,
+      },
       ...(discussionsResult.discussions
         ? { discussions: discussionsResult.discussions }
         : {}),
