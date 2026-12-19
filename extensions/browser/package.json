@@ -1,0 +1,20 @@
+{
+  "name": "@codepulse/browser-extension",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chrome and Firefox extension that adds a public CodePulse stats card to github.com profile pages.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:chrome": "node scripts/build.mjs chrome",
+    "build:firefox": "node scripts/build.mjs firefox",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.5.2"
+  }
+}
