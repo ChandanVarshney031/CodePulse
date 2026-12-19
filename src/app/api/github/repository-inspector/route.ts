@@ -39,6 +39,22 @@ export async function GET(request: Request) {
   try {
     const repositoryResponse = await githubFetch(repoPath);
     if (!repositoryResponse.ok) {
+      const remaining = repositoryResponse.headers?.get?.("x-ratelimit-remaining");
+      if (
+        repositoryResponse.status === 429 ||
+        (repositoryResponse.status === 403 && remaining === "0")
+      ) {
+        return NextResponse.json(
+          { error: "GitHub API rate limit exceeded. Please wait before trying again." },
+          { status: 429 },
+        );
+      }
+      if (repositoryResponse.status === 403) {
+        return NextResponse.json(
+          { error: "Private or forbidden repository cannot be inspected." },
+          { status: 403 },
+        );
+      }
       return NextResponse.json(
         { error: repositoryResponse.status === 404 ? "Repository not found." : "GitHub repository data is unavailable." },
         { status: repositoryResponse.status === 404 ? 404 : 502 },
@@ -50,19 +66,37 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Private repository inspection is unavailable." }, { status: 403 });
     }
 
-    const [languagesResponse, punchcardResponse, readmeResponse, openIssues, closedIssues, pullsResponse, branchesResponse, contributingResponse, workflowsResponse, commitsResponse] =
-      await Promise.all([
-        githubFetch(`${repoPath}/languages`),
-        githubFetch(`${repoPath}/stats/punch_card`),
-        githubFetch(`${repoPath}/readme`),
-        issueCount(fullName, "open"),
-        issueCount(fullName, "closed"),
-        githubFetch(`${repoPath}/pulls?state=open&per_page=1`),
-        githubFetch(`${repoPath}/branches?per_page=10`),
-        githubFetch(`${repoPath}/contents/CONTRIBUTING.md`),
-        githubFetch(`${repoPath}/contents/.github/workflows`),
-        githubFetch(`${repoPath}/commits?per_page=1`),
-      ]);
+    const thirtyDaysAgoIso = new Date(
+      Date.now() - 30 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+
+    const [
+      languagesResponse,
+      punchcardResponse,
+      readmeResponse,
+      openIssues,
+      closedIssues,
+      pullsResponse,
+      branchesResponse,
+      contributingResponse,
+      workflowsResponse,
+      commitsResponse,
+      contributorsResponse,
+      recentCommitsResponse,
+    ] = await Promise.all([
+      githubFetch(`${repoPath}/languages`),
+      githubFetch(`${repoPath}/stats/punch_card`),
+      githubFetch(`${repoPath}/readme`),
+      issueCount(fullName, "open"),
+      issueCount(fullName, "closed"),
+      githubFetch(`${repoPath}/pulls?state=open&per_page=1`),
+      githubFetch(`${repoPath}/branches?per_page=10`),
+      githubFetch(`${repoPath}/contents/CONTRIBUTING.md`),
+      githubFetch(`${repoPath}/contents/.github/workflows`),
+      githubFetch(`${repoPath}/commits?per_page=1`),
+      githubFetch(`${repoPath}/contributors?per_page=1&anon=false`),
+      githubFetch(`${repoPath}/commits?since=${encodeURIComponent(thirtyDaysAgoIso)}&per_page=1`),
+    ]);
 
     const languageBytes: Record<string, number> = languagesResponse.ok ? await languagesResponse.json() : {};
     const totalBytes = Object.values(languageBytes).reduce((sum, bytes) => sum + bytes, 0);
@@ -81,6 +115,12 @@ export async function GET(request: Request) {
     const branches = branchesResponse.ok ? await branchesResponse.json() : null;
     const workflows = workflowsResponse.ok ? await workflowsResponse.json() : null;
     const commits = commitsResponse.ok ? await commitsResponse.json() : null;
+    const contributors = contributorsResponse.ok
+      ? await contributorsResponse.json()
+      : null;
+    const recentCommits = recentCommitsResponse.ok
+      ? await recentCommitsResponse.json()
+      : null;
     // GitHub also supports contribution guidelines inside .github/.
     const contributing = contributingResponse.status === 404
       ? await githubFetch(`${repoPath}/contents/.github/CONTRIBUTING.md`)
@@ -88,11 +128,18 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       fullName: repository.full_name,
+      description: repository.description || "",
       url: repository.html_url,
       isPrivate: false,
       license: repository.license?.spdx_id || repository.license?.name || null,
       stars: repository.stargazers_count,
       forks: repository.forks_count,
+      contributorsCount: Array.isArray(contributors)
+        ? pageCount(contributorsResponse, contributors.length)
+        : null,
+      recentCommitsCount: Array.isArray(recentCommits)
+        ? pageCount(recentCommitsResponse, recentCommits.length)
+        : null,
       openPullRequests: Array.isArray(pulls) ? pageCount(pullsResponse, pulls.length) : null,
       languages,
       punchcard: Array.isArray(punchcard) ? punchcard : null,

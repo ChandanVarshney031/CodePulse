@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, Suspense, type ComponentType } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
@@ -540,6 +541,26 @@ function CompareDashboard() {
           >
             How Pulse Score &amp; Tiers are calculated
           </a>
+
+          <div className="mt-5 flex justify-center">
+            <nav
+              aria-label="Comparison Mode"
+              className="inline-flex items-center gap-1 p-1 rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5"
+            >
+              <span
+                aria-current="page"
+                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#141414] text-gray-900 dark:text-white shadow-sm"
+              >
+                Developers
+              </span>
+              <Link
+                href="/compare/repositories"
+                className="px-4 py-1.5 rounded-lg text-xs font-medium text-[#A1A1AA] hover:text-gray-900 dark:hover:text-white transition-colors"
+              >
+                Repositories
+              </Link>
+            </nav>
+          </div>
         </div>
 
         <div className="mb-10">
