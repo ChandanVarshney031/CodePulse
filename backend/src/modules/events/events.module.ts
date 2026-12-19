@@ -16,8 +16,22 @@ import { LogCompactorService } from './log-compactor.service';
 import { TombstoneCleanerService } from './tombstone-cleaner.service';
 import { CachePreloaderService } from './cache-preloader.service';
 import { CacheWarmingSubscriberService } from './cache-warming-subscriber.service';
+import { BullmqShardedDistributedJobModule } from './bullmq-sharded-distributed-job/bullmq-sharded-distributed-job.module';
+import { CqrsReadmodelAsynchronousProjectorModule } from './cqrs-readmodel-asynchronous-projector/cqrs-readmodel-asynchronous-projector.module';
+import { DeficitRoundRobinDrrModule } from './deficit-round-robin-drr/deficit-round-robin-drr.module';
+import { DistributedDeadletterQueueDlqModule } from './distributed-deadletter-queue-dlq/distributed-deadletter-queue-dlq.module';
+import { EndtoendExactlyonceProcessingEngineModule } from './endtoend-exactlyonce-processing-engine/endtoend-exactlyonce-processing-engine.module';
+import { HighthroughputEventsourcedAuditLedgerModule } from './highthroughput-eventsourced-audit-ledger/highthroughput-eventsourced-audit-ledger.module';
 
 @Module({
+  imports: [
+    BullmqShardedDistributedJobModule,
+    CqrsReadmodelAsynchronousProjectorModule,
+    DeficitRoundRobinDrrModule,
+    DistributedDeadletterQueueDlqModule,
+    EndtoendExactlyonceProcessingEngineModule,
+    HighthroughputEventsourcedAuditLedgerModule,
+  ],
   providers: [
     EventStoreService,
     BattleReadProjection,
@@ -54,6 +68,12 @@ import { CacheWarmingSubscriberService } from './cache-warming-subscriber.servic
     TombstoneCleanerService,
     CachePreloaderService,
     CacheWarmingSubscriberService,
+    BullmqShardedDistributedJobModule,
+    CqrsReadmodelAsynchronousProjectorModule,
+    DeficitRoundRobinDrrModule,
+    DistributedDeadletterQueueDlqModule,
+    EndtoendExactlyonceProcessingEngineModule,
+    HighthroughputEventsourcedAuditLedgerModule,
   ],
 })
 export class EventsModule {}

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { Flame, Rocket, Zap, Heart, PartyPopper } from "lucide-react";
+import { Flame } from "lucide-react";
 
 export interface HypeTickEvent {
   battleId: string;
@@ -43,9 +43,24 @@ export const LiveHypeMeter: React.FC<LiveHypeMeterProps> = ({
     const horizontalOffset = ((id * 29) % 80) + 10;
     setParticles((prev) => [...prev.slice(-20), { id, emoji, x: horizontalOffset }]);
 
+    setHypeIndex((prev) => {
+      const next = Math.min(100, prev + 10);
+      if (next >= 90) {
+        setIsStormActive(true);
+      }
+      return next;
+    });
+
     const timerId = setTimeout(() => {
       cleanupTimersRef.current.delete(timerId);
       setParticles((prev) => prev.filter((p) => p.id !== id));
+      setHypeIndex((prev) => {
+        const decayed = Math.max(initialHypeIndex, prev - 5);
+        if (decayed < 90) {
+          setIsStormActive(false);
+        }
+        return decayed;
+      });
     }, 1200);
     cleanupTimersRef.current.add(timerId);
 
@@ -62,6 +77,9 @@ export const LiveHypeMeter: React.FC<LiveHypeMeterProps> = ({
 
   return (
     <div
+      data-testid="live-hype-meter"
+      data-battle-id={battleId}
+      data-storm-active={isStormActive ? "true" : "false"}
       className={`relative p-4 rounded-2xl bg-black/40 border border-white/10 transition-all duration-300 ${
         isStormActive ? "shadow-2xl shadow-red-500/30 animate-pulse border-red-500/50" : ""
       }`}

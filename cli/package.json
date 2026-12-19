@@ -1,20 +1,36 @@
 {
   "name": "codepulse",
   "version": "1.0.0",
-  "description": "Official CodePulse CLI for Terminal-Based Coding Battles, Local CI Tests & Real-Time Sync",
+  "description": "Official CodePulse CLI for checking GitHub developer stats, streaks, and rank in the terminal, plus coding battles & local tests",
   "bin": {
     "codepulse": "./dist/main.js"
   },
   "main": "./dist/main.js",
   "types": "./dist/main.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/code-with-abhi-i5/CodePulse.git",
+    "directory": "cli"
+  },
   "scripts": {
     "build": "tsc",
+    "prepublishOnly": "npm run build",
     "start": "node ./dist/main.js",
     "test": "vitest run"
   },
   "keywords": [
     "codepulse",
     "cli",
+    "github-stats",
+    "streak",
+    "rank",
     "coding-battles",
     "terminal",
     "esports",
@@ -25,8 +41,7 @@
   "dependencies": {
     "chalk": "^4.1.2",
     "commander": "^12.1.0",
-    "dotenv": "^16.4.5",
-    "githubabhi": "file:.."
+    "dotenv": "^16.4.5"
   },
   "devDependencies": {
     "@types/node": "^20.14.9",

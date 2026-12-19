@@ -2,6 +2,16 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient, extractData } from '@/lib/api-client';
 import type { User } from '@/hooks/api/use-auth';
 
+interface TopLanguageDto {
+  name: string;
+  count: number;
+}
+
+function isNotFoundError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null || !('response' in err)) return false;
+  return (err as { response?: { status?: number } }).response?.status === 404;
+}
+
 export function usePublicUserProfile(username: string) {
   return useQuery({
     queryKey: ['users', 'public-profile', username],
@@ -10,8 +20,8 @@ export function usePublicUserProfile(username: string) {
       try {
         const response = await apiClient.get(`/users/${encodeURIComponent(username)}`);
         return extractData<User>(response);
-      } catch (err: any) {
-        if (err?.response?.status === 404) {
+      } catch (err: unknown) {
+        if (isNotFoundError(err)) {
           return null;
         }
         // Fallback to developer proxy route if direct backend is unreachable
@@ -35,20 +45,25 @@ export function usePublicUserProfile(username: string) {
                 xp: (devData.score || 0) * 10,
                 xpToNextLevel: (Math.floor((devData.score || 0) / 100) + 1) * 1000,
               },
-              stats: devData.stats || {
-                totalCommits: 0,
-                totalPRs: 0,
-                totalStars: 0,
-                streak: 0,
-                totalRepos: 0,
-                followers: 0,
-                following: 0,
+              stats: {
+                ...(devData.stats || {
+                  totalCommits: 0,
+                  totalPRs: 0,
+                  totalStars: 0,
+                  streak: 0,
+                  totalRepos: 0,
+                  followers: 0,
+                  following: 0,
+                }),
+                ...(devData.discussions ? { discussions: devData.discussions } : {}),
               },
               repositories: [],
-              languages: devData.topLanguages?.map((l: any) => ({
-                language: l.name,
-                percentage: l.count,
+              languages: (devData.topLanguages as TopLanguageDto[] | undefined)?.map((l) => ({
+                name: l.name,
                 color: '#38bdf8',
+                percentage: l.count,
+                linesOfCode: 0,
+                repos: l.count,
               })) || [],
             };
           }

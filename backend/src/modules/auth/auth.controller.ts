@@ -215,11 +215,10 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponseDto> {
+    await this.verifyGithubOAuthState(req, res, loginDto.state);
     const result = await this.authService.authenticateWithGitHub(loginDto.code);
     setAuthCookies(req, res, result);
     return sanitizeAuthResponse(result);
-    await this.verifyGithubOAuthState(req, res, loginDto.state);
-    return this.authService.authenticateWithGitHub(loginDto.code);
   }
 
   @Post('register')

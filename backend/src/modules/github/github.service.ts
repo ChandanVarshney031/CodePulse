@@ -26,6 +26,7 @@ import {
   isUpstreamFailure,
 } from './circuit-breaker.service';
 import { GithubStaleStore } from './github-stale.store';
+import { GithubGraphqlService } from './github-graphql.service';
 import {
   ConflictResolverService,
   type ResolveConflictInput,
@@ -78,6 +79,8 @@ export class GithubService {
     @Optional() private readonly staleStore?: GithubStaleStore,
     @Optional()
     private readonly conflictResolverService: ConflictResolverService = new ConflictResolverService(),
+    @Optional()
+    private readonly graphqlService: GithubGraphqlService = new GithubGraphqlService(),
   ) {}
 
   async resolveGitConflict(input: ResolveConflictInput): Promise<ResolveConflictResult> {
@@ -651,6 +654,11 @@ export class GithubService {
     else if (score > 40) globalRank = { title: 'Top 15% Worldwide', percentile: 15, color: 'text-emerald-400' };
     else if (score > 25) globalRank = { title: 'Top 30% Worldwide', percentile: 30, color: 'text-teal-400' };
 
+    const effectiveToken = token || this.configService?.get<string>('GITHUB_TOKEN');
+    const discussions = effectiveToken
+      ? await this.graphqlService.fetchUserDiscussions(username, effectiveToken)
+      : null;
+
     const linesAdded = hasAccurateSample
       ? totalCommits * avgAdditionsPerCommit
       : totalCommits * 42 + (userData.followers || 0) * 15;
@@ -672,6 +680,7 @@ export class GithubService {
       globalRank,
       frameworks: frameworksMap,
       topLanguages,
+      ...(discussions ? { discussions } : {}),
       stats: {
         totalCommits,
         totalPRs,
@@ -684,6 +693,7 @@ export class GithubService {
         repos: totalRepos,
         linesAdded,
         linesDeleted,
+        ...(discussions ? { discussions } : {}),
       },
     };
   }

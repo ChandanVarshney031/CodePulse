@@ -33,7 +33,7 @@ class MockRTCDataChannel {
     this.onopen?.();
   }
 
-  simulateMessage(msg: any) {
+  simulateMessage(msg: string | ArrayBuffer | ArrayBufferView | Record<string, unknown>) {
     const isArrayBuf =
       msg instanceof ArrayBuffer ||
       Object.prototype.toString.call(msg) === '[object ArrayBuffer]';
@@ -45,7 +45,7 @@ class MockRTCDataChannel {
   }
 }
 
-function decodeChannelPayload(frame: string | ArrayBuffer | ArrayBufferView): any {
+function decodeChannelPayload(frame: string | ArrayBuffer | ArrayBufferView): Record<string, unknown> {
   if (typeof frame === 'string') {
     return JSON.parse(frame);
   }
@@ -66,14 +66,14 @@ function decodeChannelPayload(frame: string | ArrayBuffer | ArrayBufferView): an
 
 class MockRTCPeerConnection {
   public iceConnectionState: RTCIceConnectionState = 'new';
-  public onicecandidate: ((event: { candidate: any }) => void) | null = null;
+  public onicecandidate: ((event: { candidate: RTCIceCandidateInit | null }) => void) | null = null;
   public oniceconnectionstatechange: (() => void) | null = null;
-  public ondatachannel: ((event: { channel: any }) => void) | null = null;
-  public localDescription: any = null;
-  public remoteDescription: any = null;
+  public ondatachannel: ((event: { channel: MockRTCDataChannel }) => void) | null = null;
+  public localDescription: RTCSessionDescriptionInit | null = null;
+  public remoteDescription: RTCSessionDescriptionInit | null = null;
   public dataChannels: MockRTCDataChannel[] = [];
 
-  createDataChannel(label: string, options: any) {
+  createDataChannel(label: string, options: { ordered?: boolean; maxRetransmits?: number }) {
     const channel = new MockRTCDataChannel(label, options);
     this.dataChannels.push(channel);
     return channel;
@@ -87,15 +87,15 @@ class MockRTCPeerConnection {
     return { type: 'answer', sdp: 'v=0\r\no=mock 2 2 IN IP4 127.0.0.1\r\n' };
   }
 
-  async setLocalDescription(desc: any) {
+  async setLocalDescription(desc: RTCSessionDescriptionInit) {
     this.localDescription = desc;
   }
 
-  async setRemoteDescription(desc: any) {
+  async setRemoteDescription(desc: RTCSessionDescriptionInit) {
     this.remoteDescription = desc;
   }
 
-  async addIceCandidate(_candidate: any) {}
+  async addIceCandidate() {}
 
   close() {
     this.iceConnectionState = 'closed';
@@ -103,23 +103,29 @@ class MockRTCPeerConnection {
 }
 
 describe('WebRtcBattleMesh (#529)', () => {
-  let originalRTCPeerConnection: any;
+  let originalRTCPeerConnection: typeof RTCPeerConnection | undefined;
 
   beforeEach(() => {
     vi.useFakeTimers();
-    originalRTCPeerConnection = (globalThis as any).RTCPeerConnection;
-    (globalThis as any).RTCPeerConnection = MockRTCPeerConnection;
-    (globalThis as any).RTCSessionDescription = function (desc: any) {
+    const globalRtc = globalThis as unknown as {
+      RTCPeerConnection?: typeof RTCPeerConnection;
+      RTCSessionDescription?: unknown;
+      RTCIceCandidate?: unknown;
+    };
+    originalRTCPeerConnection = globalRtc.RTCPeerConnection;
+    globalRtc.RTCPeerConnection = MockRTCPeerConnection as unknown as typeof RTCPeerConnection;
+    globalRtc.RTCSessionDescription = function (desc: RTCSessionDescriptionInit) {
       return desc;
     };
-    (globalThis as any).RTCIceCandidate = function (cand: any) {
+    globalRtc.RTCIceCandidate = function (cand: RTCIceCandidateInit) {
       return cand;
     };
   });
 
   afterEach(() => {
     vi.useRealTimers();
-    (globalThis as any).RTCPeerConnection = originalRTCPeerConnection;
+    (globalThis as unknown as { RTCPeerConnection?: typeof RTCPeerConnection }).RTCPeerConnection =
+      originalRTCPeerConnection;
   });
 
   describe('1. Signaling & RTCDataChannel Configuration', () => {
@@ -145,7 +151,7 @@ describe('WebRtcBattleMesh (#529)', () => {
       );
 
       // Access mock peer connection
-      const pc = (mesh as any).peerConnection as MockRTCPeerConnection;
+      const pc = (mesh as unknown as { peerConnection: MockRTCPeerConnection }).peerConnection;
       expect(pc.dataChannels).toHaveLength(1);
       const dc = pc.dataChannels[0];
 
@@ -201,7 +207,7 @@ describe('WebRtcBattleMesh (#529)', () => {
       });
 
       await mesh.initialize();
-      const pc = (mesh as any).peerConnection as MockRTCPeerConnection;
+      const pc = (mesh as unknown as { peerConnection: MockRTCPeerConnection }).peerConnection;
       const dc = pc.dataChannels[0];
       dc.simulateOpen();
 
@@ -246,7 +252,7 @@ describe('WebRtcBattleMesh (#529)', () => {
       });
 
       await mesh.initialize();
-      const pc = (mesh as any).peerConnection as MockRTCPeerConnection;
+      const pc = (mesh as unknown as { peerConnection: MockRTCPeerConnection }).peerConnection;
       const dc = pc.dataChannels[0];
       dc.simulateOpen();
 

@@ -8,9 +8,13 @@ _codepulse_completions() {
   COMPREPLY=()
   cur="\${COMP_WORDS[COMP_CWORD]}"
   prev="\${COMP_WORDS[COMP_CWORD-1]}"
-  opts="login logout battle test status config completion --help --version"
+  opts="stats streak rank login logout battle test status config completion --help --version"
 
   case "\${prev}" in
+    stats|streak|rank)
+      COMPREPLY=( $(compgen -W "--json --api-url --timeout" -- \${cur}) )
+      return 0
+      ;;
     battle)
       COMPREPLY=( $(compgen -W "--queue --language --rank --editor" -- \${cur}) )
       return 0
@@ -39,6 +43,9 @@ complete -F _codepulse_completions codepulse
 _codepulse() {
   local -a commands
   commands=(
+    'stats:Show full developer telemetry, streak, and global rank'
+    'streak:Show current and peak coding streak'
+    'rank:Show Pulse score and global rank'
     'login:Authenticate terminal via GitHub OAuth Device Code Flow'
     'logout:Revoke and clear stored credentials'
     'battle:Join coding battle queue and launch terminal editor'
@@ -54,6 +61,9 @@ _codepulse "$@"
     case 'fish':
       return `
 # CodePulse fish completion
+complete -c codepulse -n "__fish_use_subcommand" -a stats -d "Show developer telemetry table or JSON"
+complete -c codepulse -n "__fish_use_subcommand" -a streak -d "Show current and peak streak"
+complete -c codepulse -n "__fish_use_subcommand" -a rank -d "Show Pulse score and global rank"
 complete -c codepulse -n "__fish_use_subcommand" -a login -d "Authenticate via GitHub OAuth"
 complete -c codepulse -n "__fish_use_subcommand" -a logout -d "Clear cached session"
 complete -c codepulse -n "__fish_use_subcommand" -a battle -d "Launch live terminal coding battle"

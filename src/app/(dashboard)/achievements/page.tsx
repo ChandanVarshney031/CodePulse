@@ -6,6 +6,7 @@ import { StaggerContainer, StaggerItem } from "@/components/animations/page-tran
 import { AchievementCard } from "@/components/cards/achievement-card";
 import { AchievementDetailModal } from "@/components/modals/achievement-detail-modal";
 import { useCurrentUser } from "@/hooks/api/use-auth";
+import { mergeDiscussionAchievements } from "@/lib/discussion-achievements";
 import {
   Award,
   Lock,
@@ -96,11 +97,15 @@ export default function AchievementsPage() {
     );
   }
 
-  const achievements: Achievement[] =
+  const rawAchievements: Achievement[] =
     'achievements' in currentUser &&
     Array.isArray((currentUser as { achievements?: Achievement[] }).achievements)
       ? ((currentUser as { achievements?: Achievement[] }).achievements ?? [])
       : [];
+  const achievements = mergeDiscussionAchievements(
+    rawAchievements,
+    (currentUser as { stats?: { discussions?: import("@/types").DiscussionStats } }).stats,
+  );
 
   const unlockedCount = achievements.filter((a) => a.isUnlocked).length;
   const totalCount = achievements.length;

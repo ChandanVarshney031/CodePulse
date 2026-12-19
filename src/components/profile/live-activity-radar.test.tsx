@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { LiveActivityRadar } from "./live-activity-radar";
 
@@ -40,5 +40,24 @@ describe("LiveActivityRadar canvas responsiveness", () => {
     render(<LiveActivityRadar username="octocat" />);
     expect(screen.getByText("Detected Signals")).toBeInTheDocument();
     expect(screen.getByText(/Opened Pull Request #204/i)).toBeInTheDocument();
+  });
+
+  it("prepends live activity signals when codepulse:activity-signal is dispatched", () => {
+    render(<LiveActivityRadar username="octocat" />);
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("codepulse:activity-signal", {
+          detail: {
+            id: "ev-live-99",
+            type: "ACTIVITY",
+            text: "Merged PR #8213 in CodePulse",
+            time: "Now",
+          },
+        })
+      );
+    });
+
+    expect(screen.getByText("Merged PR #8213 in CodePulse")).toBeInTheDocument();
   });
 });
