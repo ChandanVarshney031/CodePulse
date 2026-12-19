@@ -12,6 +12,13 @@ interface RadarBlip {
   color: string;
 }
 
+interface ActivitySignalPayload {
+  id?: string;
+  type?: "LIVE_PUSH" | "PR_OPENED" | "STAR_RECEIVED" | "ACTIVITY";
+  text: string;
+  time?: string;
+}
+
 interface LiveActivityRadarProps {
   username: string;
   className?: string;
@@ -79,6 +86,44 @@ export function LiveActivityRadar({ username, className }: LiveActivityRadarProp
     return () => {
       if (resizeObserver) resizeObserver.disconnect();
       window.removeEventListener("resize", updateSize);
+    };
+  }, []);
+
+  // Subscribe to live activity stream events to append incoming signals
+  useEffect(() => {
+    const handleSignal = (event: Event) => {
+      const detail = (event as CustomEvent<ActivitySignalPayload>).detail;
+      if (!detail?.text) return;
+
+      const type = detail.type ?? "ACTIVITY";
+      const icon =
+        type === "LIVE_PUSH" ? (
+          <GitCommit className="w-3.5 h-3.5 text-cyan-400" />
+        ) : type === "PR_OPENED" ? (
+          <GitPullRequest className="w-3.5 h-3.5 text-purple-400" />
+        ) : type === "STAR_RECEIVED" ? (
+          <Star className="w-3.5 h-3.5 text-amber-400" />
+        ) : (
+          <Activity className="w-3.5 h-3.5 text-emerald-400" />
+        );
+
+      setEvents((prev) =>
+        [
+          {
+            id: detail.id ?? `ev-${Date.now()}`,
+            type,
+            text: detail.text,
+            time: detail.time ?? "Just now",
+            icon,
+          },
+          ...prev,
+        ].slice(0, 5)
+      );
+    };
+
+    window.addEventListener("codepulse:activity-signal", handleSignal);
+    return () => {
+      window.removeEventListener("codepulse:activity-signal", handleSignal);
     };
   }, []);
 
