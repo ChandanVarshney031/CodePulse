@@ -3,33 +3,27 @@
 import * as React from 'react';
 import {
   Activity,
-  Cpu,
   Layers,
   ShieldCheck,
-  TrendingUp,
   AlertTriangle,
   Zap,
   Server,
-  Play,
-  RotateCw,
   Skull,
   Clock,
   ArrowUpRight,
   ShieldAlert,
-  Terminal,
   Bug,
   CheckCircle2,
-  Lock,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
+import { apiClient } from '@/lib/api-client';
 import {
   AutoregressiveForecast,
   DeploymentScaleState,
-  AutoscalerEvent,
   PriorityTier,
   LoadSheddingTelemetry,
   CanaryChaosStats,
@@ -47,6 +41,49 @@ export interface SelfHealingDashboardProps {
   className?: string;
 }
 
+const EMPTY_FORECAST: AutoregressiveForecast = {
+  currentQueueDepth: 0,
+  currentEventLoopLagMs: 0,
+  currentP99LatencyMs: 0,
+  queueVelocityItemsPerSec: 0,
+  predictedQueueDepth3m: 0,
+  predictedEventLoopLag3m: 0,
+  predictedP99Latency3m: 0,
+  predictedQueueDepth5m: 0,
+  predictedEventLoopLag5m: 0,
+  predictedP99Latency5m: 0,
+  isSaturationImminent: false,
+  timeToSaturationSeconds: null,
+  saturationTrigger: 'NONE',
+  confidenceScorePct: 0,
+  generatedAt: '',
+};
+
+const EMPTY_LOAD_SHEDDING: LoadSheddingTelemetry = {
+  currentPressureLevel: 'NOMINAL',
+  activeBattleSocketsProtected: 0,
+  battleSocketPacketLossPct: 0,
+  totalJobsEvaluated: 0,
+  totalJobsAdmitted: 0,
+  totalJobsThrottled: 0,
+  totalJobsDropped: 0,
+  tierBreakdown: {
+    [PriorityTier.TIER_0_BATTLE_SOCKETS]: { admitted: 0, throttled: 0, dropped: 0 },
+    [PriorityTier.TIER_1_USER_INTERACTIVE]: { admitted: 0, throttled: 0, dropped: 0 },
+    [PriorityTier.TIER_2_BACKGROUND_EVAL]: { admitted: 0, throttled: 0, dropped: 0 },
+    [PriorityTier.TIER_3_NON_CRITICAL]: { admitted: 0, throttled: 0, dropped: 0 },
+  },
+};
+
+const EMPTY_CHAOS_STATS: CanaryChaosStats = {
+  activeCanaries: 0,
+  totalExperimentsRun: 0,
+  totalDeadlocksPrevented: 0,
+  canaryIsolationEvents: 0,
+  averageDeadlockDetectionMs: 0,
+  canaryPods: [],
+};
+
 export function SelfHealingControllerDashboard({
   initialForecast,
   initialDeployments,
@@ -57,155 +94,83 @@ export function SelfHealingControllerDashboard({
   onSimulateSurge,
   className,
 }: SelfHealingDashboardProps) {
-  // Live state with realistic SRE metrics
-  const [forecast, setForecast] = React.useState<AutoregressiveForecast>(() => {
-    return (
-      initialForecast || {
-        currentQueueDepth: 340,
-        currentEventLoopLagMs: 8.4,
-        currentP99LatencyMs: 42.0,
-        queueVelocityItemsPerSec: 4.8,
-        predictedQueueDepth3m: 1204,
-        predictedEventLoopLag3m: 38.2,
-        predictedP99Latency3m: 148.5,
-        predictedQueueDepth5m: 1780, // Crosses 1500 saturation threshold
-        predictedEventLoopLag5m: 82.0, // Crosses 75ms lag threshold
-        predictedP99Latency5m: 295.0, // Crosses 250ms p99 threshold
-        isSaturationImminent: true,
-        timeToSaturationSeconds: 240, // 4.0 minutes out
-        saturationTrigger: 'QUEUE_OVERFLOW',
-        confidenceScorePct: 92.5,
-        generatedAt: new Date().toISOString(),
-      }
-    );
-  });
-
-  const [deployments, setDeployments] = React.useState<DeploymentScaleState[]>(() => {
-    return (
-      initialDeployments || [
-        {
-          deploymentName: 'codepulse-worker-fleet',
-          currentReplicas: 8,
-          desiredReplicas: 14,
-          minReplicas: 4,
-          maxReplicas: 32,
-          targetQueuePerReplica: 200,
-          lastScaleTimestamp: Date.now() - 60_000,
-          scaleReason: 'Proactive HPA: Saturation projected in 240s (Queue velocity: +4.8 items/s)',
-          isScalingUp: true,
-        },
-        {
-          deploymentName: 'codepulse-battle-engine',
-          currentReplicas: 12,
-          desiredReplicas: 18,
-          minReplicas: 6,
-          maxReplicas: 48,
-          targetQueuePerReplica: 150,
-          lastScaleTimestamp: Date.now() - 90_000,
-          scaleReason: 'Proactive HPA: Anticipatory scale 3.5m ahead of p99 saturation',
-          isScalingUp: true,
-        },
-      ]
-    );
-  });
-
-  const [loadShedding, setLoadShedding] = React.useState<LoadSheddingTelemetry>(() => {
-    return (
-      initialLoadShedding || {
-        currentPressureLevel: 'CRITICAL',
-        activeBattleSocketsProtected: 420,
-        battleSocketPacketLossPct: 0,
-        totalJobsEvaluated: 18450,
-        totalJobsAdmitted: 16890,
-        totalJobsThrottled: 1240,
-        totalJobsDropped: 320,
-        tierBreakdown: {
-          [PriorityTier.TIER_0_BATTLE_SOCKETS]: { admitted: 4200, throttled: 0, dropped: 0 },
-          [PriorityTier.TIER_1_USER_INTERACTIVE]: { admitted: 9800, throttled: 0, dropped: 0 },
-          [PriorityTier.TIER_2_BACKGROUND_EVAL]: { admitted: 2400, throttled: 340, dropped: 0 },
-          [PriorityTier.TIER_3_NON_CRITICAL]: { admitted: 490, throttled: 900, dropped: 320 },
-        },
-      }
-    );
-  });
-
-  const [chaosStats, setChaosStats] = React.useState<CanaryChaosStats>(() => {
-    return (
-      initialChaosStats || {
-        activeCanaries: 2,
-        totalExperimentsRun: 142,
-        totalDeadlocksPrevented: 6,
-        canaryIsolationEvents: 3,
-        averageDeadlockDetectionMs: 34,
-        canaryPods: [
-          {
-            podId: 'canary-w1',
-            podName: 'codepulse-worker-canary-01',
-            role: 'WORKER_CANARY',
-            status: 'EXPERIMENTING',
-            currentExperiment: 'LOCK_ORDER_INVERSION',
-            deadlocksCaught: 4,
-          },
-          {
-            podId: 'canary-b2',
-            podName: 'codepulse-battle-canary-02',
-            role: 'BATTLE_CANARY',
-            status: 'HEALTHY',
-            deadlocksCaught: 2,
-          },
-        ],
-      }
-    );
-  });
-
-  const [incidents, setIncidents] = React.useState<DeadlockIncident[]>(() => {
-    return (
-      initialIncidents || [
-        {
-          incidentId: 'inc-deadlock-8821',
-          podName: 'codepulse-worker-canary-01',
-          cycleDetected: [
-            'Thread-canary-w1-A holds Mutex(OCC_BATTLE_ROW) -> waiting for Mutex(RATING_ROW)',
-            'Thread-canary-w1-B holds Mutex(RATING_ROW) -> waiting for Mutex(OCC_BATTLE_ROW)',
-          ],
-          detectedAt: '2026-11-29T20:28:14.210Z',
-          isolationLatencyMs: 34,
-          actionTaken: 'CANARY_ISOLATED_AND_RECYCLED',
-          preventedProductionImpact: true,
-        },
-      ]
-    );
-  });
-
+  const [forecast, setForecast] = React.useState<AutoregressiveForecast>(
+    () => initialForecast ?? EMPTY_FORECAST,
+  );
+  const [deployments, setDeployments] = React.useState<DeploymentScaleState[]>(
+    () => initialDeployments ?? [],
+  );
+  const [loadShedding, setLoadShedding] = React.useState<LoadSheddingTelemetry>(
+    () => initialLoadShedding ?? EMPTY_LOAD_SHEDDING,
+  );
+  const [chaosStats, setChaosStats] = React.useState<CanaryChaosStats>(
+    () => initialChaosStats ?? EMPTY_CHAOS_STATS,
+  );
+  const [incidents, setIncidents] = React.useState<DeadlockIncident[]>(
+    () => initialIncidents ?? [],
+  );
   const [isSimulating, setIsSimulating] = React.useState(false);
+  const [fetchError, setFetchError] = React.useState<string | null>(null);
+
+  const fetchSreStatus = React.useCallback(async () => {
+    try {
+      const [telRes, autoRes, shedRes, chaosRes] = await Promise.all([
+        apiClient.get<AutoregressiveForecast>('/sre/self-healing/telemetry'),
+        apiClient.get<{ deployments?: DeploymentScaleState[] }>('/sre/self-healing/autoscaler'),
+        apiClient.get<{ telemetry?: LoadSheddingTelemetry }>('/sre/self-healing/load-shedding'),
+        apiClient.get<{ stats?: CanaryChaosStats; recentIncidents?: DeadlockIncident[] }>(
+          '/sre/self-healing/canary-chaos',
+        ),
+      ]);
+
+      if (telRes.data) setForecast(telRes.data);
+      if (autoRes.data?.deployments) setDeployments(autoRes.data.deployments);
+      if (shedRes.data?.telemetry) setLoadShedding(shedRes.data.telemetry);
+      if (chaosRes.data?.stats) setChaosStats(chaosRes.data.stats);
+      if (chaosRes.data?.recentIncidents) setIncidents(chaosRes.data.recentIncidents);
+      setFetchError(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to load SRE controller telemetry';
+      setFetchError(msg);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (initialForecast) return;
+    const timer = setTimeout(() => {
+      void fetchSreStatus();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [initialForecast, fetchSreStatus]);
 
   const handleSimulateSurge = async () => {
     setIsSimulating(true);
-    if (onSimulateSurge) {
-      await onSimulateSurge(1850);
-    } else {
-      setForecast((prev) => ({
-        ...prev,
-        currentQueueDepth: 1650,
-        currentEventLoopLagMs: 42.5,
-        currentP99LatencyMs: 185.0,
-        queueVelocityItemsPerSec: 12.4,
-        isSaturationImminent: true,
-        timeToSaturationSeconds: 120, // 2 minutes
-        saturationTrigger: 'QUEUE_OVERFLOW',
-      }));
+    try {
+      if (onSimulateSurge) {
+        await onSimulateSurge(1850);
+      } else {
+        await apiClient.post('/sre/self-healing/simulate-load', { queueDepth: 1850 });
+        await fetchSreStatus();
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to simulate load surge';
+      setFetchError(msg);
+    } finally {
+      setIsSimulating(false);
     }
-    setIsSimulating(false);
   };
 
   const handleTriggerChaos = async () => {
-    if (onTriggerChaos) {
-      await onTriggerChaos();
-    } else {
-      setChaosStats((prev) => ({
-        ...prev,
-        totalExperimentsRun: prev.totalExperimentsRun + 1,
-      }));
+    try {
+      if (onTriggerChaos) {
+        await onTriggerChaos();
+      } else {
+        await apiClient.post('/sre/self-healing/trigger-chaos');
+        await fetchSreStatus();
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to trigger canary chaos';
+      setFetchError(msg);
     }
   };
 
@@ -255,6 +220,15 @@ export function SelfHealingControllerDashboard({
           </Button>
         </div>
       </div>
+
+      {fetchError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-300"
+        >
+          {fetchError}
+        </div>
+      )}
 
       {/* Predictive 3-5 Minute Saturation Forecast Hero Banner */}
       <div

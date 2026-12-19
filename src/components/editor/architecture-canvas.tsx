@@ -4,11 +4,8 @@ import React, { useState } from "react";
 import {
   Boxes,
   Database,
-  ArrowRight,
-  Type,
   StickyNote,
   Download,
-  Share2,
   Trash2,
   Code2,
 } from "lucide-react";
@@ -81,6 +78,7 @@ export const ArchitectureCanvas: React.FC<ArchitectureCanvasProps> = ({
       color: type === "database" ? "#10b981" : "#38bdf8",
     };
 
+    setActiveTool(type);
     setShapes((prev) => [...prev, newShape]);
     if (onShapeAdd) {
       onShapeAdd(newShape);
@@ -92,7 +90,11 @@ export const ArchitectureCanvas: React.FC<ArchitectureCanvasProps> = ({
   };
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#0a0d14] overflow-hidden flex flex-col shadow-2xl relative">
+    <div
+      data-testid="architecture-canvas-root"
+      data-battle-id={battleId}
+      className="rounded-2xl border border-white/10 bg-[#0a0d14] overflow-hidden flex flex-col shadow-2xl relative"
+    >
       {/* Top Whiteboard Toolbar */}
       <div className="flex items-center justify-between p-3 border-b border-white/10 bg-white/[0.02]">
         <div className="flex items-center gap-2">
@@ -101,24 +103,36 @@ export const ArchitectureCanvas: React.FC<ArchitectureCanvasProps> = ({
           </span>
 
           <button
+            type="button"
+            aria-pressed={activeTool === "microservice"}
             onClick={() => addShape("microservice")}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-400 text-xs font-medium transition-colors"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border text-sky-400 text-xs font-medium transition-colors ${
+              activeTool === "microservice" ? "border-sky-400 ring-1 ring-sky-400/50" : "border-sky-500/30"
+            }`}
           >
             <Boxes className="w-3.5 h-3.5" />
             + Service
           </button>
 
           <button
+            type="button"
+            aria-pressed={activeTool === "database"}
             onClick={() => addShape("database")}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 text-xs font-medium transition-colors"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border text-emerald-400 text-xs font-medium transition-colors ${
+              activeTool === "database" ? "border-emerald-400 ring-1 ring-emerald-400/50" : "border-emerald-500/30"
+            }`}
           >
             <Database className="w-3.5 h-3.5" />
             + Database
           </button>
 
           <button
+            type="button"
+            aria-pressed={activeTool === "sticky_note"}
             onClick={() => addShape("sticky_note")}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 text-xs font-medium transition-colors"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border text-amber-400 text-xs font-medium transition-colors ${
+              activeTool === "sticky_note" ? "border-amber-400 ring-1 ring-amber-400/50" : "border-amber-500/30"
+            }`}
           >
             <StickyNote className="w-3.5 h-3.5" />
             + Sticky Note
@@ -145,7 +159,15 @@ export const ArchitectureCanvas: React.FC<ArchitectureCanvasProps> = ({
       </div>
 
       {/* Interactive Vector Canvas Area */}
-      <div className="relative w-full h-[450px] bg-grid-pattern bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] overflow-hidden p-6 select-none">
+      <div
+        data-testid="architecture-canvas-surface"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            addShape(activeTool);
+          }
+        }}
+        className="relative w-full h-[450px] bg-grid-pattern bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] overflow-hidden p-6 select-none"
+      >
         {shapes.map((s) => (
           <div
             key={s.id}

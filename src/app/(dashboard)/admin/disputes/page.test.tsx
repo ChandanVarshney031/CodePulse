@@ -1,7 +1,16 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { AdminDisputeDashboard, DEFAULT_DISPUTE_FRAMES } from "./dispute-client";
+
+vi.mock("@/lib/api-client", () => ({
+  apiClient: {
+    get: vi.fn().mockResolvedValue({ data: [] }),
+    patch: vi.fn().mockResolvedValue({ data: {} }),
+  },
+  extractData: <T,>(res: { data?: T } | T): T =>
+    res && typeof res === "object" && "data" in res ? (res.data as T) : (res as T),
+}));
 
 describe("AdminDisputeDashboard (Millisecond Scrubber, Diff Inspection & Override Rulings)", () => {
   it("synchronizes player snapshots at scrubbed millisecond timestamps and records override rulings", () => {

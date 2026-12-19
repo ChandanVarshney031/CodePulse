@@ -1,6 +1,6 @@
 # 📖 CodePulse (DevBattle) — Complete Project Architecture Document
 
-> **Version:** 1.0 | **Last Updated:** July 2026  
+> **Version:** 1.1 | **Last Updated:** December 2026  
 > **Author:** code-with-abhi-i5 | **Repository:** [CodePulse on GitHub](https://github.com/code-with-abhi-i5/CodePulse)
 
 ---
@@ -504,6 +504,33 @@ GitHub API → Raw JSON → Process → Score Calculation → Persona Assignment
                                     → Final DevData JSON → Frontend
 ```
 
+### 8.2 Dynamic GitHub Profile SVG Badge Generator
+
+**File:** [`src/app/api/badge/[username]/route.ts`](./src/app/api/badge/[username]/route.ts)
+
+**Endpoint:** `GET /api/badge/:username` (optional `?theme=dark` query parameter, defaults to `dark`)
+
+**What It Does:**
+1. Fetches developer metrics (Pulse score, global rank, tier/persona, commits, stars, PRs, streak) from the NestJS backend API or GitHub proxy.
+2. Renders an ultra-crisp, dark-themed SVG badge (`495x195`) with rounded corners, glowing gradient borders, a circular score gauge, and a 2x2 stats grid.
+3. Automatically escapes all XML entities (`&`, `<`, `>`, `"`, `'`) to prevent formatting breakage and XSS.
+4. Serves with caching headers: `Cache-Control: public, max-age=3600, s-maxage=7200`.
+5. Gracefully handles non-existent or invalid usernames with an elegant fallback SVG badge (status 200, SVG content-type), ensuring GitHub README embeds (`![CodePulse Badge](...)`) always render cleanly through GitHub Camo without broken image icons.
+
+**Base URL:** Uses the live deployment at `https://code-pulse-three.vercel.app` (replace with your configured `NEXT_PUBLIC_APP_URL` if self-hosting), and replace `your-username` with your GitHub username.
+
+**Embed in GitHub README (Markdown):**
+```markdown
+[![CodePulse Badge](https://code-pulse-three.vercel.app/api/badge/your-username)](https://code-pulse-three.vercel.app)
+```
+
+**Embed in GitHub README (HTML):**
+```html
+<a href="https://code-pulse-three.vercel.app">
+  <img src="https://code-pulse-three.vercel.app/api/badge/your-username" alt="CodePulse Badge" />
+</a>
+```
+
 ---
 
 ## 9. Authentication Flow
@@ -888,6 +915,17 @@ git clone https://github.com/code-with-abhi-i5/CodePulse.git
 cd CodePulse
 ```
 
+### Quick Start with Docker (one command)
+Requires Docker with Compose v2. From the repository root:
+```bash
+docker compose -f docker-compose.dev.yml up --build
+# or: sh scripts/dev-setup.sh   (Windows: scripts\dev-setup.bat)
+```
+This starts PostgreSQL 16, Redis 7, Mailpit, the NestJS API and the Next.js app. The backend waits for a healthy database, then runs `prisma generate`, `prisma migrate deploy`, and `prisma db seed` before starting, so the database is ready with no manual steps. Both `migrate deploy` and `prisma db seed` (via upserts) are idempotent: restarting or re-running `up` will not duplicate data.
+
+- Frontend: http://localhost:3000, API: http://localhost:3001/api/v1, Swagger: http://localhost:3001/api/docs, Mailpit: http://localhost:8025
+- Do not run it together with `backend/docker-compose.yml` (same host ports). The manual steps below are also supported.
+
 ### Step 2: Install Frontend Dependencies
 ```bash
 npm install
@@ -900,10 +938,12 @@ npm install
 ```
 
 ### Step 4: Configure Environment Variables
+Copy `.env.example` to `.env.local` and `backend/.env.example` to `backend/.env`, then fill in your OAuth credentials and a unique JWT secret.
 Create `/.env.local` (frontend):
 ```env
 GITHUB_TOKEN=ghp_your_personal_access_token
 NEXT_PUBLIC_API_URL=http://localhost:3001/api/v1
+NEXT_PUBLIC_GITHUB_CLIENT_ID=your_github_oauth_client_id
 ```
 
 Create `/backend/.env` (backend):
@@ -912,23 +952,46 @@ DATABASE_URL=postgresql://user:password@host:5432/database
 DIRECT_URL=postgresql://user:password@host:5432/database
 GITHUB_CLIENT_ID=your_github_oauth_client_id
 GITHUB_CLIENT_SECRET=your_github_oauth_client_secret
-JWT_SECRET=your_jwt_secret
+JWT_SECRET=generate_a_long_random_secret
 PORT=3001
+APP_URL=http://localhost:3000
+SMTP_HOST=localhost
+SMTP_PORT=1025
+SMTP_SECURE=false
+MAIL_FROM=DevBattle <noreply@example.com>
 ```
 
-### Step 5: Start the Backend
+### Step 5: Start PostgreSQL, Redis, and Mailpit
+```bash
+cd backend
+docker compose up -d
+```
+
+### Step 6: Apply Migrations and Seed the Database
+Run the exact same Prisma sequence used by the Docker dev entrypoint so your local database matches the Docker setup (`migrate deploy` only applies pending SQL migrations, and `prisma db seed` uses `upsert` operations, so both steps are idempotent and safe to re-run without duplicating data):
+```bash
+cd backend
+npx prisma generate
+npx prisma migrate deploy
+npx prisma db seed       # Idempotent: uses upserts, safe to re-run
+```
+
+> [!NOTE]
+> Use `npx prisma migrate deploy` rather than `npx prisma db push` during normal setup. `db push` updates the schema directly without reading or tracking SQL files in `backend/prisma/migrations/`, which can leave your database in a different state from Docker/production (for example, missing custom migration SQL and migration history). Reserve `npx prisma db push` strictly for rapid prototyping of schema changes against a disposable scratch database before creating a tracked migration with `npx prisma migrate dev`.
+
+### Step 7: Start the Backend
 ```bash
 cd backend
 npm run start:dev        # Starts NestJS on port 3001
 ```
 
-### Step 6: Start the Frontend
+### Step 8: Start the Frontend
 ```bash
 # From root directory
 npm run dev              # Starts Next.js on port 3000
 ```
 
-### Step 7: Open the App
+### Step 9: Open the App
 - **Frontend:** http://localhost:3000
 - **Backend API:** http://localhost:3001/api/v1
 - **Swagger Docs:** http://localhost:3001/api/docs

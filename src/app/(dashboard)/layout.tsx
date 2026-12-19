@@ -23,6 +23,7 @@ import {
 } from "@/hooks/api/use-auth";
 import { OfflineBanner } from "@/components/feedback/offline-banner";
 import { BattleSocketProvider } from "@/components/providers/battle-socket-provider";
+import { DashboardPageSkeleton } from "@/components/layout/dashboard-skeleton";
 
 export default function DashboardLayout({
   children,
@@ -106,12 +107,20 @@ export default function DashboardLayout({
   }
 
   if (!hasToken) {
-    return null;
+    return (
+      <div data-testid="dashboard-auth-skeleton" className="min-h-screen p-6">
+        <DashboardPageSkeleton />
+      </div>
+    );
   }
 
   if (isError) {
     if (isUnauthorizedError) {
-      return null;
+      return (
+        <div data-testid="dashboard-auth-skeleton" className="min-h-screen p-6">
+          <DashboardPageSkeleton />
+        </div>
+      );
     }
     return (
       <div

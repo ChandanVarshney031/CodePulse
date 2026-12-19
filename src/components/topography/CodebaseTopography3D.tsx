@@ -202,15 +202,50 @@ export default function CodebaseTopography3D() {
     );
     const waveStartRef = useRef(0);
 
-    const { data: graph, isLoading, error } = useQuery<TopographyGraph>({
+    const { data: staticGraph, isLoading, error } = useQuery<TopographyGraph>({
         queryKey: ['codebase-topography'],
         queryFn: async () => {
             const res = await fetch('/api/topography');
             if (!res.ok) throw new Error(`Topography API returned ${res.status}`);
             return res.json();
         },
+        staleTime: 5 * 60 * 1000,
+        refetchOnWindowFocus: false,
+    });
+
+    const { data: liveTelemetry } = useQuery<{
+        cursors?: Record<string, string>;
+        failedModules?: string[];
+    }>({
+        queryKey: ['codebase-topography-telemetry'],
+        queryFn: async () => {
+            const res = await fetch('/api/topography/telemetry');
+            if (!res.ok) return {};
+            return res.json();
+        },
+        enabled: Boolean(staticGraph),
         refetchInterval: 15000,
     });
+
+    const graph = useMemo<TopographyGraph | undefined>(() => {
+        if (!staticGraph) return undefined;
+        if (!liveTelemetry?.failedModules && !liveTelemetry?.cursors) {
+            return staticGraph;
+        }
+        const failedSet = new Set(liveTelemetry.failedModules ?? []);
+        const cursorByModule = new Map<string, string>();
+        for (const [devName, modulePath] of Object.entries(liveTelemetry.cursors ?? {})) {
+            cursorByModule.set(modulePath, devName);
+        }
+        return {
+            ...staticGraph,
+            nodes: staticGraph.nodes.map((node) => ({
+                ...node,
+                hasTestFailure: failedSet.has(node.id) || node.hasTestFailure,
+                activeDeveloper: cursorByModule.get(node.id) ?? node.activeDeveloper,
+            })),
+        };
+    }, [staticGraph, liveTelemetry]);
 
     const handleSelectNode = useCallback(
         (node: ModuleNode) => {

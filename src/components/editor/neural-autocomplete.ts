@@ -24,7 +24,7 @@ export class NeuralAutocompleteEngine {
   private maxCacheSize = 250;
   private isWasmLoaded = false;
   private hasWebGpu = false;
-  private debounceTimer: any = null;
+  private debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   public static getInstance(): NeuralAutocompleteEngine {
     if (!NeuralAutocompleteEngine.instance) {
@@ -42,7 +42,11 @@ export class NeuralAutocompleteEngine {
     }
 
     // Check for WebGPU availability in browser environment
-    if (typeof navigator !== 'undefined' && (navigator as any).gpu) {
+    if (
+      typeof navigator !== 'undefined' &&
+      'gpu' in navigator &&
+      Boolean((navigator as Navigator & { gpu?: unknown }).gpu)
+    ) {
       this.hasWebGpu = true;
     }
 
@@ -79,10 +83,11 @@ export class NeuralAutocompleteEngine {
         source: 'onnx_wasm',
         confidenceScore: 0.94,
       };
-    } catch (err) {
+    } catch (err: unknown) {
+      console.warn('[NeuralAutocompleteEngine] Local Wasm prediction failed, falling back:', err);
       // 3. Graceful fallback if device lacks Wasm/WebGPU memory
       return {
-        completion: '// completion fallback',
+        completion: request.language.toLowerCase() === 'python' ? '# completion fallback' : '// completion fallback',
         latencyMs: Number((performance.now() - startTime).toFixed(2)),
         source: 'cloud_fallback',
       };
@@ -127,6 +132,17 @@ export class NeuralAutocompleteEngine {
 
   private synthesizeCompletion(prefix: string, language: string): string {
     const trimmed = prefix.trim();
+    const lang = language.toLowerCase();
+
+    if (lang === 'python') {
+      if (trimmed.startsWith('def ') || trimmed.includes('\ndef ')) {
+        return ':\n    # Two-pointer scan\n    return True';
+      }
+      if (trimmed.endsWith('return')) {
+        return ' result';
+      }
+      return ':\n    return 0';
+    }
 
     if (trimmed.includes('const solve') || trimmed.includes('function')) {
       return ') => {\n  // Quick two-pointer scan\n  return true;\n};';

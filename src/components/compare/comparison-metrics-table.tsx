@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { Trophy, TrendingUp, GitCommitHorizontal, GitPullRequest, Flame, Star, Users, CircleDot, GitBranch, Code2, Award } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -356,7 +357,14 @@ export function ComparisonMetricsTable({ dev1, dev2, headToHead }: ComparisonMet
               <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-widest text-zinc-400">Metric</th>
               <th className="py-3 px-4 text-right text-xs font-semibold uppercase tracking-widest text-zinc-400">
                 <div className="flex items-center justify-end gap-1">
-                  <img src={dev1.avatar} alt="" className="w-5 h-5 rounded-full" />
+                  <Image
+                    src={dev1.avatar}
+                    alt={`${dev1.username} avatar`}
+                    width={20}
+                    height={20}
+                    unoptimized
+                    className="w-5 h-5 rounded-full object-cover"
+                  />
                   <span>{dev1.username}</span>
                 </div>
               </th>
@@ -365,7 +373,14 @@ export function ComparisonMetricsTable({ dev1, dev2, headToHead }: ComparisonMet
               <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-widest text-zinc-400">
                 <div className="flex items-center gap-1">
                   <span>{dev2.username}</span>
-                  <img src={dev2.avatar} alt="" className="w-5 h-5 rounded-full" />
+                  <Image
+                    src={dev2.avatar}
+                    alt={`${dev2.username} avatar`}
+                    width={20}
+                    height={20}
+                    unoptimized
+                    className="w-5 h-5 rounded-full object-cover"
+                  />
                 </div>
               </th>
             </tr>

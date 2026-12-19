@@ -101,4 +101,24 @@ describe("TechnicalDebtChart Component", () => {
       expect(pt.confidenceHigh).toBeGreaterThanOrEqual(pt.maintainabilityIndex);
     }
   });
+
+  it("wires repositoryId and initialTimeline props when provided", () => {
+    const customTimeline = build30DayDegradationSeries(88.2).map((pt) =>
+      pt.offset === 0 ? { ...pt, maintainabilityIndex: 88.2 } : pt
+    );
+
+    render(
+      <TechnicalDebtChart
+        repositoryId="custom-repo-999"
+        repositoryName="custom-repo"
+        initialTimeline={customTimeline}
+      />
+    );
+
+    expect(screen.getByTestId("technical-debt-forecast-card")).toHaveAttribute(
+      "data-repository-id",
+      "custom-repo-999"
+    );
+    expect(screen.getByTestId("current-mi-value").textContent).toContain("88.2");
+  });
 });

@@ -65,4 +65,27 @@ describe("ResumeExportModal", () => {
 
     expect(onDownloadMock).toHaveBeenCalled();
   });
+
+  it("clears pending copy and download timers on unmount", () => {
+    vi.useFakeTimers();
+    const onDownloadMock = vi.fn();
+    const { unmount } = render(
+      <ResumeExportModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onDownload={onDownloadMock}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId("copy-verification-link-btn"));
+    fireEvent.click(screen.getByTestId("download-pdf-btn"));
+    unmount();
+
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+
+    expect(onDownloadMock).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
 });

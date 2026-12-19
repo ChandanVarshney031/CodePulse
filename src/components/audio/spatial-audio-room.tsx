@@ -1,16 +1,14 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Mic,
   MicOff,
   Volume2,
   VolumeX,
   Radio,
-  Users,
   Compass,
   Sliders,
-  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -164,37 +162,59 @@ export function SpatialAudioRoom({
       </div>
 
       {/* Selected Participant Panner Controls */}
-      {selectedParticipant && (
-        <div className="p-4 bg-muted/30 border-t border-border flex items-center justify-between text-xs">
-          <div className="flex items-center gap-3">
-            <Sliders className="w-4 h-4 text-primary" />
-            <div>
-              <span className="font-semibold text-foreground">{selectedParticipant.name}</span>
-              <p className="text-[11px] text-muted-foreground">
-                Stereo Pan: {selectedParticipant.x > 0 ? `R +${selectedParticipant.x}` : `L ${selectedParticipant.x}`}
-              </p>
+      {selectedParticipant && (() => {
+        const activeParticipant =
+          participants.find((p) => p.id === selectedParticipant.id) ?? selectedParticipant;
+        return (
+          <div className="p-4 bg-muted/30 border-t border-border flex flex-wrap items-center justify-between gap-4 text-xs">
+            <div className="flex items-center gap-3">
+              <Sliders className="w-4 h-4 text-primary" />
+              <div>
+                <span className="font-semibold text-foreground">{activeParticipant.name}</span>
+                <p className="text-[11px] text-muted-foreground">
+                  Stereo Pan: {activeParticipant.x > 0 ? `R +${activeParticipant.x}` : `L ${activeParticipant.x}`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-6">
+              <div className="flex items-center gap-3 w-48">
+                <span className="text-[11px] text-muted-foreground">Pan</span>
+                <Slider
+                  aria-label="Stereo Pan"
+                  value={[activeParticipant.x]}
+                  min={-100}
+                  max={100}
+                  step={5}
+                  onValueChange={(val: number | readonly number[]) => {
+                    const num = Array.isArray(val) ? val[0] : (typeof val === 'number' ? val : 0);
+                    handleUpdatePosition(activeParticipant.id, num, activeParticipant.y);
+                  }}
+                />
+              </div>
+
+              <div className="flex items-center gap-3 w-48">
+                <span className="text-[11px] text-muted-foreground">Vol</span>
+                <Slider
+                  aria-label="Participant Volume"
+                  value={[activeParticipant.volume]}
+                  max={100}
+                  step={1}
+                  onValueChange={(val: number | readonly number[]) => {
+                    const num = Array.isArray(val) ? val[0] : (typeof val === 'number' ? val : 0);
+                    setParticipants((prev) =>
+                      prev.map((p) => (p.id === activeParticipant.id ? { ...p, volume: num } : p))
+                    );
+                  }}
+                />
+                <span className="text-[11px] font-mono text-muted-foreground w-8">
+                  {activeParticipant.volume}%
+                </span>
+              </div>
             </div>
           </div>
-
-          <div className="flex items-center gap-4 w-60">
-            <span className="text-[11px] text-muted-foreground">Vol</span>
-            <Slider
-              value={[selectedParticipant.volume]}
-              max={100}
-              step={1}
-              onValueChange={(val: number | readonly number[]) => {
-                const num = Array.isArray(val) ? val[0] : (typeof val === 'number' ? val : 0);
-                setParticipants((prev) =>
-                  prev.map((p) => (p.id === selectedParticipant.id ? { ...p, volume: num } : p))
-                );
-              }}
-            />
-            <span className="text-[11px] font-mono text-muted-foreground w-6">
-              {selectedParticipant.volume}%
-            </span>
-          </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

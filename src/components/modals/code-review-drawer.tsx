@@ -1,20 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   GitPullRequest,
   CheckCircle2,
-  AlertTriangle,
-  ShieldAlert,
   Sparkles,
-  MessageSquare,
   Check,
   X,
-  Filter,
-  Send,
-  FileCode,
   User,
-  ArrowUpRight,
   Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -403,6 +396,13 @@ export function CodeReviewDrawer({
                   )}
                 >
                   {criticalCount > 0 ? `${criticalCount} Critical Issues` : "Ready for Review"}
+                </Badge>
+                <Badge
+                  variant="outline"
+                  data-testid="unresolved-count-badge"
+                  className="text-[10px] px-2 py-0.5 font-bold uppercase text-amber-500 border-amber-500/30 bg-amber-500/10"
+                >
+                  {unresolvedCount} Unresolved
                 </Badge>
               </div>
               <h2
