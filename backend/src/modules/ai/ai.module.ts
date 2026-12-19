@@ -32,9 +32,52 @@ import { GhostScrimmageController } from './ghost-scrimmage/ghost-scrimmage.cont
 import { AiGhostAstTrajectoryService } from './ghost-scrimmage/ai-ghost-ast-trajectory.service';
 import { AiGhostDebriefService } from './ghost-scrimmage/ai-ghost-debrief.service';
 import { AiGhostQueueBackfillService } from './ghost-scrimmage/ai-ghost-queue-backfill.service';
+import { AdaptiveHintEngineModule } from './adaptive-hint-engine/adaptive-hint-engine.module';
+import { AstSemanticEmbeddingEngineModule } from './ast-semantic-embedding-engine/ast-semantic-embedding-engine.module';
+import { AstTaintAnalyzerModule } from './ast-taint-analyzer/ast-taint-analyzer.module';
+import { BoundaryTestSynthesizerModule } from './boundary-test-synthesizer/boundary-test-synthesizer.module';
+import { BugReproductionSynthesizerModule } from './bug-reproduction-synthesizer/bug-reproduction-synthesizer.module';
+import { CodeSelfRepairEngineModule } from './code-self-repair-engine/code-self-repair-engine.module';
+import { CodebaseGraphRagModule } from './codebase-graph-rag/codebase-graph-rag.module';
+import { CrossEncoderRerankerModule } from './cross-encoder-reranker/cross-encoder-reranker.module';
+import { HierarchicalTokenBudgeterModule } from './hierarchical-token-budgeter/hierarchical-token-budgeter.module';
+import { LlmSecurityFirewallModule } from './llm-security-firewall/llm-security-firewall.module';
+import { MutationTestingEngineModule } from './mutation-testing-engine/mutation-testing-engine.module';
+import { PeerReviewSwarmConsensusModule } from './peer-review-swarm-consensus/peer-review-swarm-consensus.module';
+import { PolyglotAstTranspilerModule } from './polyglot-ast-transpiler/polyglot-ast-transpiler.module';
+import { ResilientLlmGatewayModule } from './resilient-llm-gateway/resilient-llm-gateway.module';
+import { SafeNl2SqlCompilerModule } from './safe-nl2sql-compiler/safe-nl2sql-compiler.module';
+import { SemanticChangelogGeneratorModule } from './semantic-changelog-generator/semantic-changelog-generator.module';
+import { SemanticVectorCacheModule } from './semantic-vector-cache/semantic-vector-cache.module';
+import { SseTokenMultiplexerModule } from './sse-token-multiplexer/sse-token-multiplexer.module';
+import { TieredAgentMemoryModule } from './tiered-agent-memory/tiered-agent-memory.module';
+import { VoiceCodingGatewayModule } from './voice-coding-gateway/voice-coding-gateway.module';
 
 @Module({
-  imports: [forwardRef(() => GithubModule), PrismaModule],
+  imports: [
+    forwardRef(() => GithubModule),
+    PrismaModule,
+    AdaptiveHintEngineModule,
+    AstSemanticEmbeddingEngineModule,
+    AstTaintAnalyzerModule,
+    BoundaryTestSynthesizerModule,
+    BugReproductionSynthesizerModule,
+    CodeSelfRepairEngineModule,
+    CodebaseGraphRagModule,
+    CrossEncoderRerankerModule,
+    HierarchicalTokenBudgeterModule,
+    LlmSecurityFirewallModule,
+    MutationTestingEngineModule,
+    PeerReviewSwarmConsensusModule,
+    PolyglotAstTranspilerModule,
+    ResilientLlmGatewayModule,
+    SafeNl2SqlCompilerModule,
+    SemanticChangelogGeneratorModule,
+    SemanticVectorCacheModule,
+    SseTokenMultiplexerModule,
+    TieredAgentMemoryModule,
+    VoiceCodingGatewayModule,
+  ],
   controllers: [AiController, GhostScrimmageController],
   providers: [
     TranspilerService,
@@ -96,6 +139,26 @@ import { AiGhostQueueBackfillService } from './ghost-scrimmage/ai-ghost-queue-ba
     AiGhostAstTrajectoryService,
     AiGhostDebriefService,
     AiGhostQueueBackfillService,
+    AdaptiveHintEngineModule,
+    AstSemanticEmbeddingEngineModule,
+    AstTaintAnalyzerModule,
+    BoundaryTestSynthesizerModule,
+    BugReproductionSynthesizerModule,
+    CodeSelfRepairEngineModule,
+    CodebaseGraphRagModule,
+    CrossEncoderRerankerModule,
+    HierarchicalTokenBudgeterModule,
+    LlmSecurityFirewallModule,
+    MutationTestingEngineModule,
+    PeerReviewSwarmConsensusModule,
+    PolyglotAstTranspilerModule,
+    ResilientLlmGatewayModule,
+    SafeNl2SqlCompilerModule,
+    SemanticChangelogGeneratorModule,
+    SemanticVectorCacheModule,
+    SseTokenMultiplexerModule,
+    TieredAgentMemoryModule,
+    VoiceCodingGatewayModule,
   ],
 })
 export class AiModule {}

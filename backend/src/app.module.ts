@@ -39,6 +39,7 @@ import { EsportsModule } from './modules/esports/esports.module';
 import { CryptoModule } from './modules/crypto/crypto.module';
 import { IdentityModule } from './modules/identity/identity.module';
 import { GraphqlGatewayModule } from './modules/graphql/graphql.module';
+import { BookmarksModule } from './modules/bookmarks/bookmarks.module';
 import { McpModule } from './modules/mcp/mcp.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { CollabModule } from './modules/collab/collab.module';
@@ -172,6 +173,7 @@ import { VaultModule } from './common/vault/vault.module';
     GamificationModule,
     AudioModule,
     AiModule,
+    BookmarksModule,
     TournamentsModule,
     OpsModule,
     MessagingModule,
