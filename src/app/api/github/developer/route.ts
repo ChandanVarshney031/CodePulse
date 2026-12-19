@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import {
+  buildGithubCacheTag,
   buildGithubFetchOptions,
   buildProxyResponseHeaders,
   classifyGithubToken,
+  normalizeGithubUsername,
 } from './cache-policy';
 import { queuedSearchFetch } from './search-queue';
 import {
@@ -83,11 +85,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Username is required' }, { status: 400 });
   }
 
-  const username = rawUsername.trim();
-  if (!GITHUB_USERNAME_REGEX.test(username)) {
+  const rawTrimmed = rawUsername.trim();
+  if (!GITHUB_USERNAME_REGEX.test(rawTrimmed)) {
     return NextResponse.json({ error: 'Invalid GitHub username format' }, { status: 400 });
   }
 
+  const username = normalizeGithubUsername(rawTrimmed);
   const encodedUsername = encodeURIComponent(username);
   const authHeader = request.headers.get('Authorization');
   const tokenCtx = classifyGithubToken(
@@ -123,7 +126,7 @@ export async function GET(request: Request) {
       );
     }
     if (tokenCtx.tokenClass !== 'user') {
-      revalidateTag(`github-${username}`, { expire: 0 });
+      revalidateTag(buildGithubCacheTag(username), { expire: 0 });
     }
   }
 
@@ -223,7 +226,7 @@ export async function GET(request: Request) {
 
     let totalReviews = 0;
     try {
-      const query = encodeURIComponent(`type:pr reviewed-by:${data.login}`);
+      const query = encodeURIComponent(`type:pr reviewed-by:${username}`);
       const reviewsRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${query}&per_page=1`, fetchOptions);
       if (reviewsRes.ok) totalReviews = ((await reviewsRes.json()) as GitHubSearchResponse).total_count ?? 0;
       else warnings.push(`reviews:${reviewsRes.status}`);
@@ -351,7 +354,7 @@ export async function GET(request: Request) {
       }
     }
 
-    const discussionsResult = await fetchGithubDiscussions(data.login, fetchOptions);
+    const discussionsResult = await fetchGithubDiscussions(username, fetchOptions);
     if (discussionsResult.warning) {
       warnings.push(discussionsResult.warning);
     }

@@ -245,4 +245,70 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
       warnSpy.mockRestore();
     }
   });
+
+  it("shares cache tags across username capitalizations, purges the shared tag on force refresh, and preserves GitHub canonical spelling", async () => {
+    process.env.GITHUB_TOKEN = "ghp_server_case_test";
+    const fetchSpy = vi.spyOn(global, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/users/case-hero")) {
+        return new Response(
+          JSON.stringify({
+            id: 42,
+            login: "Case-Hero",
+            name: "The Case Hero",
+            followers: 15,
+            public_repos: 2,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/search/")) {
+        return new Response(JSON.stringify({ total_count: 5 }), { status: 200 });
+      }
+      if (url.includes("github-contributions-api")) {
+        return new Response(JSON.stringify({ contributions: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+
+    try {
+      const upperRes = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=Case-Hero"),
+      );
+      expect(upperRes.status).toBe(200);
+      const upperData = await upperRes.json();
+      // Displayed login/name retains GitHub's canonical capitalization
+      expect(upperData.username).toBe("Case-Hero");
+      expect(upperData.name).toBe("The Case Hero");
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "https://api.github.com/users/case-hero",
+        expect.objectContaining({
+          next: { revalidate: 3600, tags: ["github-case-hero", "github-case-hero:server"] },
+        }),
+      );
+
+      fetchSpy.mockClear();
+      vi.mocked(revalidateTag).mockClear();
+
+      const lowerForceRes = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=%20%20CASE-HERO%20%20&force=true"),
+      );
+      expect(lowerForceRes.status).toBe(200);
+      const lowerData = await lowerForceRes.json();
+      expect(lowerData.username).toBe("Case-Hero");
+
+      // Forced refresh purges the single shared lowercase tag
+      expect(revalidateTag).toHaveBeenCalledTimes(1);
+      expect(revalidateTag).toHaveBeenCalledWith("github-case-hero", { expire: 0 });
+      expect(fetchSpy).toHaveBeenCalledWith(
+        "https://api.github.com/users/case-hero",
+        expect.objectContaining({
+          next: { revalidate: 3600, tags: ["github-case-hero", "github-case-hero:server"] },
+        }),
+      );
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });

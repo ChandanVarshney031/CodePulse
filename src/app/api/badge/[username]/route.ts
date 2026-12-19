@@ -3,6 +3,10 @@ import {
   generateBadgeSvg,
   generateFallbackSvg,
 } from "@/lib/badge/badge-svg";
+import {
+  buildGithubCacheTag,
+  normalizeGithubUsername,
+} from "@/app/api/github/developer/cache-policy";
 
 interface GitHubBadgeUser {
   login: string;
@@ -43,6 +47,7 @@ function recordBadgeFetchWarning(
 // ==========================================
 
 async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
+  const normalizedUsername = normalizeGithubUsername(username);
   const warnings: string[] = [];
   const githubToken = process.env.GITHUB_TOKEN || "";
   const backendBase = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL;
@@ -50,7 +55,7 @@ async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
   // 1. Try fetching from NestJS backend if available
   if (backendBase) {
     try {
-      const backendUrl = `${backendBase.replace(/\/$/, "")}/github/developer?username=${encodeURIComponent(username)}`;
+      const backendUrl = `${backendBase.replace(/\/$/, "")}/github/developer?username=${encodeURIComponent(normalizedUsername)}`;
       const res = await fetch(backendUrl, {
         headers: githubToken ? { Authorization: `Bearer ${githubToken}` } : {},
         signal: AbortSignal.timeout(5000),
@@ -97,11 +102,11 @@ async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
         Accept: "application/vnd.github.v3+json",
         ...(githubToken ? { Authorization: `Bearer ${githubToken}` } : {}),
       },
-      next: { revalidate: 3600 },
+      next: { revalidate: 3600, tags: [buildGithubCacheTag(normalizedUsername)] },
     };
 
     const userRes = await fetch(
-      `https://api.github.com/users/${encodeURIComponent(username)}`,
+      `https://api.github.com/users/${encodeURIComponent(normalizedUsername)}`,
       fetchOptions
     );
 
@@ -115,7 +120,7 @@ async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
     let totalStars = 0;
     try {
       const reposRes = await fetch(
-        `https://api.github.com/users/${encodeURIComponent(username)}/repos?per_page=100`,
+        `https://api.github.com/users/${encodeURIComponent(normalizedUsername)}/repos?per_page=100`,
         fetchOptions
       );
       if (reposRes.ok) {
@@ -137,7 +142,7 @@ async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
     let totalPRs = 0;
     try {
       const prsRes = await fetch(
-        `https://api.github.com/search/issues?q=type:pr+author:${encodeURIComponent(username)}`,
+        `https://api.github.com/search/issues?q=type:pr+author:${encodeURIComponent(normalizedUsername)}`,
         fetchOptions
       );
       if (prsRes.ok) {
@@ -154,7 +159,7 @@ async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
     let totalCommits = 0;
     try {
       const commitsRes = await fetch(
-        `https://api.github.com/search/commits?q=author:${encodeURIComponent(username)}`,
+        `https://api.github.com/search/commits?q=author:${encodeURIComponent(normalizedUsername)}`,
         {
           ...fetchOptions,
           headers: {
@@ -177,7 +182,7 @@ async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
     let streak = 0;
     try {
       const streakRes = await fetch(
-        `https://github-contributions-api.deno.dev/${encodeURIComponent(username)}.json`,
+        `https://github-contributions-api.deno.dev/${encodeURIComponent(normalizedUsername)}.json`,
         { signal: AbortSignal.timeout(3000) }
       );
       if (streakRes.ok) {

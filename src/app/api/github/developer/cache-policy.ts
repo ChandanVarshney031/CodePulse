@@ -8,6 +8,14 @@ export interface GithubTokenContext {
   cacheKey: string;
 }
 
+export function normalizeGithubUsername(username: string): string {
+  return typeof username === 'string' ? username.trim().toLowerCase() : '';
+}
+
+export function buildGithubCacheTag(username: string): string {
+  return `github-${normalizeGithubUsername(username)}`;
+}
+
 /**
  * Extracts a Bearer token from an Authorization header if present and non-empty.
  */
@@ -32,7 +40,7 @@ export function buildGithubCacheKey(
   tokenClass: GithubTokenClass,
   token?: string,
 ): string {
-  const normalizedUser = username.toLowerCase();
+  const normalizedUser = normalizeGithubUsername(username);
   if (tokenClass === 'user') {
     const tokenHash = createHash('sha256')
       .update(token || '', 'utf8')
@@ -90,6 +98,7 @@ export function buildGithubFetchOptions(
   tokenCtx: GithubTokenContext,
   options?: { includeAuthHeader?: boolean; extraHeaders?: Record<string, string> },
 ): NextFetchRequestInit {
+  const normalizedUser = normalizeGithubUsername(username);
   const includeAuth = options?.includeAuthHeader ?? true;
   const headers: Record<string, string> = {
     ...(options?.extraHeaders ?? {}),
@@ -109,7 +118,7 @@ export function buildGithubFetchOptions(
     headers,
     next: {
       revalidate: 3600,
-      tags: [`github-${username}`, `github-${username}:server`],
+      tags: [`github-${normalizedUser}`, `github-${normalizedUser}:server`],
     },
   };
 }

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Copy, Check, Shield, ExternalLink, Moon, Sun, Code2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { normalizeGithubUsername } from "@/app/api/github/developer/cache-policy";
 import type { User } from "@/hooks/api/use-auth";
 
 interface ProfileBadgeModalProps {
@@ -28,8 +29,9 @@ export function ProfileBadgeModal({ isOpen, onClose, user }: ProfileBadgeModalPr
   const [copiedType, setCopiedType] = useState<"markdown" | "html" | "url" | null>(null);
 
   const username = user?.username || "developer";
+  const normalizedUsername = normalizeGithubUsername(username);
   const baseUrl = typeof window !== "undefined" ? window.location.origin : "https://codepulse.dev";
-  const badgeUrl = `${baseUrl}/api/badge/${username}?theme=${selectedTheme}`;
+  const badgeUrl = `${baseUrl}/api/badge/${normalizedUsername}?theme=${selectedTheme}`;
   const profileUrl = `${baseUrl}/profile`;
 
   const markdownSnippet = `[![CodePulse Stats](${badgeUrl})](${profileUrl})`;
