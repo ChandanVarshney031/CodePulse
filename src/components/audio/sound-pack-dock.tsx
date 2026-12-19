@@ -1,20 +1,15 @@
 "use client";
 
 import React, { useState, useCallback, useMemo } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion } from "motion/react";
 import {
   Volume2,
   VolumeX,
-  Play,
   Check,
-  Sparkles,
   Keyboard,
   CheckCircle2,
   XCircle,
   Trophy,
-  Sliders,
-  Music,
-  Radio,
   Headphones,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -23,7 +18,6 @@ import {
   SoundPackId,
   SfxEventId,
   SOUND_PACK_PROFILES,
-  SfxPackProfile,
 } from "./sfx-synthesizer";
 
 export interface SoundPackDockProps {
@@ -221,12 +215,18 @@ export function SoundPackDock({
                   <button
                     type="button"
                     data-testid={`sample-keystroke-${pack.id}`}
+                    data-playing={playingSample === `${pack.id}-keystroke` ? "true" : "false"}
                     onClick={(e) => {
                       e.stopPropagation();
                       playSampleSound(pack.id, "keystroke");
                     }}
                     title="Audition Keystroke Click"
-                    className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/5 text-slate-300 hover:text-white transition-all flex flex-col items-center gap-1 cursor-pointer"
+                    className={cn(
+                      "p-2 rounded-xl border transition-all flex flex-col items-center gap-1 cursor-pointer",
+                      playingSample === `${pack.id}-keystroke`
+                        ? "bg-indigo-500/20 border-indigo-400/50 text-white ring-1 ring-indigo-400/40"
+                        : "bg-white/[0.04] hover:bg-white/[0.1] border-white/5 text-slate-300 hover:text-white"
+                    )}
                   >
                     <Keyboard className="w-3.5 h-3.5 text-indigo-400" />
                     <span className="text-[9px] font-mono">Key</span>
@@ -235,12 +235,18 @@ export function SoundPackDock({
                   <button
                     type="button"
                     data-testid={`sample-passed-${pack.id}`}
+                    data-playing={playingSample === `${pack.id}-test-passed` ? "true" : "false"}
                     onClick={(e) => {
                       e.stopPropagation();
                       playSampleSound(pack.id, "test-passed");
                     }}
                     title="Audition Test Passed Chime"
-                    className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/5 text-slate-300 hover:text-white transition-all flex flex-col items-center gap-1 cursor-pointer"
+                    className={cn(
+                      "p-2 rounded-xl border transition-all flex flex-col items-center gap-1 cursor-pointer",
+                      playingSample === `${pack.id}-test-passed`
+                        ? "bg-emerald-500/20 border-emerald-400/50 text-white ring-1 ring-emerald-400/40"
+                        : "bg-white/[0.04] hover:bg-white/[0.1] border-white/5 text-slate-300 hover:text-white"
+                    )}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                     <span className="text-[9px] font-mono">Pass</span>
@@ -249,12 +255,18 @@ export function SoundPackDock({
                   <button
                     type="button"
                     data-testid={`sample-error-${pack.id}`}
+                    data-playing={playingSample === `${pack.id}-compile-error` ? "true" : "false"}
                     onClick={(e) => {
                       e.stopPropagation();
                       playSampleSound(pack.id, "compile-error");
                     }}
                     title="Audition Compile Error Chime"
-                    className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/5 text-slate-300 hover:text-white transition-all flex flex-col items-center gap-1 cursor-pointer"
+                    className={cn(
+                      "p-2 rounded-xl border transition-all flex flex-col items-center gap-1 cursor-pointer",
+                      playingSample === `${pack.id}-compile-error`
+                        ? "bg-rose-500/20 border-rose-400/50 text-white ring-1 ring-rose-400/40"
+                        : "bg-white/[0.04] hover:bg-white/[0.1] border-white/5 text-slate-300 hover:text-white"
+                    )}
                   >
                     <XCircle className="w-3.5 h-3.5 text-rose-400" />
                     <span className="text-[9px] font-mono">Err</span>
@@ -263,12 +275,18 @@ export function SoundPackDock({
                   <button
                     type="button"
                     data-testid={`sample-victory-${pack.id}`}
+                    data-playing={playingSample === `${pack.id}-victory-fanfare` ? "true" : "false"}
                     onClick={(e) => {
                       e.stopPropagation();
                       playSampleSound(pack.id, "victory-fanfare");
                     }}
                     title="Audition Victory Fanfare"
-                    className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/5 text-slate-300 hover:text-white transition-all flex flex-col items-center gap-1 cursor-pointer"
+                    className={cn(
+                      "p-2 rounded-xl border transition-all flex flex-col items-center gap-1 cursor-pointer",
+                      playingSample === `${pack.id}-victory-fanfare`
+                        ? "bg-amber-500/20 border-amber-400/50 text-white ring-1 ring-amber-400/40"
+                        : "bg-white/[0.04] hover:bg-white/[0.1] border-white/5 text-slate-300 hover:text-white"
+                    )}
                   >
                     <Trophy className="w-3.5 h-3.5 text-amber-400" />
                     <span className="text-[9px] font-mono">Win</span>

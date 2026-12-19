@@ -12,6 +12,7 @@ import { AnimatedCounter, AnimatedProgress } from "@/components/animations/anima
 import { StaggerContainer, StaggerItem } from "@/components/animations/page-transition";
 import { LanguageDistribution } from "@/components/charts/language-distribution";
 import { ContributionHeatmap } from "@/components/charts/contribution-heatmap";
+import { DiscussionsImpactCard } from "@/components/cards/discussions-impact-card";
 import { FollowButton } from "@/components/profile/follow-button";
 import { GithubIcon } from "@/components/icons/github";
 import { TIER_COLORS } from "@/lib/constants";
@@ -320,6 +321,9 @@ export default function PublicProfilePage({
           <LanguageDistribution data={displayLanguages} />
         </div>
       </div>
+
+      {/* GitHub Discussions Community Impact */}
+      <DiscussionsImpactCard discussions={statsWithContributions?.discussions} />
     </div>
   );
 }

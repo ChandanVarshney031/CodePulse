@@ -128,9 +128,12 @@ describe('CodePulse Official CLI Suite (Root Vitest)', () => {
   });
 
   describe('Commander CLI Program Options', () => {
-    it('registers commands: login, logout, battle, test, completion', () => {
+    it('registers commands: stats, streak, rank, login, logout, battle, test, completion', () => {
       const program = createCliProgram();
       const commandNames = program.commands.map((c) => c.name());
+      expect(commandNames).toContain('stats');
+      expect(commandNames).toContain('streak');
+      expect(commandNames).toContain('rank');
       expect(commandNames).toContain('login');
       expect(commandNames).toContain('logout');
       expect(commandNames).toContain('battle');

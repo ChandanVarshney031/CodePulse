@@ -1,22 +1,14 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import React, { useState, useCallback, useMemo } from "react";
+import { motion } from "motion/react";
 import {
-  Wifi,
   Activity,
-  Globe,
   Radio,
   RefreshCw,
   Copy,
   Check,
-  ShieldCheck,
-  TrendingDown,
-  TrendingUp,
   Server,
-  Zap,
-  Sliders,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -153,6 +145,12 @@ export function ConnectionDiagnosticsModal({
                 EDGE POP TELEMETRY
               </span>
               <span className="text-xs text-slate-400 font-mono">TLS 1.3 Multiplex</span>
+              <span
+                data-testid="live-rtt-badge"
+                className="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-mono"
+              >
+                Live RTT: {currentRtt} ms
+              </span>
             </div>
 
             <button

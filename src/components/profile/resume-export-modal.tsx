@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Download,
   CheckCircle2,
@@ -86,6 +86,15 @@ export function ResumeExportModal({
   const [includeHighlights, setIncludeHighlights] = useState(true);
   const [isCopied, setIsCopied] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const printTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (printTimerRef.current) clearTimeout(printTimerRef.current);
+    };
+  }, []);
 
   const handleCopyVerificationLink = () => {
     const url = `https://codepulse.dev/verify/${profile.verificationHash}`;
@@ -94,16 +103,18 @@ export function ResumeExportModal({
     }
     setIsCopied(true);
     toast.success("Cryptographic verification URL copied to clipboard!");
-    setTimeout(() => setIsCopied(false), 2000);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setIsCopied(false), 2000);
   };
 
   const handleDownloadPdf = () => {
     setIsDownloading(true);
     toast.info("Generating cryptographically verifiable PDF document...");
 
-    setTimeout(() => {
+    if (printTimerRef.current) clearTimeout(printTimerRef.current);
+    printTimerRef.current = setTimeout(() => {
       setIsDownloading(false);
-      if (typeof window !== "undefined" && window.print) {
+      if (typeof window !== "undefined" && typeof window.print === "function") {
         // Trigger print stylesheet or standard window print dialog
         try {
           window.print();

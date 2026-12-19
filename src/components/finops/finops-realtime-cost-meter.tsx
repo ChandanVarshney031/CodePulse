@@ -6,31 +6,26 @@ import {
   Database,
   HardDrive,
   Sparkles,
-  Zap,
   ShieldAlert,
-  AlertTriangle,
   TrendingUp,
   Activity,
   Layers,
-  CheckCircle2,
-  AlertOctagon,
   Gauge,
   RefreshCw,
   Terminal,
-  Server,
   ArrowRight,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
+import { apiClient } from '@/lib/api-client';
 import {
   FinOpsCircuitTier,
   TenantCostSummary,
   FinOpsCircuitEvaluation,
   formatMicrocentsToUsd,
-  formatCoreNanoseconds,
 } from '@/lib/finops/finops-client';
 
 export interface FinOpsRealtimeCostMeterProps {
@@ -42,6 +37,44 @@ export interface FinOpsRealtimeCostMeterProps {
   className?: string;
 }
 
+function createEmptySummary(tenantId: string, orgId: string): TenantCostSummary {
+  return {
+    tenantId,
+    orgId,
+    totalCostMicrocents: '0',
+    totalCostUsd: 0,
+    categoryBreakdownUsd: {
+      CPU_EBPF: 0,
+      MEMORY_EBPF: 0,
+      DISK_IO_EBPF: 0,
+      REDIS_MEMORY: 0,
+      LLM_TOKENS: 0,
+    },
+    cpuCoreSeconds: 0,
+    memoryPeakMb: 0,
+    diskIoTotalMb: 0,
+    redisMemoryMb: 0,
+    llmTotalTokens: 0,
+    eventCount: 0,
+  };
+}
+
+function createEmptyEvaluation(orgId: string): FinOpsCircuitEvaluation {
+  return {
+    orgId,
+    currentSpendUsd: 0,
+    monthlyBudgetUsd: 0,
+    burnRatePerDayUsd: 0,
+    projectedMonthEndSpendUsd: 0,
+    budgetUtilizationPct: 0,
+    projectedUtilizationPct: 0,
+    effectiveTier: 'NORMAL',
+    activeMitigations: [],
+    loadSheddingActive: false,
+    rateLimitingActive: false,
+  };
+}
+
 export function FinOpsRealtimeCostMeter({
   tenantId = 'tenant-enterprise-01',
   orgId = 'org-apex-solutions',
@@ -50,79 +83,68 @@ export function FinOpsRealtimeCostMeter({
   onRefresh,
   className,
 }: FinOpsRealtimeCostMeterProps) {
-  // Live simulated telemetry state
-  const [summary, setSummary] = React.useState<TenantCostSummary>(() => {
-    return (
-      initialSummary || {
-        tenantId,
-        orgId,
-        totalCostMicrocents: '41250000000', // $412.50
-        totalCostUsd: 412.5,
-        categoryBreakdownUsd: {
-          CPU_EBPF: 164.2,
-          MEMORY_EBPF: 48.75,
-          DISK_IO_EBPF: 24.15,
-          REDIS_MEMORY: 38.4,
-          LLM_TOKENS: 137.0,
-        },
-        cpuCoreSeconds: 4105.8,
-        memoryPeakMb: 384.5,
-        diskIoTotalMb: 1240.2,
-        redisMemoryMb: 512.0,
-        llmTotalTokens: 2845000,
-        eventCount: 14820,
-      }
-    );
-  });
-
-  const [evaluation, setEvaluation] = React.useState<FinOpsCircuitEvaluation>(() => {
-    return (
-      initialCircuitEvaluation || {
-        orgId,
-        currentSpendUsd: 412.5,
-        monthlyBudgetUsd: 500.0,
-        burnRatePerDayUsd: 14.8,
-        projectedMonthEndSpendUsd: 456.2,
-        budgetUtilizationPct: 82.5,
-        projectedUtilizationPct: 91.2,
-        effectiveTier: 'DOWNGRADE',
-        activeMitigations: [
-          'Automatic LLM model downgrade: GPT-4o -> Gemini 1.5 Flash',
-          'Sandbox micro-VM CPU allocation clamped to 70%',
-          'Redis volatile cache TTL compressed by 50%',
-        ],
-        recommendedModelSku: 'gemini-1-5-flash',
-        loadSheddingActive: false,
-        rateLimitingActive: false,
-      }
-    );
-  });
-
+  const [summary, setSummary] = React.useState<TenantCostSummary>(
+    () => initialSummary ?? createEmptySummary(tenantId, orgId),
+  );
+  const [evaluation, setEvaluation] = React.useState<FinOpsCircuitEvaluation>(
+    () => initialCircuitEvaluation ?? createEmptyEvaluation(orgId),
+  );
   const [isLiveStreaming, setIsLiveStreaming] = React.useState(true);
+  const [fetchError, setFetchError] = React.useState<string | null>(null);
 
-  // Periodic real-time cost accumulation simulation
+  const fetchFinOpsTelemetry = React.useCallback(async () => {
+    try {
+      const [meterRes, forecastRes] = await Promise.all([
+        apiClient.get<{ meter?: TenantCostSummary } | TenantCostSummary>(
+          `/finops/tenants/${encodeURIComponent(tenantId)}/meter`,
+        ),
+        apiClient.get<{ forecast?: FinOpsCircuitEvaluation } | FinOpsCircuitEvaluation>(
+          `/finops/orgs/${encodeURIComponent(orgId)}/forecast`,
+        ),
+      ]);
+
+      const meterPayload = meterRes.data;
+      const nextSummary =
+        meterPayload && 'meter' in meterPayload ? meterPayload.meter : (meterPayload as TenantCostSummary);
+      if (nextSummary) {
+        setSummary(nextSummary);
+      }
+
+      const forecastPayload = forecastRes.data;
+      const nextEvaluation =
+        forecastPayload && 'forecast' in forecastPayload
+          ? forecastPayload.forecast
+          : (forecastPayload as FinOpsCircuitEvaluation);
+      if (nextEvaluation) {
+        setEvaluation(nextEvaluation);
+      }
+
+      setFetchError(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to load FinOps telemetry';
+      setFetchError(msg);
+    }
+  }, [tenantId, orgId]);
+
   React.useEffect(() => {
-    if (!isLiveStreaming) return;
+    if (initialSummary && initialCircuitEvaluation) return;
+    let active = true;
 
-    const interval = setInterval(() => {
-      setSummary((prev) => {
-        const addedCoreNs = BigInt(Math.floor(Math.random() * 80_000_000) + 10_000_000);
-        const addedMicrocents = (addedCoreNs * BigInt(1111)) / BigInt(1_000_000);
-        const newMicrocents = (BigInt(prev.totalCostMicrocents) + addedMicrocents).toString();
-        const newTotalUsd = Number(newMicrocents) / 100_000_000;
-
-        return {
-          ...prev,
-          totalCostMicrocents: newMicrocents,
-          totalCostUsd: Math.round(newTotalUsd * 1000) / 1000,
-          cpuCoreSeconds: prev.cpuCoreSeconds + Number(addedCoreNs) / 1_000_000_000,
-          eventCount: prev.eventCount + 1,
-        };
+    const load = () => {
+      void fetchFinOpsTelemetry().then(() => {
+        if (!active) return;
       });
-    }, 1000);
+    };
 
-    return () => clearInterval(interval);
-  }, [isLiveStreaming]);
+    const initialTimer = setTimeout(load, 0);
+    const interval = isLiveStreaming ? setInterval(load, 5000) : null;
+
+    return () => {
+      active = false;
+      clearTimeout(initialTimer);
+      if (interval) clearInterval(interval);
+    };
+  }, [isLiveStreaming, initialSummary, initialCircuitEvaluation, fetchFinOpsTelemetry]);
 
   const tierColors: Record<FinOpsCircuitTier, { bg: string; text: string; border: string; label: string }> = {
     NORMAL: {
@@ -212,6 +234,15 @@ export function FinOpsRealtimeCostMeter({
         </div>
       </div>
 
+      {fetchError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-300"
+        >
+          {fetchError}
+        </div>
+      )}
+
       {/* Hero Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Month-To-Date Spend */}
@@ -224,7 +255,9 @@ export function FinOpsRealtimeCostMeter({
           </div>
           <div className="flex items-baseline justify-between">
             <span className="text-2xl sm:text-3xl font-black font-mono text-white">
-              ${summary.totalCostUsd.toFixed(2)}
+              {summary.totalCostUsd > 0
+                ? `$${summary.totalCostUsd.toFixed(2)}`
+                : formatMicrocentsToUsd(summary.totalCostMicrocents, 2)}
             </span>
             <span className="text-xs text-slate-400 font-mono">
               Budget: ${evaluation.monthlyBudgetUsd.toFixed(0)}
