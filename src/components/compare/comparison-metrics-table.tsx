@@ -42,6 +42,7 @@ export interface HeadToHeadData {
 interface ComparisonMetricsTableProps {
   dev1: DevComparisonData;
   dev2: DevComparisonData;
+  developers?: DevComparisonData[];
   headToHead?: HeadToHeadData;
 }
 
@@ -163,7 +164,261 @@ function MetricSection({ title, icon: SectionIcon, children }: MetricSectionProp
   );
 }
 
-export function ComparisonMetricsTable({ dev1, dev2, headToHead }: ComparisonMetricsTableProps) {
+interface MultiMetricDef {
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  values: Array<number | string>;
+  higherIsBetter: boolean;
+  numericComparable?: boolean;
+}
+
+function MultiDeveloperMetricsTable({
+  developers,
+}: {
+  developers: DevComparisonData[];
+}) {
+  const rows: Array<{
+    section: string;
+    sectionIcon: React.ComponentType<{ className?: string }>;
+    items: MultiMetricDef[];
+  }> = [
+    {
+      section: "Profile & Ranking",
+      sectionIcon: Award,
+      items: [
+        {
+          label: "Global Rank",
+          icon: Award,
+          values: developers.map((d) => d.globalRank.title),
+          higherIsBetter: false,
+          numericComparable: false,
+        },
+        {
+          label: "Dev Score",
+          icon: Star,
+          values: developers.map((d) => d.score),
+          higherIsBetter: true,
+        },
+      ],
+    },
+    {
+      section: "Contribution Activity",
+      sectionIcon: GitCommitHorizontal,
+      items: [
+        {
+          label: "Total Commits",
+          icon: GitCommitHorizontal,
+          values: developers.map((d) => d.stats.totalCommits),
+          higherIsBetter: true,
+        },
+        {
+          label: "Pull Requests",
+          icon: GitPullRequest,
+          values: developers.map((d) => d.stats.totalPRs),
+          higherIsBetter: true,
+        },
+        {
+          label: "Issues Opened",
+          icon: CircleDot,
+          values: developers.map((d) => d.stats.totalIssues),
+          higherIsBetter: true,
+        },
+        {
+          label: "Stars Earned",
+          icon: Star,
+          values: developers.map((d) => d.stats.totalStars),
+          higherIsBetter: true,
+        },
+      ],
+    },
+    {
+      section: "Community & Reach",
+      sectionIcon: Users,
+      items: [
+        {
+          label: "Followers",
+          icon: Users,
+          values: developers.map((d) => d.stats.followers),
+          higherIsBetter: true,
+        },
+        {
+          label: "Repositories",
+          icon: GitBranch,
+          values: developers.map((d) => d.stats.repos),
+          higherIsBetter: true,
+        },
+      ],
+    },
+    {
+      section: "Consistency & Streaks",
+      sectionIcon: Flame,
+      items: [
+        {
+          label: "Current Streak",
+          icon: Flame,
+          values: developers.map((d) => d.stats.streak),
+          higherIsBetter: true,
+        },
+        {
+          label: "Longest Streak",
+          icon: TrendingUp,
+          values: developers.map((d) => d.stats.peakStreak),
+          higherIsBetter: true,
+        },
+      ],
+    },
+    {
+      section: "Code Volume",
+      sectionIcon: Code2,
+      items: [
+        {
+          label: "Lines Added",
+          icon: Code2,
+          values: developers.map((d) => d.stats.linesAdded),
+          higherIsBetter: true,
+        },
+        {
+          label: "Lines Deleted",
+          icon: Code2,
+          values: developers.map((d) => d.stats.linesDeleted),
+          higherIsBetter: false,
+        },
+      ],
+    },
+  ];
+
+  const getLeaderMask = (item: MultiMetricDef): boolean[] => {
+    if (item.numericComparable === false) {
+      return item.values.map(() => false);
+    }
+    const nums = item.values.map((v) => (typeof v === "number" ? v : Number(v) || 0));
+    const best = item.higherIsBetter ? Math.max(...nums) : Math.min(...nums);
+    const winners = nums.filter((n) => n === best);
+    if (winners.length === nums.length) {
+      return nums.map(() => false);
+    }
+    return nums.map((n) => n === best);
+  };
+
+  return (
+    <div
+      data-testid="multi-comparison-table"
+      className="rounded-2xl border border-white/10 bg-zinc-950/50 overflow-hidden"
+    >
+      <div className="p-4 border-b border-white/10 bg-zinc-900/50">
+        <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-widest text-zinc-300">
+          <Trophy className="w-4 h-4 text-emerald-400" />
+          Side-by-Side Metrics ({developers.length} Developers)
+        </h2>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm" role="table">
+          <thead>
+            <tr className="border-b border-white/5 bg-zinc-900/50">
+              <th className="py-3 px-4 text-left text-xs font-semibold uppercase tracking-widest text-zinc-400">
+                Metric
+              </th>
+              {developers.map((dev) => (
+                <th
+                  key={dev.username}
+                  className="py-3 px-4 text-right text-xs font-semibold uppercase tracking-widest text-zinc-400"
+                >
+                  <div className="inline-flex items-center justify-end gap-1.5">
+                    <Image
+                      src={dev.avatar}
+                      alt={`${dev.username} avatar`}
+                      width={20}
+                      height={20}
+                      unoptimized
+                      className="w-5 h-5 rounded-full object-cover"
+                    />
+                    <span>@{dev.username}</span>
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {rows.map((group) => {
+            const SectionIcon = group.sectionIcon;
+            return (
+              <tbody key={group.section}>
+                <tr>
+                  <td
+                    colSpan={developers.length + 1}
+                    className="py-3 px-4 border-b border-white/5"
+                  >
+                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-zinc-400">
+                      <SectionIcon className="w-4 h-4" />
+                      {group.section}
+                    </div>
+                  </td>
+                </tr>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const leaders = getLeaderMask(item);
+                  return (
+                    <tr
+                      key={item.label}
+                      className="border-b border-white/5 last:border-0"
+                    >
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-3">
+                          <Icon className="w-4 h-4 text-zinc-400 shrink-0" />
+                          <span className="text-sm font-medium text-zinc-300">
+                            {item.label}
+                          </span>
+                        </div>
+                      </td>
+                      {item.values.map((val, idx) => {
+                        const isLeader = leaders[idx];
+                        const formatted =
+                          typeof val === "number" ? val.toLocaleString() : String(val);
+                        return (
+                          <td
+                            key={`${item.label}-${developers[idx].username}`}
+                            className="py-3.5 px-4 text-right"
+                          >
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <span
+                                data-leader={isLeader ? "true" : undefined}
+                                className={cn(
+                                  "text-base font-bold tabular-nums",
+                                  isLeader ? "text-emerald-400" : "text-white",
+                                )}
+                              >
+                                {formatted}
+                              </span>
+                              {isLeader && (
+                                <Trophy
+                                  className="w-4 h-4 text-emerald-400"
+                                  aria-label={`${developers[idx].username} leads ${item.label}`}
+                                />
+                              )}
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            );
+          })}
+        </table>
+      </div>
+    </div>
+  );
+}
+
+export function ComparisonMetricsTable({
+  dev1,
+  dev2,
+  developers,
+  headToHead,
+}: ComparisonMetricsTableProps) {
+  if (developers && developers.length > 2) {
+    return <MultiDeveloperMetricsTable developers={developers} />;
+  }
   const overlap = (() => {
     const firstNames = new Map(dev1.topLanguages.map((lang) => [lang.name.trim().toLowerCase(), lang.name] as const).filter(([key]) => key));
     const secondNames = new Set(dev2.topLanguages.map((lang) => lang.name.trim().toLowerCase()).filter(Boolean));
