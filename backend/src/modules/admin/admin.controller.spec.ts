@@ -20,6 +20,19 @@ describe('AdminController - Core & SSL', () => {
       setMaintenanceMode: jest
         .fn()
         .mockResolvedValue({ success: true, maintenance: true } as any),
+      getMaintenanceMode: jest
+        .fn()
+        .mockResolvedValue({ maintenanceMode: false, updatedAt: null } as any),
+      getSystemHealth: jest.fn().mockResolvedValue({
+        status: 'HEALTHY',
+        maintenanceMode: false,
+        updatedAt: '2026-12-18T00:00:00.000Z',
+        database: { status: 'Connected', latencyMs: 4 },
+        cache: { status: 'Operational', detail: 'Redis Cluster Ready' },
+        memory: { usedMb: 120, totalMb: 512, percentUsed: 23.4 },
+        api: { uptimeSeconds: 120, status: 'Healthy' },
+        services: [],
+      } as any),
       unlockUser: jest
         .fn()
         .mockResolvedValue({ success: true, message: 'Account unlocked' } as any),
@@ -126,6 +139,15 @@ describe('AdminController - Core & SSL', () => {
     expect(acmeCertService.checkAndRenewCertificate).toHaveBeenCalled();
     expect(res.renewed).toBe(true);
     expect(res.status.domain).toBe('codepulse.dev');
+  });
+
+  it('should return system health and maintenance mode state', async () => {
+    const health = await controller.getSystemHealth();
+    const maint = await controller.getMaintenanceMode();
+    expect(health.status).toBe('HEALTHY');
+    expect(maint.maintenanceMode).toBe(false);
+    expect(adminService.getSystemHealth).toHaveBeenCalled();
+    expect(adminService.getMaintenanceMode).toHaveBeenCalled();
   });
 });
 

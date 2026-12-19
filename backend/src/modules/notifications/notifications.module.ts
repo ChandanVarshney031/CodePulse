@@ -9,6 +9,7 @@ import { TemplateCompilerService } from './template-compiler.service';
 import { NotificationBatchDispatcherService } from './notification-batch-dispatcher.service';
 import { DigestMailService } from './digest-mail.service';
 import { EmailDigestService } from './email-digest.service';
+import { RetentionCleanupService } from './retention-cleanup.service';
 
 @Module({
   imports: [AuthModule, SettingsModule],
@@ -21,6 +22,7 @@ import { EmailDigestService } from './email-digest.service';
     NotificationBatchDispatcherService,
     DigestMailService,
     EmailDigestService,
+    RetentionCleanupService,
   ],
   exports: [
     NotificationsService,
@@ -30,6 +32,7 @@ import { EmailDigestService } from './email-digest.service';
     NotificationBatchDispatcherService,
     DigestMailService,
     EmailDigestService,
+    RetentionCleanupService,
   ],
 })
 export class NotificationsModule {}

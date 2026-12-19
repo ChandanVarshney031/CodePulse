@@ -3,19 +3,15 @@
 import React, { useCallback, useMemo, useState } from "react";
 import {
   Activity,
-  AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Code2,
   FileCode,
   Flame,
   Info,
   Layers,
-  RefreshCw,
-  ShieldAlert,
   Sparkles,
   TrendingDown,
   Wrench,
@@ -202,10 +198,13 @@ export const TechnicalDebtChart: React.FC<TechnicalDebtChartProps> = ({
 
   const timeline = useMemo(() => {
     if (viewMode === "30-day") {
+      if (!simulateRefactor && initialTimeline && initialTimeline.length > 0) {
+        return initialTimeline;
+      }
       return build30DayDegradationSeries(initialMaintainabilityIndex, simulateRefactor);
     }
     return build3MonthHorizonSeries(initialMaintainabilityIndex, simulateRefactor);
-  }, [viewMode, initialMaintainabilityIndex, simulateRefactor]);
+  }, [viewMode, initialMaintainabilityIndex, simulateRefactor, initialTimeline]);
 
   const currentPoint = timeline.find((p) => p.offset === 0) || timeline[0];
   const lastPoint = timeline[timeline.length - 1];
@@ -276,6 +275,7 @@ export const TechnicalDebtChart: React.FC<TechnicalDebtChartProps> = ({
   return (
     <div
       data-testid="technical-debt-forecast-card"
+      data-repository-id={repositoryId}
       className="rounded-2xl border border-border/60 bg-card p-6 shadow-xl backdrop-blur-md"
     >
       {/* Header */}

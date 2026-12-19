@@ -1,23 +1,41 @@
 "use client";
 
-import { useState } from "react";
-import { ShieldAlert, Server, Cpu, Activity, Database, CheckCircle, AlertTriangle, RefreshCw, Power } from "lucide-react";
+import { ShieldAlert, Server, Cpu, Activity, CheckCircle, AlertTriangle, RefreshCw, Power } from "lucide-react";
+import { toast } from "sonner";
 import { useCurrentUser } from "@/hooks/api/use-auth";
+import { useAdminConfig, useAdminHealth, useToggleMaintenance } from "@/hooks/api/use-admin";
 import { Button } from "@/components/ui/button";
 
 export default function AdminHealthPage() {
-  const { data: user, isLoading } = useCurrentUser();
-  const [maintenanceMode, setMaintenanceMode] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-
-  const handleRefresh = () => {
-    setIsRefreshing(true);
-    setTimeout(() => setIsRefreshing(false), 800);
-  };
-
+  const { data: user, isLoading: isAuthLoading } = useCurrentUser();
   const isAdmin = user?.role === "ADMIN";
 
-  if (isLoading) {
+  const {
+    data: health,
+    isLoading: isHealthLoading,
+    isFetching: isRefreshing,
+    error: healthError,
+    refetch,
+  } = useAdminHealth(isAdmin);
+  const { data: config } = useAdminConfig(isAdmin);
+  const toggleMaintenance = useToggleMaintenance();
+
+  const maintenanceMode = health?.maintenanceMode ?? false;
+
+  const handleRefresh = async () => {
+    const result = await refetch();
+    if (result.error) {
+      toast.error(
+        result.error instanceof Error
+          ? result.error.message
+          : "Failed to refresh system health.",
+      );
+      return;
+    }
+    toast.success("System health telemetry refreshed.");
+  };
+
+  if (isAuthLoading || (isAdmin && isHealthLoading && !health)) {
     return (
       <div className="space-y-6 max-w-6xl mx-auto pb-12" data-testid="admin-loading">
         <div className="h-36 rounded-3xl bg-slate-900/60 border border-slate-800 animate-pulse" />
@@ -47,6 +65,9 @@ export default function AdminHealthPage() {
     );
   }
 
+  const dbConnected = health?.database?.status === "Connected";
+  const configCount = config ? Object.keys(config).length : 0;
+
   return (
     <div className="space-y-8 max-w-6xl mx-auto pb-12">
       {/* Header */}
@@ -56,10 +77,15 @@ export default function AdminHealthPage() {
             <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-400 border border-red-500/20">
               Admin Restricted
             </span>
+            {configCount > 0 && (
+              <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                {configCount} Dynamic Config Keys
+              </span>
+            )}
           </div>
           <h1 className="text-3xl font-black text-white flex items-center gap-3">
             <Server className="w-8 h-8 text-cyan-400" />
-            System Health & Operations
+            System Health &amp; Operations
           </h1>
           <p className="text-sm text-slate-400 mt-1">
             Real-time server telemetry, cache status, and application maintenance toggles.
@@ -69,7 +95,7 @@ export default function AdminHealthPage() {
         <div className="flex items-center gap-3">
           <Button
             variant="outline"
-            onClick={handleRefresh}
+            onClick={() => void handleRefresh()}
             disabled={isRefreshing}
             className="bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
           >
@@ -78,7 +104,8 @@ export default function AdminHealthPage() {
           </Button>
 
           <Button
-            onClick={() => setMaintenanceMode(!maintenanceMode)}
+            onClick={() => toggleMaintenance.mutate(!maintenanceMode)}
+            disabled={toggleMaintenance.isPending}
             className={`font-semibold ${
               maintenanceMode
                 ? "bg-red-600 hover:bg-red-700 text-white"
@@ -91,15 +118,37 @@ export default function AdminHealthPage() {
         </div>
       </div>
 
+      {healthError && (
+        <div
+          role="alert"
+          className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-sm text-red-300 flex items-center gap-2"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>
+            {healthError instanceof Error
+              ? healthError.message
+              : "Failed to load system health telemetry."}
+          </span>
+        </div>
+      )}
+
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-6 rounded-2xl bg-slate-900/50 border border-slate-800">
           <div className="flex items-center justify-between mb-4">
             <span className="text-xs font-semibold uppercase text-slate-400">Database</span>
-            <CheckCircle className="w-4 h-4 text-emerald-400" />
+            {dbConnected ? (
+              <CheckCircle className="w-4 h-4 text-emerald-400" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-amber-400" />
+            )}
           </div>
           <div className="text-2xl font-bold text-white">PostgreSQL</div>
-          <div className="text-xs text-emerald-400 mt-1">Connected • 12ms latency</div>
+          <div className={`text-xs mt-1 ${dbConnected ? "text-emerald-400" : "text-amber-400"}`}>
+            {health?.database
+              ? `${health.database.status} • ${health.database.latencyMs}ms latency`
+              : "Unavailable"}
+          </div>
         </div>
 
         <div className="p-6 rounded-2xl bg-slate-900/50 border border-slate-800">
@@ -108,7 +157,11 @@ export default function AdminHealthPage() {
             <CheckCircle className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="text-2xl font-bold text-white">Redis Cluster</div>
-          <div className="text-xs text-emerald-400 mt-1">Operational • 99.4% Hit Rate</div>
+          <div className="text-xs text-emerald-400 mt-1">
+            {health?.cache
+              ? `${health.cache.status} • ${health.cache.detail}`
+              : "Operational"}
+          </div>
         </div>
 
         <div className="p-6 rounded-2xl bg-slate-900/50 border border-slate-800">
@@ -116,8 +169,12 @@ export default function AdminHealthPage() {
             <span className="text-xs font-semibold uppercase text-slate-400">Memory Usage</span>
             <Cpu className="w-4 h-4 text-cyan-400" />
           </div>
-          <div className="text-2xl font-bold text-white">412 MB / 2 GB</div>
-          <div className="text-xs text-slate-400 mt-1">20.6% Utilized</div>
+          <div className="text-2xl font-bold text-white">
+            {health?.memory ? `${health.memory.usedMb} MB / ${health.memory.totalMb} MB` : "—"}
+          </div>
+          <div className="text-xs text-slate-400 mt-1">
+            {health?.memory ? `${health.memory.percentUsed}% Utilized` : "Pending telemetry"}
+          </div>
         </div>
 
         <div className="p-6 rounded-2xl bg-slate-900/50 border border-slate-800">
@@ -125,32 +182,43 @@ export default function AdminHealthPage() {
             <span className="text-xs font-semibold uppercase text-slate-400">API Health</span>
             <Activity className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="text-2xl font-bold text-white">99.98%</div>
-          <div className="text-xs text-emerald-400 mt-1">0 Critical Alerts in 24h</div>
+          <div className="text-2xl font-bold text-white">
+            {health?.api?.status ?? health?.status ?? "Unknown"}
+          </div>
+          <div className="text-xs text-emerald-400 mt-1">
+            {health?.api ? `Uptime ${health.api.uptimeSeconds}s` : "Awaiting check"}
+          </div>
         </div>
       </div>
 
       {/* Services status list */}
       <div className="p-6 rounded-3xl bg-slate-900/40 border border-slate-800 space-y-4">
-        <h3 className="text-base font-bold text-white">Microservices & Dependencies</h3>
+        <h3 className="text-base font-bold text-white">Microservices &amp; Dependencies</h3>
         <div className="space-y-3">
-          {[
-            { name: "GitHub GraphQL API Sync", status: "Healthy", rateLimit: "4,820 / 5,000", uptime: "100%" },
-            { name: "Battle WebSocket Lobby Gateway", status: "Healthy", rateLimit: "Active Rooms: 12", uptime: "99.95%" },
-            { name: "BullMQ Background Jobs Queue", status: "Healthy", rateLimit: "Idle", uptime: "100%" },
-            { name: "Discord Notification Dispatcher", status: "Idle", rateLimit: "Quota OK", uptime: "100%" },
-          ].map((srv, idx) => (
+          {(health?.services ?? []).map((srv, idx) => (
             <div
               key={idx}
               className="flex items-center justify-between p-4 rounded-xl bg-white/[0.02] border border-white/5"
             >
               <div className="flex items-center gap-3">
-                <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]" />
+                <div
+                  className={`w-2.5 h-2.5 rounded-full ${
+                    srv.status === "Healthy"
+                      ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]"
+                      : "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]"
+                  }`}
+                />
                 <span className="text-sm font-semibold text-white">{srv.name}</span>
               </div>
               <div className="flex items-center gap-6 text-xs text-slate-400">
-                <span>{srv.rateLimit}</span>
-                <span className="font-semibold text-emerald-400">{srv.status}</span>
+                <span>{srv.detail}</span>
+                <span
+                  className={`font-semibold ${
+                    srv.status === "Healthy" ? "text-emerald-400" : "text-amber-400"
+                  }`}
+                >
+                  {srv.status}
+                </span>
               </div>
             </div>
           ))}

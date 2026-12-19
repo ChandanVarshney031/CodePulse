@@ -109,5 +109,20 @@ describe('DashboardLayout Cold-Start & Error Retry UI (#7608)', () => {
     expect(clearAuthTokenMock).toHaveBeenCalledTimes(1);
     expect(replaceMock).toHaveBeenCalledWith('/login');
     expect(screen.queryByText(/Waking up backend/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('dashboard-auth-skeleton')).toBeInTheDocument();
+  });
+
+  it('renders deterministic skeleton instead of blank null when hasToken is false during SSR/hydration', () => {
+    authState.hasToken = false;
+    authState.user = undefined;
+
+    render(
+      <DashboardLayout>
+        <div>Dashboard Child</div>
+      </DashboardLayout>,
+    );
+
+    expect(screen.getByTestId('dashboard-auth-skeleton')).toBeInTheDocument();
+    expect(replaceMock).toHaveBeenCalledWith('/login');
   });
 });

@@ -63,8 +63,9 @@ export function generateBadgeSvg(data: DeveloperBadgeData, theme = "dark"): stri
   const formattedPRs = formatNumber(data.totalPRs || 0);
   const formattedStreak = formatNumber(data.streak || 0);
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="495" height="195" viewBox="0 0 495 195" fill="none" role="img" aria-label="CodePulse Developer Badge for ${safeUsername}">
-  <title>CodePulse Developer Badge - ${safeUsername}</title>
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="495" height="195" viewBox="0 0 495 195" fill="none" role="img" aria-labelledby="badge-title badge-desc">
+  <title id="badge-title">CodePulse Developer Badge for ${safeUsername} (Score ${score}/100)</title>
+  <desc id="badge-desc">${safeName} (@${safeUsername}) - ${safePersona}, ${safeRank}, ${escapeXml(formattedCommits)} commits, ${escapeXml(formattedStars)} stars, ${escapeXml(formattedPRs)} pull requests, ${escapeXml(formattedStreak)} day streak.</desc>
   <defs>
     <!-- Background Gradients -->
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -205,8 +206,9 @@ export function generateBadgeSvg(data: DeveloperBadgeData, theme = "dark"): stri
 export function generateFallbackSvg(username: string): string {
   const safeUsername = escapeXml(username || "unknown");
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="495" height="195" viewBox="0 0 495 195" fill="none" role="img" aria-label="CodePulse Badge - User Not Found">
-  <title>CodePulse Developer Badge - User Not Found</title>
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="495" height="195" viewBox="0 0 495 195" fill="none" role="img" aria-labelledby="fallback-badge-title fallback-badge-desc">
+  <title id="fallback-badge-title">CodePulse Developer Badge - User Not Found (@${safeUsername})</title>
+  <desc id="fallback-badge-desc">Could not locate a GitHub profile for @${safeUsername} on CodePulse.</desc>
   <defs>
     <linearGradient id="fallbackBg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#0F172A" />

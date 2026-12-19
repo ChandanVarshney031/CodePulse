@@ -16,6 +16,10 @@ import {
 } from './openapi/openapi-31.builder';
 import { TraceInterceptor } from './common/interceptors/trace.interceptor';
 import { isAllowedHttpOrigin } from './common/config/http-cors';
+import {
+  applySecurityHeaders,
+  shouldEnableSwagger,
+} from './common/config/security-bootstrap';
 
 async function bootstrap() {
   const isSpecExportOnly = process.env.OPENAPI_EXPORT_ONLY === 'true';
@@ -28,16 +32,7 @@ async function bootstrap() {
 
   // Security HTTP Headers
   app.use((_req: any, res: any, next: any) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('X-XSS-Protection', '1; mode=block');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    if (process.env.NODE_ENV === 'production') {
-      res.setHeader(
-        'Strict-Transport-Security',
-        'max-age=31536000; includeSubDomains',
-      );
-    }
+    applySecurityHeaders(res, process.env.NODE_ENV === 'production');
     next();
   });
 
@@ -79,7 +74,9 @@ async function bootstrap() {
   // Strict OpenAPI 3.1.0 Specification Generation & Export
   const document = buildOpenApi31Document(app);
   const specPath = exportOpenApi31SpecToFile(document);
-  SwaggerModule.setup('api/docs', app, document as never);
+  if (shouldEnableSwagger(process.env)) {
+    SwaggerModule.setup('api/docs', app, document as never);
+  }
 
   if (isSpecExportOnly) {
     console.log(`Exported OpenAPI 3.1.0 schema to ${specPath}`);

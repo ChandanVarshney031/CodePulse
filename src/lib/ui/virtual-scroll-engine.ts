@@ -155,26 +155,29 @@ export class VirtualScrollEngine {
    * Binary search query looking up competitor by exact ELO bracket in O(log N)
    */
   binarySearchByElo(sortedByEloDesc: CompetitorEntry[], targetElo: number): number {
+    const len = sortedByEloDesc.length;
+    if (len === 0) return -1;
+
     let low = 0;
-    let high = sortedByEloDesc.length - 1;
+    let high = len - 1;
     let bestIndex = 0;
     let minDiff = Infinity;
 
     while (low <= high) {
-      const mid = Math.floor((low + high) / 2);
-      const diff = Math.abs(sortedByEloDesc[mid].elo - targetElo);
+      const mid = (low + high) >>> 1;
+      const midElo = sortedByEloDesc[mid].elo;
+      if (midElo === targetElo) {
+        return mid;
+      }
 
+      const diff = midElo > targetElo ? midElo - targetElo : targetElo - midElo;
       if (diff < minDiff) {
         minDiff = diff;
         bestIndex = mid;
       }
 
-      if (sortedByEloDesc[mid].elo === targetElo) {
-        return mid;
-      }
-
       // Array sorted in descending order (highest ELO first)
-      if (sortedByEloDesc[mid].elo < targetElo) {
+      if (midElo < targetElo) {
         high = mid - 1;
       } else {
         low = mid + 1;

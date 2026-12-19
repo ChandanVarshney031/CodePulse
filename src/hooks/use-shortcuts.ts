@@ -2,22 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-
-const NAVIGATION_ROUTES: Record<string, string> = {
-  d: "/dashboard",
-  b: "/battles",
-  c: "/challenges",
-  l: "/leaderboard",
-  p: "/profile",
-  a: "/analytics",
-  s: "/settings",
-};
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && Boolean(
-    target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="combobox"]'),
-  );
-}
+import { NAVIGATION_ROUTES, isTypingTarget } from "@/lib/shortcuts";
 
 export function useShortcuts({
   onShowHelp,
@@ -34,8 +19,13 @@ export function useShortcuts({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
-        event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
-        isTypingTarget(event.target) || document.querySelector('[aria-modal="true"]')
+        event.repeat ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        isTypingTarget(event.target) ||
+        document.querySelector('[aria-modal="true"]')
       ) {
         pendingNavigationUntil = 0;
         return;

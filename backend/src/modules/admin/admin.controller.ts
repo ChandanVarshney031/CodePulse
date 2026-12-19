@@ -118,6 +118,20 @@ export class AdminController {
     return this.adminService.deleteUser(id);
   }
 
+  @Get('health')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get real-time system health telemetry (Admin only)' })
+  async getSystemHealth() {
+    return this.adminService.getSystemHealth();
+  }
+
+  @Get('maintenance')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get current maintenance mode state (Admin only)' })
+  async getMaintenanceMode() {
+    return this.adminService.getMaintenanceMode();
+  }
+
   @Post('maintenance')
   @AuditAction('MAINTENANCE_TOGGLED', { targetType: 'SYSTEM', description: 'Maintenance mode toggled' })
   @ApiBearerAuth()
