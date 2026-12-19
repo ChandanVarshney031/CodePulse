@@ -45,14 +45,17 @@ export function usePublicUserProfile(username: string) {
                 xp: (devData.score || 0) * 10,
                 xpToNextLevel: (Math.floor((devData.score || 0) / 100) + 1) * 1000,
               },
-              stats: devData.stats || {
-                totalCommits: 0,
-                totalPRs: 0,
-                totalStars: 0,
-                streak: 0,
-                totalRepos: 0,
-                followers: 0,
-                following: 0,
+              stats: {
+                ...(devData.stats || {
+                  totalCommits: 0,
+                  totalPRs: 0,
+                  totalStars: 0,
+                  streak: 0,
+                  totalRepos: 0,
+                  followers: 0,
+                  following: 0,
+                }),
+                ...(devData.discussions ? { discussions: devData.discussions } : {}),
               },
               repositories: [],
               languages: (devData.topLanguages as TopLanguageDto[] | undefined)?.map((l) => ({

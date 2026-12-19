@@ -11,6 +11,7 @@ import { GithubWrappedBanner } from "@/components/charts/github-wrapped-banner";
 import { RepositoryBubbleChart } from "@/components/charts/repository-bubble-chart";
 import { GlobalRankingMeter } from "@/components/charts/global-ranking-meter";
 import { PrReviewVelocityCard } from "@/components/cards/pr-review-velocity-card";
+import { DiscussionsImpactCard } from "@/components/cards/discussions-impact-card";
 import { StaggerContainer, StaggerItem } from "@/components/animations/page-transition";
 import { AnimatedCounter } from "@/components/animations/animated-counter";
 import { AnalyticsExportModal } from "@/components/analytics/analytics-export-modal";
@@ -250,6 +251,11 @@ export default function AnalyticsPage() {
         {/* PR & Review Velocity Breakdown (Span 12) */}
         <StaggerItem className="md:col-span-12">
           <PrReviewVelocityCard stats={stats} />
+        </StaggerItem>
+
+        {/* GitHub Discussions Impact & Trend (Span 12) */}
+        <StaggerItem className="md:col-span-12">
+          <DiscussionsImpactCard discussions={stats.discussions} />
         </StaggerItem>
 
         {/* In-Browser DuckDB Analytical Query Console (Span 12) */}
