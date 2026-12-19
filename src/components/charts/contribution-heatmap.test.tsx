@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { ContributionHeatmap } from "./contribution-heatmap";
 import type { ContributionDay } from "@/types";
@@ -100,5 +100,31 @@ describe("ContributionHeatmap color palettes", () => {
 
     expect(getSelect().value).toBe("cyberpunk");
     expect(container.querySelector(`.${TOP_LEVEL_CLASS.cyberpunk}`)).not.toBeNull();
+  });
+
+  it("recovers safely from malformed dates and storage write failures", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    Object.defineProperty(window, "localStorage", {
+      value: {
+        getItem: () => {
+          throw new Error("storage blocked");
+        },
+        setItem: () => {
+          throw new Error("quota exceeded");
+        },
+        clear: () => {},
+      },
+      configurable: true,
+    });
+
+    const malformed = [
+      { date: "invalid-date", count: 5, level: 2 },
+      ...sampleData,
+    ] as ContributionDay[];
+
+    expect(() => render(<ContributionHeatmap data={malformed} />)).not.toThrow();
+    fireEvent.change(getSelect(), { target: { value: "ice" } });
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
   });
 });
