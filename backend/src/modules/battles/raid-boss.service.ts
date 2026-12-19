@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { RedisService } from '../../common/redis/redis.service';
+import { RedisKeys } from '../../common/redis/redis-keys';
 
 export type RaidBossArchetype = 'MEMORY_LEAK_HYDRA' | 'RACE_CONDITION_TITAN';
 
@@ -639,7 +640,7 @@ export class RaidBossService {
       try {
         const client = (this.redis as unknown as { getClient?: () => { setex?: (k: string, s: number, v: string) => Promise<unknown> } }).getClient?.();
         if (client?.setex) {
-          client.setex(`raid:encounter:${encounter.raidId}`, 3600, JSON.stringify(encounter)).catch(() => {});
+          client.setex(RedisKeys.raidEncounter(encounter.raidId), 3600, JSON.stringify(encounter)).catch(() => {});
         }
       } catch {
         // ignore non-blocking redis cache sync

@@ -2,14 +2,16 @@
  * Caching and Rate Limiting Constants for GitHub API Proxy Routes
  */
 
+import { RedisKeys } from '../../../common/redis/redis-keys';
+
 export const GITHUB_CACHE_KEYS = {
-  DEVELOPER: (username: string) => `github:developer:${username.toLowerCase()}`,
-  PROFILE: (username: string) => `github:profile:${username.toLowerCase()}`,
-  REPOS: (username: string) => `github:repos:${username.toLowerCase()}`,
-  EVENTS: (username: string) => `github:events:${username.toLowerCase()}`,
-  GISTS: (username: string) => `github:gists:${username.toLowerCase()}`,
+  DEVELOPER: (username: string) => RedisKeys.githubDeveloper(username),
+  PROFILE: (username: string) => RedisKeys.githubProfile(username),
+  REPOS: (username: string) => RedisKeys.githubRepos(username),
+  EVENTS: (username: string) => RedisKeys.githubEvents(username),
+  GISTS: (username: string) => RedisKeys.githubGists(username),
   // Long-lived copy served when the fresh key expired or GitHub is failing
-  STALE: (freshKey: string) => `github:stale:${freshKey}`,
+  STALE: (freshKey: string) => RedisKeys.githubStale(freshKey),
 };
 
 export const GITHUB_CACHE_TTL = {

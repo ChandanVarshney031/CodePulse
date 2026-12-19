@@ -160,6 +160,7 @@
 15. [Deployment Architecture](#15-deployment-architecture)
 16. [Development Setup Guide](#16-development-setup-guide)
 17. [Terminal CLI (`codepulse`)](#17-terminal-cli-codepulse)
+18. [Redis Key & TTL Registry (`docs/redis-keys.md`)](#18-redis-key--ttl-registry-docsredis-keysmd)
 
 ---
 
@@ -1150,6 +1151,12 @@ cd cli
 npm run build
 npm publish --access public
 ```
+
+---
+
+## 18. Redis Key & TTL Registry (`docs/redis-keys.md`)
+
+All backend Redis and CacheManager key prefixes, owner modules, and expiration policies are centralized in `backend/src/common/redis/redis-keys.ts` (`RedisKeys` / `buildRedisKey`) and documented in the [Redis Key & TTL Registry](./docs/redis-keys.md).
 
 ---
 

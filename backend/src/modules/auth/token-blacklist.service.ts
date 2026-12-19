@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import Redis from 'ioredis';
+import { RedisKeys } from '../../common/redis/redis-keys';
 
 @Injectable()
 export class TokenBlacklistService implements OnModuleInit, OnModuleDestroy {
@@ -124,22 +125,22 @@ export class TokenBlacklistService implements OnModuleInit, OnModuleDestroy {
     ttlSeconds: number = TokenBlacklistService.DEFAULT_TTL_SECONDS,
   ): Promise<void> {
     const tokenHash = this.hashToken(token);
-    await this.setBlacklistEntry(`blacklist:${tokenHash}`, ttlSeconds);
+    await this.setBlacklistEntry(RedisKeys.blacklistToken(tokenHash), ttlSeconds);
   }
 
   async blacklistFamily(
     familyId: string,
     ttlSeconds: number = TokenBlacklistService.DEFAULT_TTL_SECONDS,
   ): Promise<void> {
-    await this.setBlacklistEntry(`blacklist:family:${familyId}`, ttlSeconds);
+    await this.setBlacklistEntry(RedisKeys.blacklistFamily(familyId), ttlSeconds);
   }
 
   async isTokenBlacklisted(token: string): Promise<boolean> {
     const tokenHash = this.hashToken(token);
-    return this.isKeyBlacklisted(`blacklist:${tokenHash}`);
+    return this.isKeyBlacklisted(RedisKeys.blacklistToken(tokenHash));
   }
 
   async isFamilyBlacklisted(familyId: string): Promise<boolean> {
-    return this.isKeyBlacklisted(`blacklist:family:${familyId}`);
+    return this.isKeyBlacklisted(RedisKeys.blacklistFamily(familyId));
   }
 }

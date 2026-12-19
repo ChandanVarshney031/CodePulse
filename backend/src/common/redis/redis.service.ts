@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import Redis from 'ioredis';
+import { RedisKeys } from './redis-keys';
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -296,7 +297,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   ): Promise<RateLimitResult> {
     const { capacity, refillRatePerSec, cost = 1 } = options;
     const nowSec = Date.now() / 1000;
-    const redisKey = `ratelimit:tb:${key}`;
+    const redisKey = RedisKeys.rateLimitTokenBucket(key);
 
     if (this.client && this.isConnected) {
       try {
@@ -344,7 +345,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   ): Promise<RateLimitResult> {
     const { limit, windowSec } = options;
     const nowMs = Date.now();
-    const redisKey = `ratelimit:sw:${key}`;
+    const redisKey = RedisKeys.rateLimitSlidingWindow(key);
     const memberId = `${nowMs}-${Math.random().toString(36).substring(2, 7)}`;
 
     if (this.client && this.isConnected) {
