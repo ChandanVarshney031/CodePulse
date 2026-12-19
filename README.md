@@ -132,7 +132,11 @@
 
 # 📖 CodePulse (DevBattle) — Complete Project Architecture Document
 
+<<<<<<< HEAD
 > **Version:** 2.0 | **Last Updated:** December 2026  
+=======
+> **Version:** 1.1 | **Last Updated:** December 2026  
+>>>>>>> origin/main
 > **Author:** code-with-abhi-i5 | **Repository:** [CodePulse on GitHub](https://github.com/code-with-abhi-i5/CodePulse)
 
 ---
@@ -638,9 +642,9 @@ GitHub API → Raw JSON → Process → Score Calculation → Persona Assignment
 
 ### 8.2 Dynamic GitHub Profile SVG Badge Generator
 
-**File:** [`src/app/api/badge/[username]/route.ts`](file:///src/app/api/badge/[username]/route.ts)
+**File:** [`src/app/api/badge/[username]/route.ts`](./src/app/api/badge/[username]/route.ts)
 
-**Endpoint:** `GET /api/badge/:username`
+**Endpoint:** `GET /api/badge/:username` (optional `?theme=dark` query parameter, defaults to `dark`)
 
 **What It Does:**
 1. Fetches developer metrics (Pulse score, global rank, tier/persona, commits, stars, PRs, streak) from the NestJS backend API or GitHub proxy.
@@ -649,9 +653,18 @@ GitHub API → Raw JSON → Process → Score Calculation → Persona Assignment
 4. Serves with caching headers: `Cache-Control: public, max-age=3600, s-maxage=7200`.
 5. Gracefully handles non-existent or invalid usernames with an elegant fallback SVG badge (status 200, SVG content-type), ensuring GitHub README embeds (`![CodePulse Badge](...)`) always render cleanly through GitHub Camo without broken image icons.
 
-**Embed in GitHub README:**
+**Base URL:** Uses the live deployment at `https://code-pulse-three.vercel.app` (replace with your configured `NEXT_PUBLIC_APP_URL` if self-hosting), and replace `your-username` with your GitHub username.
+
+**Embed in GitHub README (Markdown):**
 ```markdown
-[![CodePulse Badge](https://codepulse.dev/api/badge/your-username)](https://codepulse.dev)
+[![CodePulse Badge](https://code-pulse-three.vercel.app/api/badge/your-username)](https://code-pulse-three.vercel.app)
+```
+
+**Embed in GitHub README (HTML):**
+```html
+<a href="https://code-pulse-three.vercel.app">
+  <img src="https://code-pulse-three.vercel.app/api/badge/your-username" alt="CodePulse Badge" />
+</a>
 ```
 
 ---
@@ -1076,7 +1089,7 @@ Requires Docker with Compose v2. From the repository root:
 docker compose -f docker-compose.dev.yml up --build
 # or: sh scripts/dev-setup.sh   (Windows: scripts\dev-setup.bat)
 ```
-This starts PostgreSQL 16, Redis 7, Mailpit, the NestJS API and the Next.js app. The backend waits for a healthy database, then runs `prisma migrate deploy` and `prisma db seed` before starting, so the database is ready with no manual steps. Both are idempotent: restarting or re-running `up` will not duplicate data.
+This starts PostgreSQL 16, Redis 7, Mailpit, the NestJS API and the Next.js app. The backend waits for a healthy database, then runs `prisma generate`, `prisma migrate deploy`, and `prisma db seed` before starting, so the database is ready with no manual steps. Both `migrate deploy` and `prisma db seed` (via upserts) are idempotent: restarting or re-running `up` will not duplicate data.
 
 - Frontend: http://localhost:3000, API: http://localhost:3001/api/v1, Swagger: http://localhost:3001/api/docs, Mailpit: http://localhost:8025
 - Source is bind-mounted, so edits hot-reload. Optional secrets (`GITHUB_TOKEN`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `JWT_SECRET`) are read from a root `.env`.
@@ -1126,14 +1139,26 @@ cd backend
 docker compose up -d
 ```
 
+<<<<<<< HEAD
 ### Step 6: Apply Database Migrations & Seed Data
+=======
+### Step 6: Apply Migrations and Seed the Database
+Run the exact same Prisma sequence used by the Docker dev entrypoint so your local database matches the Docker setup (`migrate deploy` only applies pending SQL migrations, and `prisma db seed` uses `upsert` operations, so both steps are idempotent and safe to re-run without duplicating data):
+>>>>>>> origin/main
 ```bash
 cd backend
 npx prisma generate
 npx prisma migrate deploy
+<<<<<<< HEAD
 npx prisma db seed
+=======
+npx prisma db seed       # Idempotent: uses upserts, safe to re-run
+>>>>>>> origin/main
 ```
 > Both `prisma migrate deploy` and `prisma db seed` are idempotent and match the Docker startup flow. Only use `npx prisma db push` when iterating on an unmigrated local schema draft before creating a migration.
+
+> [!NOTE]
+> Use `npx prisma migrate deploy` rather than `npx prisma db push` during normal setup. `db push` updates the schema directly without reading or tracking SQL files in `backend/prisma/migrations/`, which can leave your database in a different state from Docker/production (for example, missing custom migration SQL and migration history). Reserve `npx prisma db push` strictly for rapid prototyping of schema changes against a disposable scratch database before creating a tracked migration with `npx prisma migrate dev`.
 
 ### Step 7: Start the Backend
 ```bash

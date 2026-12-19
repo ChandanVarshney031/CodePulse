@@ -106,10 +106,17 @@ function subscribeToPalette(onChange: () => void) {
   };
 }
 
+function logHeatmapWarning(context: string, err: unknown) {
+  if (process.env.NODE_ENV !== "production") {
+    console.warn(`[ContributionHeatmap] ${context}:`, err);
+  }
+}
+
 function getStoredPalette(): string | null {
   try {
     return window.localStorage.getItem(PALETTE_STORAGE_KEY);
-  } catch {
+  } catch (err: unknown) {
+    logHeatmapWarning("Failed to read stored palette", err);
     return null;
   }
 }
@@ -121,7 +128,9 @@ function getServerPalette(): string | null {
 function savePalette(id: PaletteId) {
   try {
     window.localStorage.setItem(PALETTE_STORAGE_KEY, id);
-  } catch {}
+  } catch (err: unknown) {
+    logHeatmapWarning("Failed to persist palette", err);
+  }
   window.dispatchEvent(new Event(PALETTE_CHANGE_EVENT));
 }
 
@@ -142,7 +151,15 @@ export function ContributionHeatmap({ className, data = [] }: ContributionHeatma
     const weeksCount = isYear ? 52 : 24;
     const totalDays = weeksCount * 7;
 
-    const sorted = [...data].sort(
+    const validData = data.filter((d) => {
+      const valid = typeof d?.date === "string" && !Number.isNaN(new Date(d.date).getTime());
+      if (!valid) {
+        logHeatmapWarning("Skipping contribution day with invalid date", d?.date);
+      }
+      return valid;
+    });
+
+    const sorted = [...validData].sort(
       (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
     );
 
@@ -155,12 +172,13 @@ export function ContributionHeatmap({ className, data = [] }: ContributionHeatma
 
     if (filtered.length < totalDays) {
       const paddingNeeded = totalDays - filtered.length;
-      const firstDate =
+      const candidateFirstDate =
         filtered.length > 0
           ? new Date(filtered[0].date)
           : isYear
           ? new Date(`${selectedTimeframe}-01-01`)
           : new Date();
+      const firstDate = Number.isNaN(candidateFirstDate.getTime()) ? new Date() : candidateFirstDate;
 
       const paddedDays: ContributionDay[] = [];
       for (let i = paddingNeeded; i > 0; i--) {

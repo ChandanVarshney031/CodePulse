@@ -2,6 +2,39 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getOptionalSupabaseConfig } from './config';
 
+export const PROTECTED_ROUTES = [
+  '/dashboard',
+  '/analytics',
+  '/repositories',
+  '/compare',
+  '/battles',
+  '/leaderboard',
+  '/challenges',
+  '/achievements',
+  '/profile',
+  '/settings',
+  '/admin',
+  '/bounties',
+  '/battle-pass',
+  '/bookmarks',
+  '/certificates',
+  '/guilds',
+  '/mentorship',
+  '/org',
+  '/topography',
+  '/feed',
+] as const;
+
+export function isProtectedDashboardPath(pathname: string): boolean {
+  return PROTECTED_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`),
+  );
+}
+
+export function isAdminPath(pathname: string): boolean {
+  return pathname === '/admin' || pathname.startsWith('/admin/');
+}
+
 export function sanitizeOAuthNextPath(rawNext: string | null): string {
   if (!rawNext) return '/dashboard';
   const trimmed = rawNext.trim();
@@ -69,20 +102,7 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
-  const protectedRoutes = [
-    '/dashboard',
-    '/analytics',
-    '/repositories',
-    '/compare',
-    '/battles',
-    '/leaderboard',
-    '/challenges',
-    '/achievements',
-    '/profile',
-    '/settings',
-  ];
-
-  const isProtectedRoute = protectedRoutes.some((route) => pathname.startsWith(route));
+  const isProtectedRoute = isProtectedDashboardPath(pathname);
   const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/signup');
 
   // If user is not authenticated and trying to access protected route -> redirect to login
@@ -91,6 +111,21 @@ export async function updateSession(request: NextRequest) {
     url.pathname = '/login';
     url.searchParams.set('redirectTo', pathname);
     return NextResponse.redirect(url);
+  }
+
+  // Enforce admin role when Supabase JWT carries an explicit non-admin role claim
+  if (user && isAdminPath(pathname)) {
+    const claimRole = user.app_metadata?.role;
+    if (
+      typeof claimRole === 'string' &&
+      claimRole.length > 0 &&
+      claimRole.toUpperCase() !== 'ADMIN' &&
+      claimRole.toUpperCase() !== 'SUPER_ADMIN'
+    ) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/dashboard';
+      return NextResponse.redirect(url);
+    }
   }
 
   // If user is authenticated and trying to access login/signup -> redirect to dashboard

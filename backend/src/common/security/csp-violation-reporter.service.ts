@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 export interface CspViolationReport {
   documentUri: string;
   referrer?: string;
@@ -28,13 +30,24 @@ export interface SanitizedViolation {
 export class CspViolationReporterService {
   private readonly reports = new Map<string, SanitizedViolation>();
   private readonly maxStored = 5000;
+  private readonly maxFieldLength = 256;
+  private readonly rateWindowMs = 60_000;
+  private readonly maxReportsPerWindow = 60;
+  private readonly ingestTimestamps = new Map<string, number[]>();
 
   /**
-   * Processes an incoming CSP violation report.
+   * Processes an incoming CSP violation report with bounded payload sizes,
+   * cryptographic UUIDs, and per-source rate limiting.
    */
   processReport(raw: CspViolationReport): SanitizedViolation {
-    const blocked = raw.blockedUri || 'unknown';
-    const directive = raw.effectiveDirective || raw.violatedDirective || 'unknown';
+    const blocked = String(raw.blockedUri || 'unknown')
+      .replace(/[\u0000-\u001F\u007F]/g, '')
+      .slice(0, this.maxFieldLength);
+    const directive = String(
+      raw.effectiveDirective || raw.violatedDirective || 'unknown',
+    )
+      .replace(/[\u0000-\u001F\u007F]/g, '')
+      .slice(0, this.maxFieldLength);
     const key = `${directive}:${blocked}`;
 
     const isSuspiciousXss =
@@ -45,15 +58,27 @@ export class CspViolationReporterService {
 
     const severity = isSuspiciousXss ? 'CRITICAL' : directive.includes('connect-src') ? 'WARNING' : 'INFO';
 
+    const now = Date.now();
+    const rateKey = raw.ipAddress || key;
+    const recent = (this.ingestTimestamps.get(rateKey) ?? []).filter(
+      (ts) => now - ts < this.rateWindowMs,
+    );
     const existing = this.reports.get(key);
+    if (recent.length >= this.maxReportsPerWindow) {
+      if (existing) return existing;
+      throw new Error('CSP violation report rate limit exceeded');
+    }
+    recent.push(now);
+    this.ingestTimestamps.set(rateKey, recent);
+
     if (existing) {
       existing.count += 1;
       return existing;
     }
 
     const violation: SanitizedViolation = {
-      id: `csp-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      timestamp: Date.now(),
+      id: `csp-${randomUUID()}`,
+      timestamp: now,
       blockedUri: blocked,
       directive,
       severity,
