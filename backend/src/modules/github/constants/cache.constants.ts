@@ -7,6 +7,7 @@ export const GITHUB_CACHE_KEYS = {
   PROFILE: (username: string) => `github:profile:${username.toLowerCase()}`,
   REPOS: (username: string) => `github:repos:${username.toLowerCase()}`,
   EVENTS: (username: string) => `github:events:${username.toLowerCase()}`,
+  GISTS: (username: string) => `github:gists:${username.toLowerCase()}`,
   // Long-lived copy served when the fresh key expired or GitHub is failing
   STALE: (freshKey: string) => `github:stale:${freshKey}`,
 };
@@ -17,6 +18,7 @@ export const GITHUB_CACHE_TTL = {
   PROFILE: 10 * 60 * 1000,  // 10 minutes
   REPOS: 5 * 60 * 1000,     // 5 minutes
   EVENTS: 3 * 60 * 1000,    // 3 minutes
+  GISTS: 5 * 60 * 1000,     // 5 minutes
 };
 
 export const GITHUB_STALE_TTL = 60 * 60 * 1000; // 1 hour

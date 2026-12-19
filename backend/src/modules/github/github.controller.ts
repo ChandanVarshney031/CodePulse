@@ -265,6 +265,45 @@ export class GithubController {
     );
   }
 
+  @Get('gists/:username')
+  @ApiOperation({
+    summary: 'Proxy public GitHub gists analytics',
+    description:
+      'Fetches public gists count, stars, top languages, and latest gists for a user. Cached for 5 minutes. Rate-limited to 30 requests/minute.',
+  })
+  @ApiParam({
+    name: 'username',
+    required: true,
+    type: String,
+    example: 'torvalds',
+  })
+  @ApiQuery({ name: 'force', required: false, type: Boolean, example: false })
+  @ApiResponse({
+    status: 200,
+    description: 'User public gists analytics retrieved successfully',
+  })
+  @ApiResponse({ status: 404, description: 'GitHub user not found' })
+  @ApiResponse({ status: 429, description: 'Rate limit exceeded' })
+  @Throttle({
+    default: {
+      limit: GITHUB_RATE_LIMITS.PROXY_LIMIT,
+      ttl: GITHUB_RATE_LIMITS.PROXY_TTL,
+    },
+  })
+  async getGists(
+    @Param('username') username: string,
+    @Query() query: GitHubQueryDto,
+    @Headers('authorization') authHeader?: string,
+    @Res({ passthrough: true }) res?: Response,
+  ) {
+    const token = this.extractToken(authHeader);
+    const force = Boolean(query.force || query.refresh);
+    return this.withCacheHeader(
+      res,
+      await this.githubService.getUserGistsCached(username, token, force),
+    );
+  }
+
   @Delete('cache/:username')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)

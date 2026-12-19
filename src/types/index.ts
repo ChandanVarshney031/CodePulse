@@ -51,6 +51,32 @@ export interface DeveloperStats {
   contributionData?: ContributionDay[];
 }
 
+export interface GistLanguageStat {
+  language: string;
+  count: number;
+}
+
+export interface PublicGistSummary {
+  id: string;
+  description: string;
+  htmlUrl: string;
+  filesCount: number;
+  primaryLanguage: string;
+  languages: string[];
+  stars: number;
+  comments: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GistsAnalyticsData {
+  username: string;
+  totalGists: number;
+  totalStars: number;
+  topLanguages: GistLanguageStat[];
+  latestGists: PublicGistSummary[];
+}
+
 // ===========================
 // Repository Types
 // ===========================

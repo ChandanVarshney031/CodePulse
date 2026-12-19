@@ -415,6 +415,167 @@ export class GithubService {
   }
 
   /**
+   * Fetches public GitHub gists and summarizes counts, stars, top languages, and latest gists.
+   */
+  async fetchUserGists(username: string, token?: string) {
+    const encoded = encodeURIComponent(username);
+    const effectiveToken = token || this.configService?.get<string>('GITHUB_TOKEN');
+
+    if (effectiveToken) {
+      try {
+        const gqlRes = await axios.post(
+          'https://api.github.com/graphql',
+          {
+            query: `
+              query GetDeveloperGists($login: String!) {
+                user(login: $login) {
+                  gists(first: 100, privacy: PUBLIC, orderBy: { field: UPDATED_AT, direction: DESC }) {
+                    totalCount
+                    nodes {
+                      name
+                      id
+                      description
+                      url
+                      stargazerCount
+                      createdAt
+                      updatedAt
+                      files {
+                        name
+                        language {
+                          name
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            `,
+            variables: { login: username },
+          },
+          {
+            headers: {
+              'User-Agent': 'CodePulse-Developer-Platform',
+              Authorization: `Bearer ${effectiveToken}`,
+            },
+            timeout: 5000,
+          },
+        );
+
+        const userNode = gqlRes.data?.data?.user;
+        if (userNode === null) {
+          throw new NotFoundException(`GitHub user @${username} not found`);
+        }
+
+        const conn = userNode?.gists;
+        if (conn && Array.isArray(conn.nodes)) {
+          const langCounts = new Map<string, number>();
+          let totalStars = 0;
+
+          const normalized = conn.nodes
+            .filter(Boolean)
+            .map((node: any, idx: number) => {
+              const files = Array.isArray(node.files) ? node.files.filter(Boolean) : [];
+              const firstFile = files[0]?.name || `gist-${idx + 1}`;
+              const langs = files
+                .map((f: any) => f?.language?.name?.trim?.() || '')
+                .filter(Boolean);
+              for (const l of langs) {
+                langCounts.set(l, (langCounts.get(l) || 0) + 1);
+              }
+              const stars = typeof node.stargazerCount === 'number' ? Math.max(0, node.stargazerCount) : 0;
+              totalStars += stars;
+
+              return {
+                id: String(node.name || node.id || idx),
+                description: (node.description || '').trim() || firstFile,
+                htmlUrl:
+                  node.url ||
+                  `https://gist.github.com/${encoded}/${encodeURIComponent(String(node.name || ''))}`,
+                filesCount: files.length,
+                primaryLanguage: langs[0] || 'Plain Text',
+                languages: langs,
+                stars,
+                comments: 0,
+                createdAt: node.createdAt || '',
+                updatedAt: node.updatedAt || node.createdAt || '',
+              };
+            });
+
+          return {
+            username,
+            totalGists:
+              typeof conn.totalCount === 'number'
+                ? Math.max(normalized.length, conn.totalCount)
+                : normalized.length,
+            totalStars,
+            topLanguages: Array.from(langCounts.entries())
+              .sort((a, b) => (b[1] !== a[1] ? b[1] - a[1] : a[0].localeCompare(b[0])))
+              .slice(0, 5)
+              .map(([language, count]) => ({ language, count })),
+            latestGists: normalized.slice(0, 5),
+          };
+        }
+      } catch (err: any) {
+        if (err instanceof NotFoundException) throw err;
+        // Fall through to REST gists endpoint if GraphQL fails
+      }
+    }
+
+    try {
+      const response = await axios.get(`https://api.github.com/users/${encoded}/gists`, {
+        headers: this.getHeaders(token),
+        params: { per_page: 100 },
+      });
+
+      const rawGists = Array.isArray(response.data) ? response.data : [];
+      const publicGists = rawGists.filter((g: any) => g && g.public !== false);
+      const langCounts = new Map<string, number>();
+      let totalStars = 0;
+
+      const items = publicGists.map((gist: any, idx: number) => {
+        const files = Object.entries(gist.files || {}).filter(([, f]) => Boolean(f));
+        const firstFile = (files[0]?.[1] as any)?.filename || files[0]?.[0] || `gist-${idx + 1}`;
+        const langs = files
+          .map(([, f]) => (f as any)?.language?.trim?.() || '')
+          .filter(Boolean);
+        for (const l of langs) {
+          langCounts.set(l, (langCounts.get(l) || 0) + 1);
+        }
+        const stars = typeof gist.stargazer_count === 'number' ? Math.max(0, gist.stargazer_count) : 0;
+        totalStars += stars;
+
+        return {
+          id: String(gist.id ?? idx),
+          description: (gist.description || '').trim() || firstFile,
+          htmlUrl: gist.html_url || `https://gist.github.com/${encoded}`,
+          filesCount: files.length,
+          primaryLanguage: langs[0] || 'Plain Text',
+          languages: langs,
+          stars,
+          comments: typeof gist.comments === 'number' ? Math.max(0, gist.comments) : 0,
+          createdAt: gist.created_at || '',
+          updatedAt: gist.updated_at || gist.created_at || '',
+        };
+      });
+
+      items.sort((a: any, b: any) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
+
+      return {
+        username,
+        totalGists: items.length,
+        totalStars,
+        topLanguages: Array.from(langCounts.entries())
+          .sort((a, b) => (b[1] !== a[1] ? b[1] - a[1] : a[0].localeCompare(b[0])))
+          .slice(0, 5)
+          .map(([language, count]) => ({ language, count })),
+        latestGists: items.slice(0, 5),
+      };
+    } catch (error: any) {
+      return this.handleAxiosError(error, 'fetchUserGists', username);
+    }
+  }
+
+  /**
    * Fetches and compiles comprehensive developer analytics (score, persona, stats, habit).
    */
   async fetchDeveloperAnalytics(username: string, token?: string) {
@@ -878,6 +1039,25 @@ export class GithubService {
   }
 
   /**
+   * Retrieves user public gists summary with smart caching (TTL: 5 minutes).
+   */
+  async getUserGistsCached(
+    username: string,
+    token?: string,
+    forceRefresh: boolean = false,
+  ) {
+    const result = await this.getWithSwr<Record<string, any>>({
+      key: GITHUB_CACHE_KEYS.GISTS(username),
+      ttl: GITHUB_CACHE_TTL.GISTS,
+      forceRefresh,
+      label: `user gists: ${username}`,
+      fetcher: () => this.fetchUserGists(username, token),
+      fallback: () => GITHUB_FALLBACK.GISTS(username),
+    });
+    return { ...result.data, ...this.withFlags(result) };
+  }
+
+  /**
    * Clears and invalidates all cached keys associated with a GitHub username.
    */
   async invalidateUserCache(username: string) {
@@ -886,16 +1066,19 @@ export class GithubService {
     const profileKey = GITHUB_CACHE_KEYS.PROFILE(normalized);
     const reposKey = `${GITHUB_CACHE_KEYS.REPOS(normalized)}:30`;
     const eventsKey = `${GITHUB_CACHE_KEYS.EVENTS(normalized)}:30`;
+    const gistsKey = GITHUB_CACHE_KEYS.GISTS(normalized);
 
     await Promise.all([
       this.cacheManager?.del(developerKey),
       this.cacheManager?.del(profileKey),
       this.cacheManager?.del(reposKey),
       this.cacheManager?.del(eventsKey),
+      this.cacheManager?.del(gistsKey),
       this.staleStore?.del(GITHUB_CACHE_KEYS.STALE(developerKey)),
       this.staleStore?.del(GITHUB_CACHE_KEYS.STALE(profileKey)),
       this.staleStore?.del(GITHUB_CACHE_KEYS.STALE(reposKey)),
       this.staleStore?.del(GITHUB_CACHE_KEYS.STALE(eventsKey)),
+      this.staleStore?.del(GITHUB_CACHE_KEYS.STALE(gistsKey)),
     ]);
 
     this.logger.log(`Successfully invalidated all caches for user: ${username}`);
@@ -903,7 +1086,7 @@ export class GithubService {
     return {
       invalidated: true,
       username,
-      clearedKeys: [developerKey, profileKey, reposKey, eventsKey],
+      clearedKeys: [developerKey, profileKey, reposKey, eventsKey, gistsKey],
       timestamp: new Date().toISOString(),
     };
   }
