@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef, Suspense, type ComponentType } from "react";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
@@ -166,7 +167,14 @@ function ProfileCard({ dev, isWinner }: { dev: DevData; isWinner: boolean }) {
       <div className="flex flex-col items-center text-center">
         <div className="relative mb-4">
           <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-black/10 dark:border-[rgba(255,255,255,0.12)]">
-            <img alt={dev.name} className="w-full h-full object-cover" src={dev.avatar} />
+            <Image
+              alt={dev.name || dev.username}
+              className="w-full h-full object-cover"
+              src={dev.avatar}
+              width={80}
+              height={80}
+              unoptimized
+            />
           </div>
           {isWinner && (
             <motion.div
