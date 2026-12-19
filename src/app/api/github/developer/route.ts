@@ -5,6 +5,7 @@ import {
   buildProxyResponseHeaders,
   classifyGithubToken,
 } from './cache-policy';
+import { detectCodingHabit, resolveDeveloperTimeZone } from './habit';
 
 const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
@@ -64,6 +65,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const rawUsername = searchParams.get('username');
   const force = searchParams.get('force') === 'true';
+  const explicitTz = searchParams.get('tz') ?? searchParams.get('timezone');
 
   if (!rawUsername || !rawUsername.trim()) {
     return NextResponse.json({ error: 'Username is required' }, { status: 400 });
@@ -261,26 +263,13 @@ export async function GET(request: Request) {
       recordPartialWarning(warnings, 'stats_sample', e);
     }
 
-    let habit = { title: "Consistent Coder", iconName: "Coffee" };
+    let habit = { title: "Unknown", iconName: "HelpCircle" };
     try {
       const eventsRes = await fetch(`https://api.github.com/users/${encodedUsername}/events/public?per_page=50`, fetchOptions);
       if (eventsRes.ok) {
         const events = (await eventsRes.json()) as GitHubEventItem[];
-        let morning = 0, afternoon = 0, evening = 0, night = 0;
-        for (const ev of events) {
-          if (ev.type === 'PushEvent' || ev.type === 'CreateEvent') {
-            const hour = new Date(ev.created_at ?? 0).getHours();
-            if (hour >= 5 && hour < 12) morning++;
-            else if (hour >= 12 && hour < 18) afternoon++;
-            else if (hour >= 18 && hour < 23) evening++;
-            else night++;
-          }
-        }
-        const max = Math.max(morning, afternoon, evening, night);
-        if (max === night && night > 0) habit = { title: "Night Owl", iconName: "Moon" };
-        else if (max === morning && morning > 0) habit = { title: "Early Bird", iconName: "Sun" };
-        else if (max === evening && evening > 0) habit = { title: "Evening Coder", iconName: "Sunset" };
-        else if (max === afternoon && afternoon > 0) habit = { title: "Afternoon Coder", iconName: "Coffee" };
+        const timeZone = resolveDeveloperTimeZone(explicitTz, data.location);
+        habit = detectCodingHabit(events, { timeZone });
       } else {
         warnings.push(`events:${eventsRes.status}`);
       }
