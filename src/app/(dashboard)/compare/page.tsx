@@ -532,6 +532,14 @@ function CompareDashboard() {
           <p className="text-sm text-[#A1A1AA] max-w-md mx-auto">
             Put two GitHub profiles head-to-head. Streaks, contributions, languages — who comes out on top?
           </p>
+          <a
+            href="https://github.com/code-with-abhi-i5/CodePulse/blob/main/docs/scoring.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-block mt-2 text-xs text-emerald-500 hover:underline"
+          >
+            How Pulse Score &amp; Tiers are calculated
+          </a>
         </div>
 
         <div className="mb-10">
