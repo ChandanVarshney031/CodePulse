@@ -5,6 +5,7 @@ import {
   buildGithubCacheKey,
   classifyGithubToken,
 } from "./cache-policy";
+import { clearLanguageAggregationCache } from "./languages";
 
 vi.mock("next/cache", () => ({
   revalidateTag: vi.fn(),
@@ -15,6 +16,7 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    clearLanguageAggregationCache();
     delete process.env.INTERNAL_API_URL;
     delete process.env.NEXT_PUBLIC_API_URL;
     delete process.env.GITHUB_TOKEN;
@@ -103,7 +105,7 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
       const url = String(input);
       const headers = (init?.headers ?? {}) as Record<string, string>;
       const auth = headers.Authorization;
-      calls.push({ url, auth, cache: init?.cache, next: (init as any)?.next });
+      calls.push({ url, auth, cache: init?.cache, next: (init as { next?: unknown } | undefined)?.next });
 
       if (url.endsWith("/users/octo-cat")) {
         return new Response(
@@ -243,6 +245,62 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
     } finally {
       fetchSpy.mockRestore();
       warnSpy.mockRestore();
+    }
+  });
+
+  it("computes byte-weighted language percentages summing to 100% via /repos/{owner}/{repo}/languages (#8648)", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/users/polyglot")) {
+        return new Response(
+          JSON.stringify({ id: 33, login: "polyglot", followers: 10, public_repos: 2 }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/users/polyglot/repos?per_page=100")) {
+        return new Response(
+          JSON.stringify([
+            { name: "ml-frontend", stargazers_count: 50, language: "Python", fork: false, private: false },
+            { name: "tiny-script", stargazers_count: 2, language: "Shell", fork: false, private: false },
+          ]),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/repos/polyglot/ml-frontend/languages")) {
+        return new Response(
+          JSON.stringify({ TypeScript: 60000, Python: 30000 }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/repos/polyglot/tiny-script/languages")) {
+        return new Response(
+          JSON.stringify({ Shell: 10000 }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/search/")) {
+        return new Response(JSON.stringify({ total_count: 1 }), { status: 200 });
+      }
+      if (url.includes("github-contributions-api")) {
+        return new Response(JSON.stringify({ contributions: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+
+    try {
+      const res = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=polyglot"),
+      );
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.languageStats).toEqual({ source: "bytes", totalBytes: 100000 });
+      expect(data.topLanguages).toEqual([
+        { name: "TypeScript", count: 60, bytes: 60000, percentage: 60 },
+        { name: "Python", count: 30, bytes: 30000, percentage: 30 },
+        { name: "Shell", count: 10, bytes: 10000, percentage: 10 },
+      ]);
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 });

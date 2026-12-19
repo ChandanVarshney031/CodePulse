@@ -18,6 +18,10 @@ import {
 import { fetchStatsWithRetry } from './stats-retry';
 import { detectCodingHabit, resolveDeveloperTimeZone } from './habit';
 import { fetchGithubDiscussions } from './discussions';
+import {
+  aggregateDeveloperLanguages,
+  type AggregatedLanguageEntry,
+} from './languages';
 
 const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 
@@ -35,8 +39,13 @@ interface GitHubUserResponse {
 
 interface GitHubRepoItem {
   name: string;
+  private?: boolean;
   fork?: boolean;
+  archived?: boolean;
   stargazers_count?: number;
+  pushed_at?: string | null;
+  updated_at?: string | null;
+  size?: number;
   language?: string | null;
   description?: string | null;
   topics?: string[];
@@ -176,22 +185,18 @@ export async function GET(request: Request) {
 
     let totalStars = 0;
     const totalRepos = data.public_repos || 0;
-    const languagesMap: Record<string, number> = {};
+    let publicRepos: GitHubRepoItem[] = [];
     const frameworksMap: Record<string, number> = {};
 
     try {
       const reposRes = await fetch(`https://api.github.com/users/${encodedUsername}/repos?per_page=100`, fetchOptions);
       if (reposRes.ok) {
         const rawRepos = await reposRes.json();
-        const repos: GitHubRepoItem[] = Array.isArray(rawRepos)
+        publicRepos = Array.isArray(rawRepos)
           ? (rawRepos as GitHubRepoItem[]).filter((r) => !r?.private)
           : [];
-        totalStars = repos.reduce((acc, r) => acc + (r.stargazers_count || 0), 0);
-        repos.forEach((r) => {
-           if (r.language && !r.fork) {
-              languagesMap[r.language] = (languagesMap[r.language] || 0) + 1;
-           }
-
+        totalStars = publicRepos.reduce((acc, r) => acc + (r.stargazers_count || 0), 0);
+        publicRepos.forEach((r) => {
            const desc = (r.description || "").toLowerCase();
            KNOWN_FRAMEWORKS.forEach(fw => {
              if ((r.topics && r.topics.includes(fw)) || desc.includes(fw)) {
@@ -206,10 +211,22 @@ export async function GET(request: Request) {
       recordPartialWarning(warnings, 'repos', e);
     }
 
-    const topLanguages = Object.entries(languagesMap)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 3)
-      .map(e => ({ name: e[0], count: e[1] }));
+    let topLanguages: AggregatedLanguageEntry[] = [];
+    let languageSource: 'bytes' | 'fallback' = 'fallback';
+    let languageBytesScanned = 0;
+    if (publicRepos.length > 0) {
+      const langSummary = await aggregateDeveloperLanguages({
+        owner: data.login || username,
+        repos: publicRepos,
+        fetchOptions,
+        cacheKey: tokenCtx.cacheKey,
+        allowInMemoryCache: tokenCtx.tokenClass !== 'user',
+        bypassCacheRead: force,
+      });
+      topLanguages = langSummary.topLanguages;
+      languageSource = langSummary.source;
+      languageBytesScanned = langSummary.totalBytes;
+    }
 
     let totalPRs = 0;
     try {
@@ -392,6 +409,10 @@ export async function GET(request: Request) {
       globalRank,
       frameworks: frameworksMap,
       topLanguages,
+      languageStats: {
+        source: languageSource,
+        totalBytes: languageBytesScanned,
+      },
       streakSource,
       statsEstimated: !hasAccurateSample,
       statsCalculating,
