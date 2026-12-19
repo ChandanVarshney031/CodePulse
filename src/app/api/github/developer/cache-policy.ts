@@ -117,6 +117,20 @@ export function buildGithubFetchOptions(
 /**
  * Builds HTTP response headers that forbid shared CDN/proxy caching of user-scoped responses.
  */
+export function getGithubApiBaseUrl(): string {
+  return (process.env.GITHUB_API_BASE_URL || 'https://api.github.com').replace(
+    /\/+$/,
+    '',
+  );
+}
+
+export function getContributionsApiBaseUrl(): string {
+  return (
+    process.env.GITHUB_CONTRIBUTIONS_API_URL ||
+    'https://github-contributions-api.deno.dev'
+  ).replace(/\/+$/, '');
+}
+
 export function buildProxyResponseHeaders(
   tokenClass: GithubTokenClass,
 ): Record<string, string> {
