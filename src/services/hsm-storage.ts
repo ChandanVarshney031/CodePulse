@@ -75,9 +75,26 @@ export interface HsmCostComparison {
   savingsPercentage: number;
 }
 
+export interface HsmSlotHealth {
+  slotId: string;
+  role: 'PRIMARY' | 'STANDBY';
+  healthy: boolean;
+  keyHandle: string;
+  lastCheckedAt: number;
+}
+
+export interface HsmSlotFailoverResult {
+  previousSlotId: string | null;
+  activeSlotId: string;
+  activeKeyHandle: string;
+  switchedAt: number;
+}
+
 export class ClientHsmStorageManager {
   private readonly baseUrl: string;
   private readonly activeRestorations = new Map<string, RestorationProgress>();
+  private readonly slots = new Map<string, HsmSlotHealth>();
+  private activeSlotId: string | null = null;
 
   // Cloud & NVMe Storage Unit Economics ($ per GB / month)
   public static readonly HOT_TIER_COST_PER_GB = 0.25; // NVMe Local Storage
@@ -203,6 +220,77 @@ export class ClientHsmStorageManager {
    */
   public isRestorationRequired(tier: StorageTier): boolean {
     return tier === 'COLD';
+  }
+
+  /**
+   * Registers a primary or standby HSM slot using an opaque key handle (never raw key material).
+   */
+  public registerSlot(slotId: string, keyHandle: string, role: 'PRIMARY' | 'STANDBY' = 'STANDBY'): void {
+    const trimmedHandle = keyHandle.trim();
+    if (!slotId.trim() || !trimmedHandle) {
+      throw new Error('slotId and opaque keyHandle are required');
+    }
+    this.slots.set(slotId, {
+      slotId,
+      role,
+      healthy: true,
+      keyHandle: trimmedHandle,
+      lastCheckedAt: Date.now(),
+    });
+    if (role === 'PRIMARY' || this.activeSlotId === null) {
+      this.activeSlotId = slotId;
+    }
+  }
+
+  /**
+   * Returns the currently active HSM slot ID.
+   */
+  public getActiveSlotId(): string | null {
+    return this.activeSlotId;
+  }
+
+  /**
+   * Probes an HSM slot health endpoint without exposing private key material.
+   */
+  public async probeSlotHealth(slotId: string): Promise<HsmSlotHealth> {
+    const slot = this.slots.get(slotId);
+    if (!slot) {
+      throw new Error(`Unknown HSM slot: ${slotId}`);
+    }
+    try {
+      const res = await fetch(`${this.baseUrl}/hsm/slots/${encodeURIComponent(slotId)}/health`);
+      slot.healthy = res.ok;
+    } catch {
+      slot.healthy = false;
+    }
+    slot.lastCheckedAt = Date.now();
+    return { ...slot };
+  }
+
+  /**
+   * Atomically switches active slot from unhealthy primary to a healthy standby slot.
+   */
+  public async failoverSlot(): Promise<HsmSlotFailoverResult> {
+    const previousSlotId = this.activeSlotId;
+    for (const [candidateId, candidate] of this.slots.entries()) {
+      if (candidateId === previousSlotId) continue;
+      const health = await this.probeSlotHealth(candidateId);
+      if (health.healthy) {
+        const previous = previousSlotId ? this.slots.get(previousSlotId) : undefined;
+        if (previous) {
+          previous.role = 'STANDBY';
+        }
+        candidate.role = 'PRIMARY';
+        this.activeSlotId = candidateId;
+        return {
+          previousSlotId,
+          activeSlotId: candidateId,
+          activeKeyHandle: candidate.keyHandle,
+          switchedAt: Date.now(),
+        };
+      }
+    }
+    throw new Error('No healthy standby HSM slot available for failover');
   }
 }
 
