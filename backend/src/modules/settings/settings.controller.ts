@@ -45,6 +45,20 @@ export class SettingsController {
     return this.settingsService.updateUserSettings(req.user.id, settings);
   }
 
+  @Put('trending-opt-out')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Opt out or opt back into the weekly trending leaderboard' })
+  async updateTrendingOptOut(
+    @Request() req: { user: { id: string } },
+    @Body() body: { trendingOptOut?: boolean },
+  ) {
+    if (typeof body?.trendingOptOut !== 'boolean') {
+      throw new BadRequestException('trendingOptOut boolean is required');
+    }
+    return this.settingsService.setTrendingOptOut(req.user.id, body.trendingOptOut);
+  }
+
   @Get('unsubscribe')
   @ApiOperation({
     summary: 'One-click signed unsubscribe from weekly digest emails',

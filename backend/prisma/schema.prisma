@@ -1099,6 +1099,7 @@ model UserSettings {
   leaderboardUpdates   Boolean  @default(true)
   challengeReminders   Boolean  @default(true)
   productUpdates       Boolean  @default(false)
+  trendingOptOut       Boolean  @default(false)
   privacy              String   @default("public")
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
