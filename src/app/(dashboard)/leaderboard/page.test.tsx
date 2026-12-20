@@ -41,21 +41,35 @@ vi.mock("motion/react", () => {
 });
 
 vi.mock("@/hooks/api/use-leaderboard", () => ({
-  useLeaderboardInfinite: () => ({
+  useLeaderboardInfinite: (category: string) => ({
     data: {
       pages: [
         {
-          data: [
-            {
-              id: "dev-2",
-              username: "bob_dev",
-              name: "Bob Developer",
-              followers: 10,
-              rating: { overall: 1900, tier: "Diamond", rank: 4 },
-              stats: { streak: 9, totalStars: 120, totalCommits: 800 },
-              primaryLanguage: "TypeScript",
-            },
-          ],
+          data:
+            category === "trending"
+              ? [
+                  {
+                    id: "dev-trend-1",
+                    username: "rising_dev",
+                    name: "Rising Developer",
+                    followers: 24,
+                    weeklyXpGain: 1250,
+                    rankChange: 14,
+                    totalStars: 80,
+                    primaryLanguage: "Rust",
+                  },
+                ]
+              : [
+                  {
+                    id: "dev-2",
+                    username: "bob_dev",
+                    name: "Bob Developer",
+                    followers: 10,
+                    rating: { overall: 1900, tier: "Diamond", rank: 4 },
+                    stats: { streak: 9, totalStars: 120, totalCommits: 800 },
+                    primaryLanguage: "TypeScript",
+                  },
+                ],
         },
       ],
     },
@@ -140,5 +154,16 @@ describe("LeaderboardPage FollowButton race condition and error rollback", () =>
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("switches to the Trending tab and shows weekly XP and rank change", () => {
+    render(<LeaderboardPage />);
+
+    const trendingTab = screen.getByRole("tab", { name: /Trending/i });
+    fireEvent.click(trendingTab);
+
+    expect(screen.getByText("Rising Developer")).toBeInTheDocument();
+    expect(screen.getByTestId("trending-xp-gain")).toHaveTextContent("+1,250 XP");
+    expect(screen.getByTestId("trending-rank-change")).toHaveTextContent("▲ +14");
   });
 });

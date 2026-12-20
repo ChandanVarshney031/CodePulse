@@ -1,3 +1,5 @@
+import { getGithubApiBaseUrl } from './cache-policy';
+
 export interface StreakDay {
   date: string;
   contributionCount: number;
@@ -71,7 +73,7 @@ export async function fetchGraphqlStreakFallback(
   }`;
 
   try {
-    const res = await fetchFn("https://api.github.com/graphql", {
+    const res = await fetchFn(`${getGithubApiBaseUrl()}/graphql`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
