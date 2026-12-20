@@ -63,7 +63,7 @@ interface DevData {
   habit: { title: string; iconName: string };
   globalRank: { title: string; percentile: number; color: string };
   frameworks: Record<string, number>;
-  topLanguages: { name: string; count: number }[];
+  topLanguages: { name: string; count: number; bytes?: number; percentage?: number }[];
   stats: DevStats;
 }
 
@@ -1152,7 +1152,12 @@ function CompareDashboard() {
                               <div className="space-y-3">
                                 {dev.topLanguages.map((lang) => {
                                   const total = dev.topLanguages.reduce((a, b) => a + b.count, 0);
-                                  const pct = total > 0 ? Math.round((lang.count / total) * 100) : 0;
+                                  const pct =
+                                    typeof lang.percentage === "number"
+                                      ? lang.percentage
+                                      : total > 0
+                                        ? Math.round((lang.count / total) * 100)
+                                        : 0;
                                   return (
                                     <div key={lang.name}>
                                       <div className="flex justify-between items-center mb-1 text-xs">
