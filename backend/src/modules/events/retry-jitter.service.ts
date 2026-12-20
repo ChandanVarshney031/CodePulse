@@ -17,6 +17,17 @@ export interface CircuitBreakerTelemetry {
   lastFailureTimestamp: number | null;
 }
 
+export interface RetryExecutionOptions {
+  maxRetries?: number;
+  baseDelayMs?: number;
+  capDelayMs?: number;
+  isIdempotent?: boolean;
+  allowNonIdempotentRetry?: boolean;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+const TRANSIENT_HTTP_STATUSES = new Set([429, 502, 503, 504]);
+
 @Injectable()
 export class RetryJitterService {
   private readonly logger = new Logger(RetryJitterService.name);
@@ -119,6 +130,55 @@ export class RetryJitterService {
     this.consecutiveSuccesses = 0;
     this.lastStateChange = Date.now();
     this.lastFailureTime = null;
+  }
+
+  /**
+   * Determines whether an error represents a retryable transient upstream failure.
+   */
+  public isTransientError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') {
+      return false;
+    }
+    const candidate = error as { status?: number; statusCode?: number; response?: { status?: number } };
+    const status = candidate.status ?? candidate.statusCode ?? candidate.response?.status;
+    if (typeof status === 'number') {
+      return TRANSIENT_HTTP_STATUSES.has(status);
+    }
+    return false;
+  }
+
+  /**
+   * Executes an async operation with full-jitter backoff for transient upstream errors
+   * (HTTP 429, 502, 503, 504), skipping retries on other 4xx client errors.
+   */
+  public async executeWithRetry<T>(
+    operation: () => Promise<T>,
+    options: RetryExecutionOptions = {},
+  ): Promise<T> {
+    const maxRetries = Math.max(0, options.maxRetries ?? 3);
+    const baseDelayMs = Math.max(1, options.baseDelayMs ?? 100);
+    const capDelayMs = Math.max(baseDelayMs, options.capDelayMs ?? 10000);
+    const canRetryOperation =
+      options.isIdempotent !== false || options.allowNonIdempotentRetry === true;
+    const sleep =
+      options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+    let attempt = 0;
+    while (true) {
+      try {
+        const result = await operation();
+        this.recordSuccess();
+        return result;
+      } catch (error) {
+        this.recordFailure();
+        if (!canRetryOperation || attempt >= maxRetries || !this.isTransientError(error)) {
+          throw error;
+        }
+        const delayMs = this.calculateFullJitter(attempt, baseDelayMs, capDelayMs);
+        await sleep(delayMs);
+        attempt++;
+      }
+    }
   }
 
   private transitionTo(newState: CircuitBreakerState): void {

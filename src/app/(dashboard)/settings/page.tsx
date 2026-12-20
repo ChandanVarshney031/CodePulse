@@ -46,6 +46,7 @@ import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 import { SoundSettingsCard } from "@/components/settings/sound-settings-card";
 import { WebhookDashboardSection } from "@/components/settings/webhook-dashboard";
+import { StackOverflowLinkSection } from "@/components/settings/stackoverflow-link-card";
 import { ActiveSessionsTable } from "@/components/settings/active-sessions-table";
 import { DatabasePreferencesTab } from "@/components/settings/database-preferences-tab";
 import { useCurrentUser, type UserRatingSummary } from "@/hooks/api/use-auth";
@@ -196,6 +197,7 @@ export default function SettingsPage() {
     lastSaved,
     updateAppearance,
     updateNotifications,
+    updateTrendingOptOut,
     resetToDefaults,
   } = useUserPreferences();
 
@@ -1034,6 +1036,30 @@ export default function SettingsPage() {
                     </div>
                   ))}
 
+                  <div className="flex items-center justify-between py-2">
+                    <div>
+                      <div className="text-sm font-medium">
+                        Hide from Trending Leaderboard
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        Opt out of appearing in the weekly Trending gainers leaderboard
+                      </div>
+                    </div>
+                    <Switch
+                      aria-label="Hide from Trending Leaderboard"
+                      data-testid="trending-opt-out-switch"
+                      checked={Boolean(preferences?.trendingOptOut)}
+                      onCheckedChange={(checked) => {
+                        updateTrendingOptOut?.(checked);
+                        toast.success(
+                          checked
+                            ? "Opted out of weekly Trending leaderboard."
+                            : "Included in weekly Trending leaderboard.",
+                        );
+                      }}
+                    />
+                  </div>
+
                   {/* Account Data Export (GDPR) */}
                   <div className="pt-4 mt-2 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div>
@@ -1198,6 +1224,7 @@ export default function SettingsPage() {
                     </div>
                   );
                 })}
+                <StackOverflowLinkSection />
               </div>
 
               {/* Developer Webhook Dispatcher & DLQ Telemetry */}

@@ -11,6 +11,7 @@ import { ZscoreNormalizerService } from './zscore-normalizer.service';
 import { ShardedLeaderboardService } from './sharded-leaderboard.service';
 import { MaterializedViewRefreshService } from './materialized-view-refresh.service';
 import { LeaderboardCqrsModule } from './cqrs/leaderboards-cqrs.module';
+import { TrendingLeaderboardService } from './trending-leaderboard.service';
 
 @Module({
   imports: [SecurityModule, QueuesModule, LeaderboardCqrsModule],
@@ -24,12 +25,14 @@ import { LeaderboardCqrsModule } from './cqrs/leaderboards-cqrs.module';
     ZscoreNormalizerService,
     ShardedLeaderboardService,
     MaterializedViewRefreshService,
+    TrendingLeaderboardService,
   ],
   exports: [
     LeaderboardsService,
     ZscoreNormalizerService,
     ShardedLeaderboardService,
     MaterializedViewRefreshService,
+    TrendingLeaderboardService,
     LeaderboardCqrsModule,
   ],
 })

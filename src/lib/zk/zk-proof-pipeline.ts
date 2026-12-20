@@ -255,3 +255,58 @@ export class ZkDeveloperCredentialPipeline {
     };
   }
 }
+
+export interface ZkProofVerificationResult {
+  valid: boolean;
+  replayed: boolean;
+  reason?: string;
+}
+
+/**
+ * Deterministic nonce replay guard and proof verification cache.
+ */
+export class ZkProofReplayGuard {
+  private readonly usedNonces = new Set<string>();
+  private readonly verificationCache = new Map<string, boolean>();
+
+  public verifyAndConsume(payload: ZkCredentialProofPayload, nonce: string): ZkProofVerificationResult {
+    const normalizedNonce = nonce.trim();
+    if (!normalizedNonce) {
+      return { valid: false, replayed: false, reason: 'Nonce is required' };
+    }
+
+    if (this.usedNonces.has(normalizedNonce)) {
+      return { valid: false, replayed: true, reason: 'Nonce already consumed (replay detected)' };
+    }
+
+    const cacheKey = `${payload.nullifierHash}:${payload.proof.pi_a[0]}:${payload.proof.pi_c[0]}`;
+    let valid = this.verificationCache.get(cacheKey);
+
+    if (valid === undefined) {
+      valid =
+        payload.proof.protocol === 'groth16' &&
+        payload.proof.curve === 'bn128' &&
+        payload.publicSignals.length >= 3 &&
+        payload.publicSignals[payload.publicSignals.length - 1].startsWith('0x') &&
+        BigInt(payload.nullifierHash) !== BigInt(0) &&
+        BigInt(payload.proof.pi_a[0]) !== BigInt(0);
+      this.verificationCache.set(cacheKey, valid);
+    }
+
+    if (!valid) {
+      return { valid: false, replayed: false, reason: 'Invalid or tampered proof payload' };
+    }
+
+    this.usedNonces.add(normalizedNonce);
+    return { valid: true, replayed: false };
+  }
+
+  public hasNonce(nonce: string): boolean {
+    return this.usedNonces.has(nonce.trim());
+  }
+
+  public clear(): void {
+    this.usedNonces.clear();
+    this.verificationCache.clear();
+  }
+}

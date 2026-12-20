@@ -6,6 +6,9 @@ import { CHART_THEME } from '@/lib/constants';
 import { cn, formatNumber } from '@/lib/utils';
 import type { LanguageStat } from '@/types';
 import { PieChart, BarChart2, Table } from 'lucide-react';
+import { ChartDataDisclosure } from './chart-data-table';
+
+const LANGUAGE_PATTERNS = ['solid', 'striped', 'dashed', 'dotted', 'dashdot'] as const;
 
 interface LanguageDistributionProps {
   className?: string;
@@ -38,6 +41,10 @@ export function LanguageDistribution({
 
     return {
       ...CHART_THEME,
+      aria: {
+        enabled: true,
+        decal: { show: true },
+      },
       tooltip: {
         ...CHART_THEME.tooltip,
         trigger: 'item',
@@ -131,6 +138,10 @@ export function LanguageDistribution({
   const barOption = useMemo(() => {
     return {
       ...CHART_THEME,
+      aria: {
+        enabled: true,
+        decal: { show: true },
+      },
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
@@ -165,21 +176,30 @@ export function LanguageDistribution({
     };
   }, [langData]);
 
+  const topLanguage = langData[0];
+  const summaryText =
+    langData.length === 0
+      ? 'No language statistics available yet.'
+      : `Top language is ${topLanguage.name} at ${topLanguage.percentage}% across ${langData.length} languages (${formatNumber(totalLines)} total lines of code).`;
+
   return (
     <div
       className={cn(
-        'rounded-[20px] border border-white/[0.06] bg-[#111827]/80 p-6 backdrop-blur-xl flex flex-col',
+        'rounded-[20px] border border-white/[0.06] bg-[#111827]/80 p-6 backdrop-blur-xl flex flex-col gap-4',
         className
       )}
     >
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold tracking-wide text-slate-200">
           Language Distribution
         </h3>
         <div className="flex items-center gap-1 bg-black/40 p-1 rounded-xl border border-white/10">
           <button
+            type="button"
             onClick={() => setViewType('donut')}
             title="Donut Chart"
+            aria-label="Donut Chart view"
+            aria-pressed={viewType === 'donut'}
             className={cn(
               'p-1.5 rounded-lg text-xs transition-colors',
               viewType === 'donut' ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'
@@ -188,8 +208,11 @@ export function LanguageDistribution({
             <PieChart className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => setViewType('bar')}
             title="Bar Chart"
+            aria-label="Bar Chart view"
+            aria-pressed={viewType === 'bar'}
             className={cn(
               'p-1.5 rounded-lg text-xs transition-colors',
               viewType === 'bar' ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'
@@ -198,8 +221,11 @@ export function LanguageDistribution({
             <BarChart2 className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => setViewType('table')}
             title="Data Table"
+            aria-label="Table view"
+            aria-pressed={viewType === 'table'}
             className={cn(
               'p-1.5 rounded-lg text-xs transition-colors',
               viewType === 'table' ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'
@@ -218,17 +244,23 @@ export function LanguageDistribution({
             opts={{ renderer: 'canvas' }}
             theme="dark"
           />
-          {/* Custom legend */}
           <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 px-1">
-            {langData.map((lang) => (
+            {langData.map((lang, idx) => (
               <div
                 key={lang.name}
                 className="flex items-center justify-between text-xs"
               >
                 <div className="flex items-center gap-2">
                   <span
-                    className="h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: lang.color }}
+                    className="h-2.5 w-2.5 rounded-full shrink-0"
+                    style={{
+                      backgroundColor: lang.color,
+                      backgroundImage:
+                        idx % 2 === 1
+                          ? 'repeating-linear-gradient(45deg, transparent, transparent 2px, rgba(0,0,0,0.45) 2px, rgba(0,0,0,0.45) 4px)'
+                          : undefined,
+                    }}
+                    aria-hidden="true"
                   />
                   <span className="text-slate-300">{lang.name}</span>
                 </div>
@@ -250,42 +282,32 @@ export function LanguageDistribution({
         />
       )}
 
-      {viewType === 'table' && (
-        <div className="overflow-x-auto min-h-[260px]">
-          <table className="w-full text-left text-xs text-slate-300">
-            <thead className="border-b border-white/10 text-slate-400 font-semibold uppercase">
-              <tr>
-                <th className="py-2.5 px-2">Language</th>
-                <th className="py-2.5 px-2">Share</th>
-                <th className="py-2.5 px-2">Lines of Code</th>
-                <th className="py-2.5 px-2">Repos</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 font-medium">
-              {langData.map((lang) => (
-                <tr key={lang.name} className="hover:bg-white/[0.02]">
-                  <td className="py-2.5 px-2 flex items-center gap-2">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full"
-                      style={{ backgroundColor: lang.color }}
-                    />
-                    <span className="text-white font-semibold">{lang.name}</span>
-                  </td>
-                  <td className="py-2.5 px-2 tabular-nums text-cyan-400 font-bold">
-                    {lang.percentage}%
-                  </td>
-                  <td className="py-2.5 px-2 tabular-nums text-slate-400">
-                    {formatNumber(lang.linesOfCode)}
-                  </td>
-                  <td className="py-2.5 px-2 tabular-nums text-slate-400">
-                    {lang.repos}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <ChartDataDisclosure
+        title="Language Distribution"
+        summary={summaryText}
+        open={viewType === 'table'}
+        onOpenChange={(next) => setViewType(next ? 'table' : 'donut')}
+        columns={[
+          { key: 'name', label: 'Language' },
+          { key: 'percentage', label: 'Share', align: 'right' },
+          { key: 'lines', label: 'Lines of Code', align: 'right' },
+          { key: 'repos', label: 'Repos', align: 'right' },
+        ]}
+        rows={langData.map((lang, idx) => ({
+          id: lang.name,
+          cells: {
+            name: lang.name,
+            percentage: `${lang.percentage}%`,
+            lines: formatNumber(lang.linesOfCode),
+            repos: lang.repos,
+          },
+          badge: {
+            color: lang.color,
+            pattern: LANGUAGE_PATTERNS[idx % LANGUAGE_PATTERNS.length],
+          },
+        }))}
+        emptyMessage="No language usage recorded."
+      />
     </div>
   );
 }

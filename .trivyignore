@@ -1,0 +1,20 @@
+# ==============================================================================
+# CodePulse Container Vulnerability Ignore File (.trivyignore)
+# ==============================================================================
+# Single source of truth for accepted HIGH/CRITICAL container CVEs across both
+# the frontend (Dockerfile.prod) and backend (backend/Dockerfile) images.
+#
+# Policy:
+# - Findings at HIGH or CRITICAL severity fail CI unless explicitly accepted here.
+# - Every entry MUST include:
+#     1. Reason     : Why the vulnerability is not exploitable or accepted
+#     2. Scope      : Affected image (frontend, backend, or both) and package
+#     3. Mitigation : Existing runtime controls (e.g., non-root user, disabled code path)
+#     4. Expiry     : `exp:YYYY-MM-DD` suffix so waivers automatically expire for review
+#
+# Entry format (Trivy native syntax):
+#   # Reason: <clear technical justification>
+#   # Scope: <frontend|backend> (<package-name>)
+#   # Mitigation: <control or compensating safeguard>
+#   CVE-YYYY-NNNN exp:YYYY-MM-DD
+# ==============================================================================

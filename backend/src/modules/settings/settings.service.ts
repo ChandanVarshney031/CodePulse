@@ -48,6 +48,38 @@ function record(value: unknown): SettingsRecord | null {
 }
 
 /**
+ * Returns true when the user has opted out of appearing on the weekly trending leaderboard
+ * (via trendingOptOut flag or private privacy mode).
+ */
+export function isTrendingOptedOut(
+  user:
+    | {
+        settings?: unknown;
+        userSettings?: {
+          trendingOptOut?: boolean | null;
+          privacy?: string | null;
+        } | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!user) return false;
+  const settingsObj = record(user.settings);
+  const privacySettings = record(settingsObj?.privacySettings);
+  if (
+    settingsObj?.trendingOptOut === true ||
+    privacySettings?.trendingOptOut === true ||
+    user.userSettings?.trendingOptOut === true
+  ) {
+    return true;
+  }
+  return (
+    settingsObj?.privacy === 'private' ||
+    user.userSettings?.privacy === 'private'
+  );
+}
+
+/**
  * Returns true only when the user has explicitly opted in to the weekly digest
  * and has not opted out in either User.settings JSON or UserSettings.
  */
@@ -139,6 +171,23 @@ function validateNotifications(value: unknown): SettingsRecord {
   return result;
 }
 
+export function validateStackOverflowUserId(
+  rawId: unknown,
+): string {
+  if (typeof rawId !== 'string' && typeof rawId !== 'number') {
+    throw new BadRequestException(
+      'Stack Overflow account ID must be a numeric string',
+    );
+  }
+  const normalized = String(rawId).trim();
+  if (!/^\d{1,12}$/.test(normalized) || Number(normalized) <= 0) {
+    throw new BadRequestException(
+      'Stack Overflow account ID must be a positive numeric ID (1–12 digits)',
+    );
+  }
+  return normalized;
+}
+
 @Injectable()
 export class SettingsService {
   constructor(
@@ -157,8 +206,17 @@ export class SettingsService {
 
   async updateUserSettings(userId: string, value: unknown) {
     const input = record(value);
-    if (!input || (!('appearance' in input) && !('notifications' in input) && !('privacy' in input))) {
+    if (
+      !input ||
+      (!('appearance' in input) &&
+        !('notifications' in input) &&
+        !('privacy' in input) &&
+        !('trendingOptOut' in input))
+    ) {
       throw new BadRequestException('No settings provided');
+    }
+    if ('trendingOptOut' in input && typeof input.trendingOptOut !== 'boolean') {
+      throw new BadRequestException('trendingOptOut must be a boolean');
     }
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -166,7 +224,13 @@ export class SettingsService {
     });
     if (!user) throw new NotFoundException('User not found');
     const previous = record(user.settings) ?? {};
-    const next = {
+    const hasTrendingOptOut =
+      'trendingOptOut' in input || 'trendingOptOut' in previous;
+    const trendingOptOut =
+      'trendingOptOut' in input
+        ? Boolean(input.trendingOptOut)
+        : Boolean(previous.trendingOptOut ?? false);
+    const next: SettingsRecord = {
       appearance: {
         ...(record(previous.appearance) ?? {}),
         ...('appearance' in input ? validateAppearance(input.appearance) : {}),
@@ -178,6 +242,7 @@ export class SettingsService {
           : {}),
       },
       privacy: typeof input.privacy === 'string' ? input.privacy : (previous.privacy || 'public'),
+      ...(hasTrendingOptOut ? { trendingOptOut } : {}),
     };
     const updated = await this.prisma.user.update({
       where: { id: userId },
@@ -211,6 +276,7 @@ export class SettingsService {
             leaderboardUpdates: Boolean(notifications.leaderboardUpdates ?? true),
             challengeReminders: Boolean(notifications.challengeReminders ?? true),
             productUpdates: Boolean(notifications.productUpdates ?? false),
+            trendingOptOut: Boolean(next.trendingOptOut ?? false),
             privacy: String(next.privacy || 'public'),
           },
           update: {
@@ -228,6 +294,7 @@ export class SettingsService {
             leaderboardUpdates: typeof notifications.leaderboardUpdates === 'boolean' ? notifications.leaderboardUpdates : undefined,
             challengeReminders: typeof notifications.challengeReminders === 'boolean' ? notifications.challengeReminders : undefined,
             productUpdates: typeof notifications.productUpdates === 'boolean' ? notifications.productUpdates : undefined,
+            trendingOptOut: 'trendingOptOut' in input ? trendingOptOut : undefined,
             privacy: next.privacy ? String(next.privacy) : undefined,
           },
         });
@@ -312,5 +379,69 @@ export class SettingsService {
       userId: payload.sub,
       message: 'You have been unsubscribed from CodePulse weekly digest emails.',
     };
+  }
+
+  async getStackOverflowLink(userId: string): Promise<{ stackOverflowUserId: string | null }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, settings: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const settingsObj = record(user.settings);
+    const integrations = record(settingsObj?.integrations);
+    const linkedId =
+      typeof integrations?.stackOverflowUserId === 'string' &&
+      /^\d{1,12}$/.test(integrations.stackOverflowUserId)
+        ? integrations.stackOverflowUserId
+        : null;
+
+    return { stackOverflowUserId: linkedId };
+  }
+
+  async setStackOverflowLink(
+    userId: string,
+    rawAccountId: string | number | null | undefined,
+  ): Promise<{ stackOverflowUserId: string | null }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, settings: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const nextAccountId =
+      rawAccountId === null || rawAccountId === undefined || rawAccountId === ''
+        ? null
+        : validateStackOverflowUserId(rawAccountId);
+
+    const previous = record(user.settings) ?? {};
+    const prevIntegrations = { ...(record(previous.integrations) ?? {}) };
+    if (nextAccountId === null) {
+      delete prevIntegrations.stackOverflowUserId;
+    } else {
+      prevIntegrations.stackOverflowUserId = nextAccountId;
+    }
+
+    const next = {
+      ...previous,
+      integrations: prevIntegrations,
+    };
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { settings: next as Prisma.InputJsonValue },
+      select: { settings: true },
+    });
+
+    return { stackOverflowUserId: nextAccountId };
+  /**
+   * Explicitly updates whether the user opts out of appearing on the weekly trending leaderboard.
+   */
+  async setTrendingOptOut(userId: string, optOut: boolean) {
+    if (typeof optOut !== 'boolean') {
+      throw new BadRequestException('trendingOptOut must be a boolean');
+    }
+    await this.updateUserSettings(userId, { trendingOptOut: optOut });
+    return { userId, trendingOptOut: optOut };
   }
 }
