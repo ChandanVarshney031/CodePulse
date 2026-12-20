@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { RedisService } from '../../../common/redis/redis.service';
+import { RedisKeys } from '../../../common/redis/redis-keys';
 
 const LUA_RENEW_SCRIPT = `
 if redis.call("get", KEYS[1]) == ARGV[1] then
@@ -69,7 +70,7 @@ export class DistributedLeaderElectionService implements OnModuleDestroy {
     tournamentId: string,
     podId: string,
   ): Promise<boolean> {
-    const key = `tournament:leader:${tournamentId}`;
+    const key = RedisKeys.tournamentLeader(tournamentId);
     const now = Date.now();
 
     try {
@@ -155,7 +156,7 @@ export class DistributedLeaderElectionService implements OnModuleDestroy {
    * Continuous background heartbeat renewing the Redlock lease before it expires.
    */
   private startRenewalHeartbeat(tournamentId: string, podId: string): void {
-    const key = `tournament:leader:${tournamentId}`;
+    const key = RedisKeys.tournamentLeader(tournamentId);
     if (this.activeLeases.has(tournamentId)) {
       clearInterval(this.activeLeases.get(tournamentId)!.timer);
     }
@@ -211,7 +212,7 @@ export class DistributedLeaderElectionService implements OnModuleDestroy {
     tournamentId: string,
     podId: string,
   ): Promise<void> {
-    const key = `tournament:leader:${tournamentId}`;
+    const key = RedisKeys.tournamentLeader(tournamentId);
     if (this.activeLeases.has(tournamentId)) {
       clearInterval(this.activeLeases.get(tournamentId)!.timer);
       this.activeLeases.delete(tournamentId);
@@ -269,7 +270,7 @@ export class DistributedLeaderElectionService implements OnModuleDestroy {
   }
 
   public isLeader(tournamentId: string, podId: string): boolean {
-    const key = `tournament:leader:${tournamentId}`;
+    const key = RedisKeys.tournamentLeader(tournamentId);
     const lease = this.activeLeases.get(tournamentId);
     if (lease && lease.podId === podId) return true;
 

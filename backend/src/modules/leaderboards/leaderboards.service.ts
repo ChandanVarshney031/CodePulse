@@ -7,6 +7,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { GithubSyncService } from './github-sync.service';
 import { MaterializedViewRefreshService, FastRefreshTriggerPayload } from './materialized-view-refresh.service';
+import { RedisKeys } from '../../common/redis/redis-keys';
 
 @Injectable()
 export class LeaderboardsService {
@@ -22,7 +23,7 @@ export class LeaderboardsService {
 
   async getGlobalLeaderboard(cursor?: string, limit: number = 20) {
     const safeLimit = Math.min(Math.max(1, Math.floor(Number(limit) || 20)), 100);
-    const cacheKey = `leaderboard:global:${cursor || 'first'}:${safeLimit}`;
+    const cacheKey = RedisKeys.leaderboardGlobal(cursor, safeLimit);
     const cachedData = await this.cacheManager.get(cacheKey);
 
     if (cachedData) {
@@ -75,7 +76,7 @@ export class LeaderboardsService {
 
   async getIndiaLeaderboard(cursor?: string, limit: number = 20) {
     const safeLimit = Math.min(Math.max(1, Math.floor(Number(limit) || 20)), 100);
-    const cacheKey = `leaderboard:india:${cursor || 'first'}:${safeLimit}`;
+    const cacheKey = RedisKeys.leaderboardIndia(cursor, safeLimit);
     const cachedData = await this.cacheManager.get(cacheKey);
 
     if (cachedData) {
@@ -197,7 +198,7 @@ export class LeaderboardsService {
 
     const username = currentUser.username;
     // 1. Check Redis cache for the final leaderboard data first!
-    const cacheKey = `leaderboard:friends:${username}:${cursor || 'first'}:${limit}`;
+    const cacheKey = RedisKeys.leaderboardFriends(username, cursor, limit);
     const cachedData = await this.cacheManager.get(cacheKey);
 
     if (cachedData) {
@@ -205,7 +206,7 @@ export class LeaderboardsService {
     }
 
     // 2. Fetch Network
-    const cacheKeyNetwork = `github_network:${username}`;
+    const cacheKeyNetwork = RedisKeys.githubNetwork(username);
     let usernames: string[] = await this.cacheManager.get(cacheKeyNetwork) || [];
 
     if (!usernames || usernames.length === 0) {

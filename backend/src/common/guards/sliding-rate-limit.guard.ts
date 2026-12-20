@@ -6,6 +6,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { RedisKeys } from '../redis/redis-keys';
 
 interface SlidingWindowLog {
   timestamps: number[];
@@ -33,7 +34,7 @@ export class SlidingRateLimitGuard implements CanActivate {
     const userTier = (req as any).user?.tier;
 
     const limit = this.getQuotaForRole(userRole, userTier);
-    const key = `ratelimit:${(req as any).user?.id || ip}`;
+    const key = RedisKeys.rateLimitUser((req as any).user?.id || ip);
 
     const now = Date.now();
     const windowStart = now - this.windowMs;

@@ -5,6 +5,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { RedisService } from '../../common/redis/redis.service';
+import { RedisKeys } from '../../common/redis/redis-keys';
 
 export type CameraLayoutMode =
   | 'PLAYER_1_FOCUS'
@@ -364,7 +365,7 @@ export class BroadcastControllerService {
       try {
         const client = (this.redis as unknown as { getClient?: () => { setex?: (k: string, s: number, v: string) => Promise<unknown> } }).getClient?.();
         if (client?.setex) {
-          client.setex(`broadcast:session:${session.matchId}`, 7200, JSON.stringify(session)).catch(() => {});
+          client.setex(RedisKeys.broadcastSession(session.matchId), 7200, JSON.stringify(session)).catch(() => {});
         }
       } catch {
         // non-blocking

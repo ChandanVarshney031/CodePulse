@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { hostname } from 'node:os';
 import axios from 'axios';
 import { RETRY_POLICY, SOURCE_QUEUES } from './queue-policy';
+import { RedisKeys } from '../../common/redis/redis-keys';
 
 interface Quarantine {
   sourceQueue: string;
@@ -17,8 +18,8 @@ interface Quarantine {
   failedAt: string;
   host: string;
 }
-const METRIC = '{codepulse-dlq}:total';
-const MARKERS = '{codepulse-dlq}:counted';
+const METRIC = RedisKeys.dlqTotal();
+const MARKERS = RedisKeys.dlqCounted();
 const COUNT_ONCE =
   "if redis.call('SADD', KEYS[1], ARGV[1]) == 1 then redis.call('INCR', KEYS[2]); return 1 end; return 0";
 @Injectable()

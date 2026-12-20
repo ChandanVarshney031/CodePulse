@@ -1,6 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { RedisService } from '../redis/redis.service';
+import { RedisKeys } from '../redis/redis-keys';
 
 export type IdempotencyState = 'ACQUIRED' | 'IN_FLIGHT' | 'COMPLETED' | 'PAYLOAD_MISMATCH';
 
@@ -49,7 +50,7 @@ export class IdempotencyService {
     payloadHash: string,
     ttlSeconds: number = 120,
   ): Promise<{ state: IdempotencyState; record?: StoredIdempotencyRecord }> {
-    const redisKey = `idempotency:${key}`;
+    const redisKey = RedisKeys.idempotency(key);
     const now = Date.now();
 
     // Check Redis if connected
@@ -133,7 +134,7 @@ export class IdempotencyService {
     try {
       const client = this.redis?.getClient();
       if (client) {
-        await client.set(`idempotency:${key}`, JSON.stringify(record), 'EX', ttlSeconds);
+        await client.set(RedisKeys.idempotency(key), JSON.stringify(record), 'EX', ttlSeconds);
         return;
       }
     } catch (err: unknown) {
@@ -152,7 +153,7 @@ export class IdempotencyService {
     try {
       const client = this.redis?.getClient();
       if (client) {
-        await client.del(`idempotency:${key}`);
+        await client.del(RedisKeys.idempotency(key));
       }
     } catch {
       // Ignore

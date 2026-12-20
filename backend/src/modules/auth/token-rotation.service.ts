@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { RedisService } from '../../common/redis/redis.service';
+import { RedisKeys } from '../../common/redis/redis-keys';
 
 export interface TokenPair {
   accessToken: string;
@@ -244,7 +245,7 @@ export class TokenRotationService {
             ...family,
             usedTokenHashes: Array.from(family.usedTokenHashes),
           };
-          client.setex(`oauth:family:${family.familyId}`, 604800, JSON.stringify(serialized)).catch(() => {});
+          client.setex(RedisKeys.oauthFamily(family.familyId), 604800, JSON.stringify(serialized)).catch(() => {});
         }
       } catch {
         // non-blocking

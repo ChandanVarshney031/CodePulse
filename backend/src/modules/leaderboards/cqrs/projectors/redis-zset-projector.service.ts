@@ -1,5 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { RedisService } from '../../../../common/redis/redis.service';
+import { RedisKeys } from '../../../../common/redis/redis-keys';
 import { LeaderboardRankItem, UserReadMetadata } from './read-model.types';
 
 @Injectable()
@@ -13,21 +14,19 @@ export class RedisZsetProjectorService {
   constructor(@Optional() private readonly redisService?: RedisService) {}
 
   public getGlobalRatingKey(): string {
-    return 'leaderboard:global:rating';
+    return RedisKeys.leaderboardGlobalRatingZset();
   }
 
   public getGlobalCommitsKey(): string {
-    return 'leaderboard:global:commits';
+    return RedisKeys.leaderboardGlobalCommitsZset();
   }
 
   public getCountryRatingKey(country: string): string {
-    const normalized = country.trim().toLowerCase().replace(/\s+/g, '_');
-    return `leaderboard:country:${normalized}:rating`;
+    return RedisKeys.leaderboardCountryRatingZset(country);
   }
 
   public getCountryCommitsKey(country: string): string {
-    const normalized = country.trim().toLowerCase().replace(/\s+/g, '_');
-    return `leaderboard:country:${normalized}:commits`;
+    return RedisKeys.leaderboardCountryCommitsZset(country);
   }
 
   /**
