@@ -18,7 +18,7 @@ import {
   extractClientKey,
 } from './force-refresh-guard';
 import { fetchStatsWithRetry } from './stats-retry';
-import { detectCodingHabit, resolveDeveloperTimeZone } from './habit';
+import { detectCodingHabit, filterHumanEvents, resolveDeveloperTimeZone } from './habit';
 import { fetchGithubDiscussions } from './discussions';
 import {
   getNegativeCacheEntry,
@@ -65,6 +65,10 @@ interface ContributorStatsEntry {
 interface GitHubEventItem {
   type?: string;
   created_at?: string;
+  actor?: {
+    login?: string | null;
+    display_login?: string | null;
+  } | null;
 }
 
 interface ContributionDay {
@@ -364,12 +368,15 @@ export async function GET(request: Request) {
     }
 
     let habit = { title: "Unknown", iconName: "HelpCircle" };
+    let recentActivityCount = 0;
     try {
       const eventsRes = await fetch(`${githubApiBase}/users/${encodedUsername}/events/public?per_page=50`, fetchOptions);
       if (eventsRes.ok) {
         const events = (await eventsRes.json()) as GitHubEventItem[];
+        const humanEvents = filterHumanEvents(Array.isArray(events) ? events : []);
+        recentActivityCount = humanEvents.length;
         const timeZone = resolveDeveloperTimeZone(explicitTz, data.location);
-        habit = detectCodingHabit(events, { timeZone });
+        habit = detectCodingHabit(humanEvents, { timeZone });
       } else {
         warnings.push(`events:${eventsRes.status}`);
       }
@@ -447,6 +454,7 @@ export async function GET(request: Request) {
       score,
       persona,
       habit,
+      recentActivityCount,
       globalRank,
       frameworks: frameworksMap,
       topLanguages,

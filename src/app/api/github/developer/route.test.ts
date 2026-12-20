@@ -250,6 +250,26 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
     }
   });
 
+  it("filters automated bot events out of habit and recent activity calculations (#8650)", async () => {
+    const fetchSpy = vi.spyOn(global, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/users/human-dev")) {
+        return new Response(
+          JSON.stringify({ id: 10, login: "human-dev", followers: 5, public_repos: 1 }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/events/public")) {
+        return new Response(
+          JSON.stringify([
+            { type: "PushEvent", created_at: "2026-06-01T01:00:00Z", actor: { login: "dependabot[bot]" } },
+            { type: "PushEvent", created_at: "2026-06-02T01:30:00Z", actor: { login: "renovate[bot]" } },
+            { type: "PushEvent", created_at: "2026-06-03T02:00:00Z", actor: { login: "github-actions[bot]" } },
+            { type: "PushEvent", created_at: "2026-06-04T02:30:00Z", actor: { login: "mergify" } },
+            { type: "PushEvent", created_at: "2026-06-05T08:30:00Z", actor: { login: "human-dev" } },
+            { type: "PushEvent", created_at: "2026-06-06T09:15:00Z", actor: { login: "human-dev" } },
+            { type: "CreateEvent", created_at: "2026-06-07T10:00:00Z", actor: { login: "human-dev" } },
+          ]),
   it("serves confirmed 404s from negative cache for the configured TTL and re-fetches after expiry", async () => {
     process.env.GITHUB_NEGATIVE_CACHE_TTL_MS = "60000";
     let clock = 1_700_000_000_000;
@@ -269,6 +289,7 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
         );
       }
       if (url.includes("/search/")) {
+        return new Response(JSON.stringify({ total_count: 1 }), { status: 200 });
         return new Response(JSON.stringify({ total_count: 0 }), { status: 200 });
       }
       if (url.includes("github-contributions-api")) {
@@ -278,6 +299,13 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
     });
 
     try {
+      const res = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=human-dev"),
+      );
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.recentActivityCount).toBe(3);
+      expect(data.habit).toEqual({ title: "Early Bird", iconName: "Sun" });
       // 1. First request hits upstream -> 404 recorded in negative cache
       const res1 = await GET(
         new Request("http://localhost:3000/api/github/developer?username=missing-dev"),
