@@ -6,6 +6,7 @@ import { Code2, Star, GitFork, GitCommit } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RepositoryInspectorModal } from "@/components/analytics/repository-inspector-modal";
 import type { Repository } from "@/types";
+import { ChartDataDisclosure } from "./chart-data-table";
 
 interface RepositoryBubbleChartProps {
   repos: Array<Repository & { commitsCount?: number }>;
@@ -32,11 +33,49 @@ export function RepositoryBubbleChart({ repos, owner }: RepositoryBubbleChartPro
       .slice(0, 6);
   }, [repos, metric]);
 
+  const summaryText =
+    sortedRepos.length === 0
+      ? "No repositories recorded yet."
+      : `Showing top ${sortedRepos.length} of ${repos.length} repositories sorted by ${metric} (top: ${sortedRepos[0].name} with ${sortedRepos[0].stars || 0} stars).`;
+
+  const disclosure = (
+    <ChartDataDisclosure
+      title="Top Repositories & Impact"
+      summary={summaryText}
+      columns={[
+        { key: "name", label: "Repository" },
+        { key: "language", label: "Language" },
+        { key: "stars", label: "Stars", align: "right" },
+        { key: "forks", label: "Forks", align: "right" },
+        { key: "commits", label: "Commits", align: "right" },
+      ]}
+      rows={sortedRepos.map((repo) => ({
+        id: repo.id || repo.name,
+        cells: {
+          name: repo.name,
+          language: repo.language || "Unknown",
+          stars: repo.stars || 0,
+          forks: repo.forks || 0,
+          commits: repo.commitsCount ?? repo.commits ?? 0,
+        },
+        badge: {
+          color: repo.languageColor || "#38bdf8",
+          pattern: "solid",
+        },
+      }))}
+      emptyMessage="No repositories available."
+      className="mt-5 relative z-10 w-full"
+    />
+  );
+
   if (sortedRepos.length === 0) {
     return (
-      <div className="glass-card rounded-[32px] p-8 border border-white/5 h-full flex flex-col items-center justify-center">
-        <Code2 className="w-12 h-12 text-slate-500 mb-4 opacity-50" />
-        <p className="text-muted-foreground">No repositories found.</p>
+      <div className="glass-card rounded-[32px] p-8 border border-white/5 h-full flex flex-col justify-between">
+        <div className="flex flex-col items-center justify-center py-6">
+          <Code2 className="w-12 h-12 text-slate-500 mb-4 opacity-50" />
+          <p className="text-muted-foreground">No repositories found.</p>
+        </div>
+        {disclosure}
       </div>
     );
   }
@@ -180,6 +219,7 @@ export function RepositoryBubbleChart({ repos, owner }: RepositoryBubbleChartPro
           );
         })}
       </div>
+      {disclosure}
       {selectedRepo && <RepositoryInspectorModal key={selectedRepo} fullName={selectedRepo} open onClose={() => setSelectedRepo(null)} />}
     </div>
   );

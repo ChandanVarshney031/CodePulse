@@ -1,6 +1,7 @@
 "use client";
 
-import { ShieldAlert, Server, Cpu, Activity, CheckCircle, AlertTriangle, RefreshCw, Power } from "lucide-react";
+import Link from "next/link";
+import { ShieldAlert, Server, Cpu, Activity, CheckCircle, AlertTriangle, RefreshCw, Power, ListX } from "lucide-react";
 import { toast } from "sonner";
 import { useCurrentUser } from "@/hooks/api/use-auth";
 import { useAdminConfig, useAdminHealth, useToggleMaintenance } from "@/hooks/api/use-admin";
@@ -93,6 +94,13 @@ export default function AdminHealthPage() {
         </div>
 
         <div className="flex items-center gap-3">
+          <Link
+            href="/admin/queues"
+            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-medium text-slate-200 hover:bg-white/10 transition-colors"
+          >
+            <ListX className="w-4 h-4 text-amber-400" />
+            Failed Jobs
+          </Link>
           <Button
             variant="outline"
             onClick={() => void handleRefresh()}

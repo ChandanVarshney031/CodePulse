@@ -5,6 +5,10 @@ import ReactECharts from 'echarts-for-react';
 import { motion } from 'motion/react';
 import { CHART_THEME } from '@/lib/constants';
 import { cn } from '@/lib/utils';
+import {
+  ChartDataDisclosure,
+  type SeriesPatternKind,
+} from './chart-data-table';
 
 const DEFAULT_INDICATORS = [
   { name: 'Commits', max: 30000 },
@@ -16,11 +20,11 @@ const DEFAULT_INDICATORS = [
 ] as const;
 
 const DEVELOPER_COLORS = [
-  { line: '#8b5cf6', area: 'rgba(139, 92, 246, 0.2)' },
-  { line: '#06b6d4', area: 'rgba(6, 182, 212, 0.2)' },
-  { line: '#f59e0b', area: 'rgba(245, 158, 11, 0.2)' },
-  { line: '#ec4899', area: 'rgba(236, 72, 153, 0.2)' },
-  { line: '#10b981', area: 'rgba(16, 185, 129, 0.2)' },
+  { line: '#8b5cf6', area: 'rgba(139, 92, 246, 0.2)', dash: 'solid' as const, symbol: 'circle' as const, badgeSymbol: '●' },
+  { line: '#06b6d4', area: 'rgba(6, 182, 212, 0.2)', dash: 'dashed' as const, symbol: 'rect' as const, badgeSymbol: '■' },
+  { line: '#f59e0b', area: 'rgba(245, 158, 11, 0.2)', dash: 'dotted' as const, symbol: 'triangle' as const, badgeSymbol: '▲' },
+  { line: '#ec4899', area: 'rgba(236, 72, 153, 0.2)', dash: 'dashdot' as const, symbol: 'diamond' as const, badgeSymbol: '◆' },
+  { line: '#10b981', area: 'rgba(16, 185, 129, 0.2)', dash: 'striped' as const, symbol: 'roundRect' as const, badgeSymbol: '▬' },
 ] as const;
 
 export interface RadarDeveloperData {
@@ -74,15 +78,25 @@ export function RadarCompareChart({
 
   const option = useMemo(() => {
     const series = developers.map((dev, index) => {
-      const colorSet = dev.color ?? DEVELOPER_COLORS[index % DEVELOPER_COLORS.length];
+      const preset = DEVELOPER_COLORS[index % DEVELOPER_COLORS.length];
+      const colorSet = dev.color ?? preset;
+      const echartsLineType =
+        preset.dash === 'dashed'
+          ? 'dashed'
+          : preset.dash === 'dotted'
+            ? 'dotted'
+            : preset.dash === 'dashdot'
+              ? ([6, 3, 2, 3] as unknown as 'dashed')
+              : 'solid';
       return {
         value: dev.values,
         name: dev.name,
-        symbol: 'circle',
-        symbolSize: 6,
+        symbol: preset.symbol,
+        symbolSize: 7,
         lineStyle: {
-          width: 2,
+          width: 2.5,
           color: colorSet.line,
+          type: echartsLineType,
         },
         areaStyle: {
           color: colorSet.area,
@@ -103,6 +117,10 @@ export function RadarCompareChart({
 
     return {
       ...CHART_THEME,
+      aria: {
+        enabled: true,
+        decal: { show: true },
+      },
       tooltip: {
         ...CHART_THEME.tooltip,
         trigger: 'item',
@@ -199,6 +217,43 @@ export function RadarCompareChart({
         style={{ height: '350px', width: '100%' }}
         opts={{ renderer: 'canvas' }}
         theme="dark"
+      />
+
+      <ChartDataDisclosure
+        title={title}
+        summary={
+          developers.length === 0
+            ? 'No comparison series available.'
+            : `Comparing ${developers.map((d) => d.name).join(' vs ')} across ${radarIndicators.length} dimensions (${radarIndicators.map((ind) => ind.name).join(', ')}).`
+        }
+        columns={[
+          { key: 'developer', label: 'Series' },
+          ...radarIndicators.map((ind, idx) => ({
+            key: `m_${idx}`,
+            label: ind.name,
+            align: 'right' as const,
+          })),
+        ]}
+        rows={developers.map((dev, devIdx) => {
+          const preset = DEVELOPER_COLORS[devIdx % DEVELOPER_COLORS.length];
+          const colorSet = dev.color ?? preset;
+          const cells: Record<string, string | number> = {
+            developer: dev.name,
+          };
+          radarIndicators.forEach((_, i) => {
+            cells[`m_${i}`] = (dev.values[i] ?? 0).toLocaleString();
+          });
+          return {
+            id: `${dev.name}-${devIdx}`,
+            cells,
+            badge: {
+              color: colorSet.line,
+              pattern: preset.dash as SeriesPatternKind,
+              symbol: preset.badgeSymbol,
+            },
+          };
+        })}
+        className="mt-4 relative z-10"
       />
     </motion.div>
   );

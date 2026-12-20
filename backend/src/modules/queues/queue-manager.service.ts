@@ -525,6 +525,32 @@ export class QueueManagerService implements OnModuleInit, OnModuleDestroy {
     return SHARDED_QUEUES.map((shard) => this.getShardMetrics(shard));
   }
 
+  public getFailedSnapshot(
+    queueName: string,
+  ): Array<{
+    id: string;
+    name: string;
+    error: string;
+    failedAt: number;
+    data?: unknown;
+    attempts?: number;
+    maxAttempts?: number;
+  }> {
+    if (!SHARDED_QUEUES.includes(queueName as QueueShard)) {
+      return [];
+    }
+    const mem = this.memoryQueues.get(queueName as QueueShard);
+    if (!mem) return [];
+    return mem.failed.map((item) => ({
+      id: item.id,
+      name: item.name,
+      error: item.error,
+      failedAt: item.failedAt,
+      attempts: 1,
+      maxAttempts: 3,
+    }));
+  }
+
   /**
    * Exports queue metrics in Prometheus exposition format.
    */

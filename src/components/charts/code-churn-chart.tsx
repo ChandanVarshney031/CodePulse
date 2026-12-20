@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { GitCommit, TrendingUp, RefreshCw, BarChart2 } from 'lucide-react';
+import { BarChart2 } from 'lucide-react';
+import { ChartDataDisclosure } from './chart-data-table';
 
 interface ChurnPoint {
   date: string;
@@ -39,10 +40,18 @@ export const CodeChurnChart: React.FC<CodeChurnChartProps> = ({ data }) => {
 
         <div className="flex items-center gap-3">
           <span className="flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> +{data.totalAdditions} loc
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" aria-hidden="true" /> +{data.totalAdditions} added
           </span>
           <span className="flex items-center gap-1.5 text-xs text-rose-400 font-medium">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500" /> -{data.totalDeletions} loc
+            <span
+              className="w-2.5 h-2.5 rounded-sm bg-rose-500"
+              style={{
+                backgroundImage:
+                  'repeating-linear-gradient(45deg, transparent, transparent 2px, rgba(0,0,0,0.45) 2px, rgba(0,0,0,0.45) 4px)',
+              }}
+              aria-hidden="true"
+            />{' '}
+            -{data.totalDeletions} deleted
           </span>
         </div>
       </div>
@@ -87,7 +96,11 @@ export const CodeChurnChart: React.FC<CodeChurnChartProps> = ({ data }) => {
                     className="w-full max-w-[24px] bg-emerald-500/80 rounded-t group-hover:bg-emerald-400 transition"
                   />
                   <div
-                    style={{ height: `${delHeight}px` }}
+                    style={{
+                      height: `${delHeight}px`,
+                      backgroundImage:
+                        'repeating-linear-gradient(45deg, transparent, transparent 3px, rgba(0,0,0,0.4) 3px, rgba(0,0,0,0.4) 6px)',
+                    }}
                     className="w-full max-w-[24px] bg-rose-500/80 rounded-b group-hover:bg-rose-400 transition"
                   />
                 </div>
@@ -105,6 +118,31 @@ export const CodeChurnChart: React.FC<CodeChurnChartProps> = ({ data }) => {
           })}
         </div>
       </div>
+
+      <ChartDataDisclosure
+        title="Code Churn & Refactoring Velocity"
+        summary={`${data.churnProfile.replace('_', ' ')} profile: +${data.totalAdditions} lines added, -${data.totalDeletions} deleted (net ${data.netCodeGrowth >= 0 ? '+' : ''}${data.netCodeGrowth}, ${(data.overallRefactoringRatio * 100).toFixed(1)}% refactoring ratio across ${data.timeSeries.length} periods).`}
+        columns={[
+          { key: 'date', label: 'Period' },
+          { key: 'additions', label: 'Additions (+)', align: 'right' },
+          { key: 'deletions', label: 'Deletions (-)', align: 'right' },
+          { key: 'ratio', label: 'Refactoring %', align: 'right' },
+        ]}
+        rows={data.timeSeries.map((pt, idx) => ({
+          id: `${pt.date}-${idx}`,
+          cells: {
+            date: pt.date,
+            additions: `+${pt.additions}`,
+            deletions: `-${pt.deletions}`,
+            ratio: `${(pt.refactoringRatio * 100).toFixed(1)}%`,
+          },
+          badge: {
+            color: '#10b981',
+            pattern: 'solid',
+          },
+        }))}
+        emptyMessage="No code churn intervals recorded."
+      />
     </div>
   );
 };

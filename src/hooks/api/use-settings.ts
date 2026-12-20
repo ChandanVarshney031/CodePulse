@@ -40,6 +40,7 @@ export interface NotificationPreferences {
 export interface UserPreferences {
   appearance: AppearancePreferences;
   notifications: NotificationPreferences;
+  trendingOptOut?: boolean;
 }
 
 // ==========================================
@@ -69,6 +70,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
 export const DEFAULT_PREFERENCES: UserPreferences = {
   appearance: DEFAULT_APPEARANCE_PREFERENCES,
   notifications: DEFAULT_NOTIFICATION_PREFERENCES,
+  trendingOptOut: false,
 };
 
 export const SETTINGS_STORAGE_KEY = "devbattle_user_preferences";
@@ -101,6 +103,7 @@ export function normalizePreferences(value: unknown): UserPreferences {
       ...DEFAULT_NOTIFICATION_PREFERENCES,
       ...(parsed.notifications || {}),
     },
+    trendingOptOut: Boolean(parsed.trendingOptOut ?? false),
   };
 }
 
@@ -259,6 +262,17 @@ export function useUserPreferences() {
     [applyPreferenceUpdate],
   );
 
+  // Update trending leaderboard opt-out setting
+  const updateTrendingOptOut = useCallback(
+    (optOut: boolean) => {
+      applyPreferenceUpdate(
+        (prev) => ({ ...prev, trendingOptOut: optOut }),
+        (next) => ({ trendingOptOut: Boolean(next.trendingOptOut) }),
+      );
+    },
+    [applyPreferenceUpdate],
+  );
+
   // Reset all preferences back to defaults
   const resetToDefaults = useCallback(
     () =>
@@ -277,6 +291,7 @@ export function useUserPreferences() {
     isSaving,
     updateAppearance,
     updateNotifications,
+    updateTrendingOptOut,
     resetToDefaults,
   };
 }

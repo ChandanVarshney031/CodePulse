@@ -21,6 +21,9 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CompareShareCard } from "@/components/compare/compare-share-card";
 import { RadarExportModal } from "@/components/compare/radar-export-modal";
+import { StackOverflowCard } from "@/components/cards/stack-overflow-card";
+import { useLinkedStackOverflowId } from "@/hooks/use-stackoverflow-link";
+import { SelfHistoryCompare } from "@/components/compare/self-history-compare";
 import {
   buildCompareUrlSearch,
   buildMultiCompareUrlSearch,
@@ -54,6 +57,7 @@ interface DevData {
   location?: string;
   joinedAt?: string;
   score: number;
+  stackOverflowUserId?: string | null;
   persona: { title: string; icon?: ComponentType<{ className?: string }>; iconName?: string; type: string };
   habit: { title: string; iconName: string };
   globalRank: { title: string; percentile: number; color: string };
@@ -328,6 +332,7 @@ function readStoredGithubToken(): string {
 
 function CompareDashboard() {
   const { data: currentUser } = useCurrentUser();
+  const { stackOverflowUserId } = useLinkedStackOverflowId(currentUser?.id);
   const searchParams = useSearchParams();
   useRouter();
 
@@ -364,7 +369,26 @@ function CompareDashboard() {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isRadarExportOpen, setIsRadarExportOpen] = useState(false);
   const [includeExcludedRepos, setIncludeExcludedRepos] = useState(false);
+  const [compareMode, setCompareMode] = useState<"developers" | "self">(() =>
+    searchParams.get("mode") === "self" ? "self" : "developers",
+  );
   const lastSearchParamsRef = useRef<string | null>(null);
+
+  const handleSelectMode = useCallback(
+    (nextMode: "developers" | "self") => {
+      setCompareMode(nextMode);
+      const nextParams = new URLSearchParams(searchParams.toString());
+      if (nextMode === "self") {
+        nextParams.set("mode", "self");
+      } else {
+        nextParams.delete("mode");
+      }
+      const query = nextParams.toString();
+      const targetUrl = query ? `${window.location.pathname}?${query}` : window.location.pathname;
+      window.history.replaceState(null, "", targetUrl);
+    },
+    [searchParams],
+  );
 
   const search1 =
     search1Input ?? (initialQ1 || (!dev1 ? currentUser?.username ?? "" : ""));
@@ -652,12 +676,32 @@ function CompareDashboard() {
               aria-label="Comparison Mode"
               className="inline-flex items-center gap-1 p-1 rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5"
             >
-              <span
-                aria-current="page"
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#141414] text-gray-900 dark:text-white shadow-sm"
+              <button
+                type="button"
+                aria-current={compareMode === "developers" ? "page" : undefined}
+                onClick={() => handleSelectMode("developers")}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-xs transition-colors",
+                  compareMode === "developers"
+                    ? "font-semibold bg-white dark:bg-[#141414] text-gray-900 dark:text-white shadow-sm"
+                    : "font-medium text-[#A1A1AA] hover:text-gray-900 dark:hover:text-white",
+                )}
               >
                 Developers
-              </span>
+              </button>
+              <button
+                type="button"
+                aria-current={compareMode === "self" ? "page" : undefined}
+                onClick={() => handleSelectMode("self")}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-xs transition-colors",
+                  compareMode === "self"
+                    ? "font-semibold bg-white dark:bg-[#141414] text-gray-900 dark:text-white shadow-sm"
+                    : "font-medium text-[#A1A1AA] hover:text-gray-900 dark:hover:text-white",
+                )}
+              >
+                Compare with Past
+              </button>
               <Link
                 href="/compare/repositories"
                 className="px-4 py-1.5 rounded-lg text-xs font-medium text-[#A1A1AA] hover:text-gray-900 dark:hover:text-white transition-colors"
@@ -668,6 +712,10 @@ function CompareDashboard() {
           </div>
         </div>
 
+        {compareMode === "self" ? (
+          <SelfHistoryCompare />
+        ) : (
+        <>
         <div className="mb-10">
           <div className="flex flex-col sm:flex-row items-stretch gap-3 max-w-2xl mx-auto">
             <div className="relative flex-1">
@@ -1062,6 +1110,33 @@ function CompareDashboard() {
                   headToHead={isTwoDevMode ? headToHead.data : undefined}
                 />
 
+                {(() => {
+                  const linkedCards = comparedDevs
+                    .map((dev) => {
+                      const matchesCurrent =
+                        Boolean(currentUser?.username) &&
+                        dev.username.toLowerCase() === currentUser!.username.toLowerCase();
+                      const soId =
+                        dev.stackOverflowUserId ??
+                        (matchesCurrent ? stackOverflowUserId : null);
+                      return soId ? { dev, soId } : null;
+                    })
+                    .filter((item): item is { dev: DevData; soId: string } => Boolean(item));
+
+                  if (linkedCards.length === 0) return null;
+                  return (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      {linkedCards.map(({ dev, soId }) => (
+                        <StackOverflowCard
+                          key={dev.username}
+                          userId={soId}
+                          username={dev.username}
+                        />
+                      ))}
+                    </div>
+                  );
+                })()}
+
                 {isTwoDevMode && dev1 && dev2 && (
                   <div>
                     <h2 className="text-xs text-[#A1A1AA] uppercase tracking-widest font-medium mb-4">Stats Showdown</h2>
@@ -1326,6 +1401,8 @@ function CompareDashboard() {
               )}
             </motion.div>
           )
+        )}
+        </>
         )}
       </div>
     </div>
