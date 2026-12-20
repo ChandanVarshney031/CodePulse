@@ -10,7 +10,13 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "sonner";
 import { LocalizationProvider } from "@/components/layout/language-selector";
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({
+  children,
+  nonce,
+}: {
+  children: React.ReactNode;
+  nonce?: string;
+}) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -30,6 +36,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         defaultTheme="dark"
         enableSystem
         disableTransitionOnChange
+        nonce={nonce}
       >
         <ThemeFavicon />
         <ColorVisionSync />

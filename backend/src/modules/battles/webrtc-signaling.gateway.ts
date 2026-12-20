@@ -7,9 +7,22 @@ import {
   OnGatewayConnection,
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
-import { Logger, Injectable } from '@nestjs/common';
+import { Logger, Injectable, Optional, UseGuards } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
 import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
+import { PrismaService } from '../../prisma/prisma.service';
+import { RoomService } from './room.service';
+import {
+  WsJwtAuthGuard,
+  WsRateLimitGuard,
+  WsConnectionRateLimiter,
+  authenticateWsHandshake,
+  enforceWsEventSecurity,
+  assertWsActorMatchesUser,
+  authorizeBattleAccess,
+  isAuthorizedForWsRoom,
+  markAuthorizedWsRoom,
+} from '../../common/security/ws-security';
 
 export interface IceServerConfig {
   urls: string | string[];
@@ -60,12 +73,17 @@ export const DEFAULT_ICE_SERVERS: IceServerConfig[] = [
 ];
 
 @Injectable()
+@UseGuards(WsJwtAuthGuard, WsRateLimitGuard)
 @WebSocketGateway({
   namespace: '/webrtc-signaling',
   cors: WS_CORS_OPTIONS,
 })
 export class WebRtcSignalingGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(WebRtcSignalingGateway.name);
+  private readonly rateLimiter = new WsConnectionRateLimiter(
+    'WebRtcSignalingGateway',
+    { windowMs: 10_000, maxEvents: 60, maxAbuseStrikes: 3 },
+  );
 
   @WebSocketServer()
   server!: Server;
@@ -73,11 +91,26 @@ export class WebRtcSignalingGateway implements OnGatewayConnection, OnGatewayDis
   // Track room participants: Map<battleId, Map<socketId, { userId: string; username: string }>>
   private readonly rooms = new Map<string, Map<string, { userId: string; username: string }>>();
 
+  constructor(
+    @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly roomService?: RoomService,
+  ) {}
+
   handleConnection(client: Socket) {
+    const authUser = authenticateWsHandshake(
+      client,
+      this.logger,
+      'WebRtcSignalingGateway',
+      this.rateLimiter,
+    );
+    if (!authUser && (client?.handshake || typeof client?.disconnect === 'function')) {
+      return;
+    }
     this.logger.log(`WebRTC Signaling peer connected: ${client.id}`);
   }
 
   handleDisconnect(client: Socket) {
+    this.rateLimiter.clear(client?.id);
     this.logger.log(`WebRTC Signaling peer disconnected: ${client.id}`);
     this.removeClientFromAllRooms(client.id);
   }
@@ -90,7 +123,50 @@ export class WebRtcSignalingGateway implements OnGatewayConnection, OnGatewayDis
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: SignalingJoinPayload,
   ) {
-    const { battleId, userId, username } = payload;
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'WebRtcSignalingGateway',
+      'webrtc:join',
+      this.rateLimiter,
+    );
+    if (!guard.allowed) return;
+    if (!assertWsActorMatchesUser(client, payload?.userId, this.logger, 'WebRtcSignalingGateway')) {
+      return;
+    }
+
+    const battleId = payload.battleId;
+    const userId = guard.user?.sub || payload.userId;
+    const username = payload.username || guard.user?.username || userId;
+
+    if (guard.user?.sub && (this.prisma || this.roomService)) {
+      return authorizeBattleAccess({
+        battleId,
+        userId: guard.user.sub,
+        mode: 'player',
+        logger: this.logger,
+        gatewayName: 'WebRtcSignalingGateway',
+        prisma: this.prisma,
+        roomService: this.roomService,
+      }).then((authz) => {
+        if (!authz.allowed) {
+          client.emit?.('auth_error', { code: 'FORBIDDEN', message: authz.reason });
+          return;
+        }
+        this.completeWebRtcJoin(client, battleId, userId, username);
+      });
+    }
+
+    this.completeWebRtcJoin(client, battleId, userId, username);
+  }
+
+  private completeWebRtcJoin(
+    client: Socket,
+    battleId: string,
+    userId: string,
+    username: string,
+  ): void {
+    markAuthorizedWsRoom(client, battleId);
     client.join(battleId);
 
     if (!this.rooms.has(battleId)) {
@@ -132,7 +208,19 @@ export class WebRtcSignalingGateway implements OnGatewayConnection, OnGatewayDis
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: SignalingOfferAnswerPayload,
   ) {
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'WebRtcSignalingGateway',
+      'webrtc:offer',
+      this.rateLimiter,
+    );
+    if (!guard.allowed) return;
     const { targetId, sdp, battleId } = payload;
+    if (guard.user?.sub && !isAuthorizedForWsRoom(client, battleId)) {
+      client.emit?.('auth_error', { code: 'FORBIDDEN', message: 'Not a member of this room' });
+      return;
+    }
     if (this.server?.to) {
       this.server.to(targetId).emit('webrtc:offer', {
         senderId: client.id,
@@ -150,7 +238,19 @@ export class WebRtcSignalingGateway implements OnGatewayConnection, OnGatewayDis
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: SignalingOfferAnswerPayload,
   ) {
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'WebRtcSignalingGateway',
+      'webrtc:answer',
+      this.rateLimiter,
+    );
+    if (!guard.allowed) return;
     const { targetId, sdp, battleId } = payload;
+    if (guard.user?.sub && !isAuthorizedForWsRoom(client, battleId)) {
+      client.emit?.('auth_error', { code: 'FORBIDDEN', message: 'Not a member of this room' });
+      return;
+    }
     if (this.server?.to) {
       this.server.to(targetId).emit('webrtc:answer', {
         senderId: client.id,
@@ -168,7 +268,19 @@ export class WebRtcSignalingGateway implements OnGatewayConnection, OnGatewayDis
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: SignalingIceCandidatePayload,
   ) {
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'WebRtcSignalingGateway',
+      'webrtc:ice-candidate',
+      this.rateLimiter,
+    );
+    if (!guard.allowed) return;
     const { targetId, candidate, battleId } = payload;
+    if (guard.user?.sub && !isAuthorizedForWsRoom(client, battleId)) {
+      client.emit?.('auth_error', { code: 'FORBIDDEN', message: 'Not a member of this room' });
+      return;
+    }
     if (this.server?.to) {
       this.server.to(targetId).emit('webrtc:ice-candidate', {
         senderId: client.id,

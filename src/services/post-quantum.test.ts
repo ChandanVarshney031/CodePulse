@@ -185,5 +185,26 @@ describe('PostQuantumClient (#548 ML-KEM / Kyber & ML-DSA / Dilithium)', () => {
       expect(verification.pqcValid).toBe(false);
     });
   });
+
+  describe('Hybrid Post-Quantum Envelope & Algorithm Agility', () => {
+    it('negotiates supported hybrid algorithms and rejects downgrades', () => {
+      expect(client.negotiateEnvelopeAlgorithm(['RSA-2048', 'X25519-ML-KEM-768'])).toBe(
+        'X25519-ML-KEM-768',
+      );
+      expect(() => client.negotiateEnvelopeAlgorithm(['RSA-1024', 'CLASSIC-ONLY'])).toThrow(
+        'No supported hybrid post-quantum envelope algorithm offered',
+      );
+    });
+
+    it('creates a versioned hybrid KEM envelope with combined shared secret', () => {
+      const keys = client.generateKemKeyPair();
+      const envelope = client.createHybridEnvelope(keys.publicKey, 'ECDH-P256-ML-KEM-768');
+
+      expect(envelope.version).toBe(1);
+      expect(envelope.algorithm).toBe('ECDH-P256-ML-KEM-768');
+      expect(Buffer.from(envelope.combinedSharedSecret, 'base64').length).toBe(32);
+      expect(envelope.pqcCiphertext.length).toBeGreaterThan(0);
+    });
+  });
 });
 

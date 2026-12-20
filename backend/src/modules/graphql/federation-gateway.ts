@@ -10,6 +10,7 @@ import {
   Logger,
   Optional,
   Post,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
@@ -23,6 +24,16 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { Server, Socket } from 'socket.io';
 import { PrismaService } from '../../prisma/prisma.service';
+import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
+import {
+  WsJwtAuthGuard,
+  WsRateLimitGuard,
+  WsConnectionRateLimiter,
+  authenticateWsHandshake,
+  enforceWsEventSecurity,
+  authorizeBattleAccess,
+  markAuthorizedWsRoom,
+} from '../../common/security/ws-security';
 
 interface FederationRecord extends Record<string, unknown> {
   id: string;
@@ -811,20 +822,76 @@ export class GraphqlFederationController {
   }
 }
 
-@WebSocketGateway({ namespace: '/graphql-ws', cors: { origin: '*' } })
+@UseGuards(WsJwtAuthGuard, WsRateLimitGuard)
+@WebSocketGateway({ namespace: '/graphql-ws', cors: WS_CORS_OPTIONS })
 export class GraphqlSubscriptionsGateway {
   @WebSocketServer()
   server?: Server;
 
+  private readonly logger = new Logger(GraphqlSubscriptionsGateway.name);
   private readonly socketSubscriptions = new Map<string, () => void>();
+  private readonly rateLimiter = new WsConnectionRateLimiter(
+    'GraphqlSubscriptionsGateway',
+    { windowMs: 10_000, maxEvents: 30, maxAbuseStrikes: 3 },
+  );
 
-  constructor(private readonly gateway: GraphqlFederationGatewayService) {}
+  constructor(
+    private readonly gateway: GraphqlFederationGatewayService,
+    @Optional() private readonly prisma?: PrismaService,
+  ) {}
+
+  handleConnection(client: Socket) {
+    authenticateWsHandshake(
+      client,
+      this.logger,
+      'GraphqlSubscriptionsGateway',
+      this.rateLimiter,
+    );
+  }
+
+  handleDisconnect(client: Socket) {
+    this.rateLimiter.clear(client?.id);
+    const prefix = `${client.id}:`;
+    for (const [key, unsub] of this.socketSubscriptions.entries()) {
+      if (key.startsWith(prefix)) {
+        unsub();
+        this.socketSubscriptions.delete(key);
+      }
+    }
+  }
 
   @SubscribeMessage('subscribe_battle')
-  handleSubscribeBattle(
+  async handleSubscribeBattle(
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: { battleId: string },
   ) {
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'GraphqlSubscriptionsGateway',
+      'subscribe_battle',
+      this.rateLimiter,
+    );
+    if (!guard.allowed) {
+      return { subscribed: false, error: 'Unauthorized or rate limited' };
+    }
+
+    if (guard.user?.sub && this.prisma) {
+      const authz = await authorizeBattleAccess({
+        battleId: payload.battleId,
+        userId: guard.user.sub,
+        mode: 'spectator',
+        logger: this.logger,
+        gatewayName: 'GraphqlSubscriptionsGateway',
+        prisma: this.prisma,
+      });
+      if (!authz.allowed) {
+        client.emit?.('auth_error', { code: 'FORBIDDEN', message: authz.reason });
+        return { subscribed: false, error: authz.reason };
+      }
+    }
+
+    markAuthorizedWsRoom(client, `battle:${payload.battleId}`);
     const subKey = `${client.id}:${payload.battleId}`;
     this.socketSubscriptions.get(subKey)?.();
 

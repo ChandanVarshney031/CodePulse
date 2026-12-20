@@ -23,6 +23,7 @@ import { CompareShareCard } from "@/components/compare/compare-share-card";
 import { RadarExportModal } from "@/components/compare/radar-export-modal";
 import { StackOverflowCard } from "@/components/cards/stack-overflow-card";
 import { useLinkedStackOverflowId } from "@/hooks/use-stackoverflow-link";
+import { SelfHistoryCompare } from "@/components/compare/self-history-compare";
 import {
   buildCompareUrlSearch,
   buildMultiCompareUrlSearch,
@@ -356,7 +357,26 @@ function CompareDashboard() {
   const [showTokenInput, setShowTokenInput] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isRadarExportOpen, setIsRadarExportOpen] = useState(false);
+  const [compareMode, setCompareMode] = useState<"developers" | "self">(() =>
+    searchParams.get("mode") === "self" ? "self" : "developers",
+  );
   const lastSearchParamsRef = useRef<string | null>(null);
+
+  const handleSelectMode = useCallback(
+    (nextMode: "developers" | "self") => {
+      setCompareMode(nextMode);
+      const nextParams = new URLSearchParams(searchParams.toString());
+      if (nextMode === "self") {
+        nextParams.set("mode", "self");
+      } else {
+        nextParams.delete("mode");
+      }
+      const query = nextParams.toString();
+      const targetUrl = query ? `${window.location.pathname}?${query}` : window.location.pathname;
+      window.history.replaceState(null, "", targetUrl);
+    },
+    [searchParams],
+  );
 
   const search1 =
     search1Input ?? (initialQ1 || (!dev1 ? currentUser?.username ?? "" : ""));
@@ -628,12 +648,32 @@ function CompareDashboard() {
               aria-label="Comparison Mode"
               className="inline-flex items-center gap-1 p-1 rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5"
             >
-              <span
-                aria-current="page"
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-[#141414] text-gray-900 dark:text-white shadow-sm"
+              <button
+                type="button"
+                aria-current={compareMode === "developers" ? "page" : undefined}
+                onClick={() => handleSelectMode("developers")}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-xs transition-colors",
+                  compareMode === "developers"
+                    ? "font-semibold bg-white dark:bg-[#141414] text-gray-900 dark:text-white shadow-sm"
+                    : "font-medium text-[#A1A1AA] hover:text-gray-900 dark:hover:text-white",
+                )}
               >
                 Developers
-              </span>
+              </button>
+              <button
+                type="button"
+                aria-current={compareMode === "self" ? "page" : undefined}
+                onClick={() => handleSelectMode("self")}
+                className={cn(
+                  "px-4 py-1.5 rounded-lg text-xs transition-colors",
+                  compareMode === "self"
+                    ? "font-semibold bg-white dark:bg-[#141414] text-gray-900 dark:text-white shadow-sm"
+                    : "font-medium text-[#A1A1AA] hover:text-gray-900 dark:hover:text-white",
+                )}
+              >
+                Compare with Past
+              </button>
               <Link
                 href="/compare/repositories"
                 className="px-4 py-1.5 rounded-lg text-xs font-medium text-[#A1A1AA] hover:text-gray-900 dark:hover:text-white transition-colors"
@@ -644,6 +684,10 @@ function CompareDashboard() {
           </div>
         </div>
 
+        {compareMode === "self" ? (
+          <SelfHistoryCompare />
+        ) : (
+        <>
         <div className="mb-10">
           <div className="flex flex-col sm:flex-row items-stretch gap-3 max-w-2xl mx-auto">
             <div className="relative flex-1">
@@ -1288,6 +1332,8 @@ function CompareDashboard() {
               )}
             </motion.div>
           )
+        )}
+        </>
         )}
       </div>
     </div>

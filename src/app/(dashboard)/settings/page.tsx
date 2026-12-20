@@ -197,6 +197,7 @@ export default function SettingsPage() {
     lastSaved,
     updateAppearance,
     updateNotifications,
+    updateTrendingOptOut,
     resetToDefaults,
   } = useUserPreferences();
 
@@ -1034,6 +1035,30 @@ export default function SettingsPage() {
                       <Switch defaultChecked={item.default} />
                     </div>
                   ))}
+
+                  <div className="flex items-center justify-between py-2">
+                    <div>
+                      <div className="text-sm font-medium">
+                        Hide from Trending Leaderboard
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        Opt out of appearing in the weekly Trending gainers leaderboard
+                      </div>
+                    </div>
+                    <Switch
+                      aria-label="Hide from Trending Leaderboard"
+                      data-testid="trending-opt-out-switch"
+                      checked={Boolean(preferences?.trendingOptOut)}
+                      onCheckedChange={(checked) => {
+                        updateTrendingOptOut?.(checked);
+                        toast.success(
+                          checked
+                            ? "Opted out of weekly Trending leaderboard."
+                            : "Included in weekly Trending leaderboard.",
+                        );
+                      }}
+                    />
+                  </div>
 
                   {/* Account Data Export (GDPR) */}
                   <div className="pt-4 mt-2 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
