@@ -250,6 +250,28 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
     }
   });
 
+  it("excludes forks, archived, and template repositories by default and includes them when requested (#8649)", async () => {
+    const sampleRepos = [
+      { name: "core-lib", stargazers_count: 25, language: "TypeScript", fork: false, archived: false, is_template: false, private: false },
+      { name: "forked-tool", stargazers_count: 500, language: "Python", fork: true, archived: false, is_template: false, private: false },
+      { name: "legacy-app", stargazers_count: 80, language: "Go", fork: false, archived: true, is_template: false, private: false },
+      { name: "starter-kit", stargazers_count: 40, language: "Rust", fork: false, archived: false, is_template: true, private: false },
+      { name: "hidden-repo", stargazers_count: 999, language: "Zig", fork: false, archived: false, is_template: false, private: true },
+    ];
+
+    const fetchSpy = vi.spyOn(global, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/users/filter-dev")) {
+        return new Response(
+          JSON.stringify({ id: 22, login: "filter-dev", followers: 10, public_repos: 4 }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/users/filter-dev/repos")) {
+        return new Response(JSON.stringify(sampleRepos), { status: 200 });
+      }
+      if (url.includes("/search/")) {
+        return new Response(JSON.stringify({ total_count: 2 }), { status: 200 });
   it("filters automated bot events out of habit and recent activity calculations (#8650)", async () => {
     const fetchSpy = vi.spyOn(global, "fetch").mockImplementation(async (input) => {
       const url = String(input);
@@ -299,6 +321,36 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
     });
 
     try {
+      const defaultRes = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=filter-dev"),
+      );
+      expect(defaultRes.status).toBe(200);
+      const defaultData = await defaultRes.json();
+      expect(defaultData.stats.repos).toBe(1);
+      expect(defaultData.stats.totalStars).toBe(25);
+      expect(defaultData.topLanguages).toEqual([{ name: "TypeScript", count: 1 }]);
+      expect(defaultData.repoFilter).toEqual({
+        excludedCount: 3,
+        excludedBreakdown: { forks: 1, archived: 1, templates: 1 },
+        includeForks: false,
+        includeArchived: false,
+        includeTemplates: false,
+      });
+
+      const includedRes = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=filter-dev&includeExcluded=true"),
+      );
+      expect(includedRes.status).toBe(200);
+      const includedData = await includedRes.json();
+      expect(includedData.stats.repos).toBe(4);
+      expect(includedData.stats.totalStars).toBe(645);
+      expect(includedData.repoFilter).toEqual({
+        excludedCount: 0,
+        excludedBreakdown: { forks: 0, archived: 0, templates: 0 },
+        includeForks: true,
+        includeArchived: true,
+        includeTemplates: true,
+      });
       const res = await GET(
         new Request("http://localhost:3000/api/github/developer?username=human-dev"),
       );

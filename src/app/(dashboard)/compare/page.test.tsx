@@ -390,6 +390,35 @@ describe("ComparePage URL query params, validation & Recent Comparisons (#7823)"
     });
   });
 
+  it("displays excluded repository count and lets users toggle including forks & archived repos (#8649)", async () => {
+    searchParamsState.query = "user1=alice&user2=bob";
+    const seenUrls: string[] = [];
+
+    global.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      seenUrls.push(url);
+      const includeExcluded = url.includes("includeExcluded=true");
+      const base = url.includes("username=bob") ? bobPayload : alicePayload;
+
+      return new Response(
+        JSON.stringify({
+          ...base,
+          stats: {
+            ...base.stats,
+            repos: includeExcluded ? 20 : 12,
+          },
+          repoFilter: {
+            excludedCount: includeExcluded ? 0 : 2,
+            excludedBreakdown: includeExcluded
+              ? { forks: 0, archived: 0, templates: 0 }
+              : { forks: 1, archived: 1, templates: 0 },
+            includeForks: includeExcluded,
+            includeArchived: includeExcluded,
+            includeTemplates: includeExcluded,
+          },
+        }),
+        { status: 200 },
+      );
   it("lazily updates recent comparisons when a renamed account redirects or prunes 404 entries (#8653)", async () => {
     expect(
       reconcileRecentComparisons(
@@ -442,6 +471,27 @@ describe("ComparePage URL query params, validation & Recent Comparisons (#7823)"
       </QueryClientProvider>,
     );
 
+    const banner = await screen.findByTestId("repo-filter-banner");
+    expect(banner).toHaveTextContent(
+      "4 forked, archived, or template repositories excluded from totals.",
+    );
+
+    const toggle = screen.getByRole("switch", {
+      name: /Include forks & archived/i,
+    });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(toggle);
+
+    await waitFor(() => {
+      expect(seenUrls.some((u) => u.includes("includeExcluded=true"))).toBe(true);
+    });
+
+    const updatedToggle = screen.getByRole("switch", {
+      name: /Exclude forks & archived/i,
+    });
+    expect(updatedToggle).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("repo-filter-banner")).toHaveTextContent(
+      "Including forks, archived, and template repositories in totals.",
     const recentBtn = screen.getAllByRole("button").find(
       (btn) => btn.textContent?.trim() === "old-alice vs bob",
     );

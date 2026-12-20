@@ -63,6 +63,18 @@ interface DevData {
   habit: { title: string; iconName: string };
   globalRank: { title: string; percentile: number; color: string };
   frameworks: Record<string, number>;
+  repoFilter?: {
+    excludedCount: number;
+    excludedBreakdown: {
+      forks: number;
+      archived: number;
+      templates: number;
+    };
+    includeForks: boolean;
+    includeArchived: boolean;
+    includeTemplates: boolean;
+  };
+  topLanguages: { name: string; count: number }[];
   topLanguages: { name: string; count: number; bytes?: number; percentage?: number }[];
   stats: DevStats;
 }
@@ -358,6 +370,7 @@ function CompareDashboard() {
   const [showTokenInput, setShowTokenInput] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isRadarExportOpen, setIsRadarExportOpen] = useState(false);
+  const [includeExcludedRepos, setIncludeExcludedRepos] = useState(false);
   const [compareMode, setCompareMode] = useState<"developers" | "self">(() =>
     searchParams.get("mode") === "self" ? "self" : "developers",
   );
@@ -453,10 +466,11 @@ function CompareDashboard() {
     async (
       username: string,
       forceRefresh = false,
+      includeExcluded = includeExcludedRepos,
     ): Promise<{ data: DevData | null; status?: number }> => {
       if (!username) return { data: null };
       try {
-        const fetchUrl = `/api/github/developer?username=${encodeURIComponent(username)}${forceRefresh ? "&force=true" : ""}`;
+        const fetchUrl = `/api/github/developer?username=${encodeURIComponent(username)}${forceRefresh ? "&force=true" : ""}${includeExcluded ? "&includeExcluded=true" : ""}`;
         const headers: Record<string, string> = {};
         if (githubToken) {
           headers["Authorization"] = `Bearer ${githubToken}`;
@@ -470,7 +484,7 @@ function CompareDashboard() {
         return { data: null };
       }
     },
-    [githubToken],
+    [githubToken, includeExcludedRepos],
   );
 
   const handleCompare = useCallback(async (
@@ -478,7 +492,12 @@ function CompareDashboard() {
     u2: string,
     forceRefresh = false,
     explicitExtras?: string[],
+    includeExcludedOverride?: boolean,
   ) => {
+    const effectiveIncludeExcluded =
+      includeExcludedOverride !== undefined
+        ? includeExcludedOverride
+        : includeExcludedRepos;
     const q1 = u1.trim();
     const q2 = u2.trim();
     const extras = (explicitExtras ?? extraSearches)
@@ -503,7 +522,9 @@ function CompareDashboard() {
     syncCompareUrl(q1, q2, extras);
 
     const results = await Promise.all(
-      allQueries.map((handle) => fetchDevData(handle, forceRefresh)),
+      allQueries.map((handle) =>
+        fetchDevData(handle, forceRefresh, effectiveIncludeExcluded),
+      ),
     );
 
     const missing: string[] = [];
@@ -550,6 +571,15 @@ function CompareDashboard() {
       });
     }
     setIsLoading(false);
+  }, [extraSearches, fetchDevData, includeExcludedRepos, saveRecent, setSearch1, syncCompareUrl]);
+
+  const handleToggleIncludeExcluded = () => {
+    const nextValue = !includeExcludedRepos;
+    setIncludeExcludedRepos(nextValue);
+    if (search1.trim() && search2.trim()) {
+      void handleCompare(search1, search2, false, extraSearches, nextValue);
+    }
+  };
   }, [extraSearches, fetchDevData, reconcileRecentErrors, saveRecent, setSearch1, syncCompareUrl]);
 
   // Trigger comparison automatically when URL query params provide user1..user4
@@ -1031,6 +1061,47 @@ function CompareDashboard() {
                     )}
                   </div>
                 </div>
+
+                {comparedDevs.some((d) => (d.repoFilter?.excludedCount ?? 0) > 0) || includeExcludedRepos ? (
+                  (() => {
+                    const totalExcluded = comparedDevs.reduce(
+                      (sum, d) => sum + (d.repoFilter?.excludedCount ?? 0),
+                      0,
+                    );
+                    return (
+                      <div
+                        data-testid="repo-filter-banner"
+                        className="rounded-2xl border border-black/10 dark:border-white/10 bg-gray-50/80 dark:bg-[#0d0d10] px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs"
+                      >
+                        <div className="flex items-center gap-2 text-gray-700 dark:text-zinc-300">
+                          <GitBranch className="w-4 h-4 text-[#A1A1AA] shrink-0" aria-hidden="true" />
+                          <span>
+                            {includeExcludedRepos
+                              ? "Including forks, archived, and template repositories in totals."
+                              : `${totalExcluded} forked, archived, or template ${totalExcluded === 1 ? "repository" : "repositories"} excluded from totals.`}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={includeExcludedRepos}
+                          onClick={handleToggleIncludeExcluded}
+                          disabled={isLoading}
+                          className={cn(
+                            "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors shrink-0",
+                            includeExcludedRepos
+                              ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/30"
+                              : "bg-white dark:bg-[#141414] text-gray-800 dark:text-zinc-200 border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/10",
+                          )}
+                        >
+                          {includeExcludedRepos
+                            ? "Exclude forks & archived"
+                            : "Include forks & archived"}
+                        </button>
+                      </div>
+                    );
+                  })()
+                ) : null}
 
                 {isTwoDevMode && dev1 && dev2 ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 relative">
