@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { Globe, TrendingUp } from "lucide-react";
 import { formatNumber } from "@/lib/utils";
+import { ChartDataDisclosure } from "./chart-data-table";
 
 export interface GlobalRankingStats {
   totalCommits?: number;
@@ -36,6 +37,8 @@ export function GlobalRankingMeter({ stats, rating }: GlobalRankingMeterProps) {
   const radius = 60;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (percentage / 100) * circumference;
+
+  const aheadOfCount = stats?.totalCommits ? Math.floor(stats.totalCommits * 3.14) : 0;
 
   return (
     <div className="glass-card rounded-[32px] p-8 border border-white/5 flex flex-col items-center justify-center relative overflow-hidden group h-full">
@@ -92,11 +95,47 @@ export function GlobalRankingMeter({ stats, rating }: GlobalRankingMeterProps) {
         </div>
       </div>
 
-      <div className="text-center relative z-10 w-full mt-auto">
+      <div className="text-center relative z-10 w-full mt-auto space-y-4">
         <div className="flex items-center justify-center gap-2 text-sm text-[var(--chart-positive)] font-medium bg-card py-1.5 px-3 rounded-full w-fit mx-auto">
           <TrendingUp className="w-4 h-4" />
-          <span>Ahead of {formatNumber(stats?.totalCommits ? Math.floor(stats.totalCommits * 3.14) : 0)} devs</span>
+          <span>Ahead of {formatNumber(aheadOfCount)} devs</span>
         </div>
+
+        <ChartDataDisclosure
+          title="Global Ranking"
+          summary={`Top ${targetPercentile.toFixed(1)}% worldwide with a growth score of ${score} (ahead of ${formatNumber(aheadOfCount)} developers).`}
+          columns={[
+            { key: "metric", label: "Metric" },
+            { key: "value", label: "Value", align: "right" },
+          ]}
+          rows={[
+            {
+              id: "percentile",
+              cells: {
+                metric: "Estimated Percentile",
+                value: `Top ${targetPercentile.toFixed(1)}%`,
+              },
+              badge: { color: "#c084fc", pattern: "solid" },
+            },
+            {
+              id: "growth-score",
+              cells: {
+                metric: "Growth Score",
+                value: score,
+              },
+              badge: { color: "#818cf8", pattern: "dashed" },
+            },
+            {
+              id: "ahead-of",
+              cells: {
+                metric: "Developers Surpassed",
+                value: formatNumber(aheadOfCount),
+              },
+            },
+          ]}
+          className="text-left"
+          compact
+        />
       </div>
     </div>
   );

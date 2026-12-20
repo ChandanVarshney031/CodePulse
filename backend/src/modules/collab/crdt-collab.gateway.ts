@@ -8,8 +8,20 @@ import {
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { Logger } from '@nestjs/common';
+import { Logger, Optional, UseGuards } from '@nestjs/common';
 import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
+import { PrismaService } from '../../prisma/prisma.service';
+import {
+  WsJwtAuthGuard,
+  WsRateLimitGuard,
+  WsConnectionRateLimiter,
+  authenticateWsHandshake,
+  enforceWsEventSecurity,
+  assertWsActorMatchesUser,
+  authorizeSessionAccess,
+  isAuthorizedForWsRoom,
+  markAuthorizedWsRoom,
+} from '../../common/security/ws-security';
 import {
   CrdtCollabService,
   CollabRole,
@@ -17,6 +29,7 @@ import {
   CrdtBinaryUpdate,
 } from './crdt-collab.service';
 
+@UseGuards(WsJwtAuthGuard, WsRateLimitGuard)
 @WebSocketGateway({
   cors: WS_CORS_OPTIONS,
   namespace: '/collab/pair',
@@ -26,14 +39,31 @@ export class CrdtCollabGateway implements OnGatewayConnection, OnGatewayDisconne
   server: Server;
 
   private readonly logger = new Logger(CrdtCollabGateway.name);
+  private readonly rateLimiter = new WsConnectionRateLimiter(
+    'CrdtCollabGateway',
+    { windowMs: 10_000, maxEvents: 120, maxAbuseStrikes: 3 },
+  );
 
-  constructor(private readonly crdtCollabService: CrdtCollabService) {}
+  constructor(
+    private readonly crdtCollabService: CrdtCollabService,
+    @Optional() private readonly prisma?: PrismaService,
+  ) {}
 
   handleConnection(client: Socket) {
+    const authUser = authenticateWsHandshake(
+      client,
+      this.logger,
+      'CrdtCollabGateway',
+      this.rateLimiter,
+    );
+    if (!authUser && (client?.handshake || typeof client?.disconnect === 'function')) {
+      return;
+    }
     this.logger.log(`CRDT Collab client connected: ${client.id}`);
   }
 
   handleDisconnect(client: Socket) {
+    this.rateLimiter.clear(client?.id);
     this.logger.log(`CRDT Collab client disconnected: ${client.id}`);
     const docId = client.data?.docId;
     const clientId = client.data?.clientId;
@@ -69,11 +99,25 @@ export class CrdtCollabGateway implements OnGatewayConnection, OnGatewayDisconne
       stateVector?: Record<number, number>;
     },
   ) {
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'CrdtCollabGateway',
+      'collab:join',
+      this.rateLimiter,
+    );
+    if (!guard.allowed) {
+      return { event: 'auth_error', data: { message: 'Unauthorized or rate limited' } } as any;
+    }
+    if (!assertWsActorMatchesUser(client, payload?.userId, this.logger, 'CrdtCollabGateway')) {
+      return { event: 'auth_error', data: { message: 'Forbidden' } } as any;
+    }
+
     const {
       docId,
       clientId,
-      userId = `usr_${clientId}`,
-      username = `Dev_${clientId}`,
+      userId = guard.user?.sub || `usr_${clientId}`,
+      username = guard.user?.username || `Dev_${clientId}`,
       avatarUrl,
       color = '#3b82f6',
       role = 'pair_programmer',
@@ -81,9 +125,66 @@ export class CrdtCollabGateway implements OnGatewayConnection, OnGatewayDisconne
       stateVector = {},
     } = payload;
 
+    if (guard.user?.sub && this.prisma) {
+      return authorizeSessionAccess({
+        sessionId: docId,
+        userId: guard.user.sub,
+        logger: this.logger,
+        gatewayName: 'CrdtCollabGateway',
+        prisma: this.prisma,
+      }).then((authz) => {
+        if (!authz.allowed) {
+          client.emit?.('auth_error', { code: 'FORBIDDEN', message: authz.reason });
+          return { event: 'auth_error', data: { message: authz.reason } } as any;
+        }
+        return this.completeCollabJoin(client, {
+          docId,
+          clientId,
+          userId,
+          username,
+          avatarUrl,
+          color,
+          role,
+          mode,
+          stateVector,
+        });
+      });
+    }
+
+    return this.completeCollabJoin(client, {
+      docId,
+      clientId,
+      userId,
+      username,
+      avatarUrl,
+      color,
+      role,
+      mode,
+      stateVector,
+    });
+  }
+
+  private completeCollabJoin(
+    client: Socket,
+    opts: {
+      docId: string;
+      clientId: number;
+      userId: string;
+      username: string;
+      avatarUrl?: string;
+      color: string;
+      role: CollabRole;
+      mode?: CollabPermissionMode;
+      stateVector: Record<number, number>;
+    },
+  ) {
+    const { docId, clientId, userId, username, avatarUrl, color, role, mode, stateVector } = opts;
+
+    client.data = client.data || {};
     client.data.docId = docId;
     client.data.clientId = clientId;
     client.data.role = role;
+    markAuthorizedWsRoom(client, docId);
     client.join(docId);
 
     const { session, participant, peers } = this.crdtCollabService.joinSession(docId, {
@@ -133,7 +234,20 @@ export class CrdtCollabGateway implements OnGatewayConnection, OnGatewayDisconne
       operation: Omit<CrdtBinaryUpdate, 'id' | 'timestamp'> & { id?: string };
     },
   ) {
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'CrdtCollabGateway',
+      'collab:update',
+      this.rateLimiter,
+    );
+    if (!guard.allowed) {
+      return { status: 'rate_limited', applied: false };
+    }
     const { docId, operation } = payload;
+    if (guard.user?.sub && !isAuthorizedForWsRoom(client, docId)) {
+      return { status: 'forbidden', error: 'Join session before editing', applied: false };
+    }
     const clientId = client.data?.clientId || operation.clientId;
 
     const result = this.crdtCollabService.applyUpdate(docId, clientId, operation);
@@ -185,7 +299,20 @@ export class CrdtCollabGateway implements OnGatewayConnection, OnGatewayDisconne
       };
     },
   ) {
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'CrdtCollabGateway',
+      'collab:awareness',
+      this.rateLimiter,
+    );
+    if (!guard.allowed) {
+      return { status: 'rate_limited', peers: [] };
+    }
     const { docId, awareness } = payload;
+    if (guard.user?.sub && !isAuthorizedForWsRoom(client, docId)) {
+      return { status: 'forbidden', peers: [] };
+    }
     const peers = this.crdtCollabService.updateAwareness(docId, awareness);
 
     // Relay cursor position and selections to room peers

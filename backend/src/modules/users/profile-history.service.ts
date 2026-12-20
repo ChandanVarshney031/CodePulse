@@ -70,6 +70,12 @@ interface ProfileHistoryPrismaAdapter {
     }): Promise<DeveloperProfileHistoryRecord[]>;
   };
   user?: {
+    findFirst?(args: {
+      where: {
+        OR: Array<{ id?: string; username?: string }>;
+      };
+      select: { id: boolean };
+    }): Promise<{ id: string } | null>;
     findUnique(args: {
       where: { id?: string; username?: string };
       select: { id: boolean };
@@ -455,19 +461,28 @@ export class ProfileHistoryService {
     }
 
     if (this.db?.user) {
-      // Check if it's already a UUID userId
-      const userById = await this.db.user.findUnique({
-        where: { id: userIdOrUsername },
-        select: { id: true },
-      });
-      if (userById) return userById.id;
+      if (typeof this.db.user.findFirst === 'function') {
+        const matched = await this.db.user.findFirst({
+          where: {
+            OR: [{ id: userIdOrUsername }, { username: userIdOrUsername }],
+          },
+          select: { id: true },
+        });
+        if (matched) return matched.id;
+      } else {
+        // Fallback for unit-test mocks exposing only findUnique
+        const userById = await this.db.user.findUnique({
+          where: { id: userIdOrUsername },
+          select: { id: true },
+        });
+        if (userById) return userById.id;
 
-      // Otherwise look up by username
-      const userByUsername = await this.db.user.findUnique({
-        where: { username: userIdOrUsername },
-        select: { id: true },
-      });
-      if (userByUsername) return userByUsername.id;
+        const userByUsername = await this.db.user.findUnique({
+          where: { username: userIdOrUsername },
+          select: { id: true },
+        });
+        if (userByUsername) return userByUsername.id;
+      }
     }
 
     // Return the string directly if not found in db or in testing mode
