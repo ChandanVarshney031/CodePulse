@@ -99,6 +99,35 @@ export class SettingsController {
     return this.settingsService.unsubscribeWithToken(token);
   }
 
+  @Get('stackoverflow')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get linked Stack Overflow account ID' })
+  async getStackOverflowLink(@Request() req: { user: { id: string } }) {
+    return this.settingsService.getStackOverflowLink(req.user.id);
+  }
+
+  @Put('stackoverflow')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Link Stack Overflow account ID' })
+  async setStackOverflowLink(
+    @Request() req: { user: { id: string } },
+    @Body() body?: { stackOverflowUserId?: string | number | null; userId?: string | number | null },
+  ) {
+    const accountId = body?.stackOverflowUserId ?? body?.userId;
+    if (accountId === undefined || accountId === null || accountId === '') {
+      throw new BadRequestException('stackOverflowUserId is required');
+    }
+    return this.settingsService.setStackOverflowLink(req.user.id, accountId);
+  }
+
+  @Delete('stackoverflow')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Unlink Stack Overflow account ID' })
+  async unlinkStackOverflow(@Request() req: { user: { id: string } }) {
+    return this.settingsService.setStackOverflowLink(req.user.id, null);
   @Get('wakatime')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()

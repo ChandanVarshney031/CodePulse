@@ -242,4 +242,64 @@ describe('SettingsService', () => {
       );
     });
   });
+
+  describe('Stack Overflow Account Linking (#8409)', () => {
+    it('validates, stores, reads, and unlinks Stack Overflow account IDs', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'alice',
+        settings: { appearance: { theme: 'dark' } },
+      });
+      prisma.user.update.mockResolvedValue({
+        settings: {
+          appearance: { theme: 'dark' },
+          integrations: { stackOverflowUserId: '22656' },
+        },
+      });
+
+      await expect(
+        service.setStackOverflowLink('alice', 'not-numeric'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      await expect(
+        service.setStackOverflowLink('alice', '  22656 '),
+      ).resolves.toEqual({ stackOverflowUserId: '22656' });
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'alice' },
+        data: {
+          settings: {
+            appearance: { theme: 'dark' },
+            integrations: { stackOverflowUserId: '22656' },
+          },
+        },
+        select: { settings: true },
+      });
+
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'alice',
+        settings: {
+          appearance: { theme: 'dark' },
+          integrations: { stackOverflowUserId: '22656' },
+        },
+      });
+      await expect(service.getStackOverflowLink('alice')).resolves.toEqual({
+        stackOverflowUserId: '22656',
+      });
+
+      // Unlinking removes the stored id cleanly
+      await expect(service.setStackOverflowLink('alice', null)).resolves.toEqual({
+        stackOverflowUserId: null,
+      });
+      expect(prisma.user.update).toHaveBeenLastCalledWith({
+        where: { id: 'alice' },
+        data: {
+          settings: {
+            appearance: { theme: 'dark' },
+            integrations: {},
+          },
+        },
+        select: { settings: true },
+      });
+    });
+  });
 });

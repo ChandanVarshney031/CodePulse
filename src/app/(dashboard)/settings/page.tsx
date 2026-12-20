@@ -46,6 +46,7 @@ import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 import { SoundSettingsCard } from "@/components/settings/sound-settings-card";
 import { WebhookDashboardSection } from "@/components/settings/webhook-dashboard";
+import { StackOverflowLinkSection } from "@/components/settings/stackoverflow-link-card";
 import { ActiveSessionsTable } from "@/components/settings/active-sessions-table";
 import { DatabasePreferencesTab } from "@/components/settings/database-preferences-tab";
 import { useCurrentUser, type UserRatingSummary } from "@/hooks/api/use-auth";
@@ -1223,6 +1224,7 @@ export default function SettingsPage() {
                     </div>
                   );
                 })}
+                <StackOverflowLinkSection />
               </div>
 
               {/* Developer Webhook Dispatcher & DLQ Telemetry */}
