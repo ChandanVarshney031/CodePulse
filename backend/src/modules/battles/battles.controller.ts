@@ -88,6 +88,23 @@ export class BattlesController {
     return SABOTAGE_POWERUPS;
   }
 
+  @Get('underdog-bonus')
+  @ApiOperation({ summary: 'Preview configurable underdog bonus XP multiplier for two player levels' })
+  getUnderdogBonusPreview(
+    @Query('p1Level') p1Level?: string,
+    @Query('p2Level') p2Level?: string,
+    @Query('baseXp') baseXp?: string,
+  ) {
+    const parsedP1 = Math.max(1, Number.parseInt(p1Level || '1', 10) || 1);
+    const parsedP2 = Math.max(1, Number.parseInt(p2Level || '1', 10) || 1);
+    const parsedBase = baseXp ? Number.parseInt(baseXp, 10) : 150;
+    return this.battlesService.getUnderdogBonusPreview({
+      player1Level: parsedP1,
+      player2Level: parsedP2,
+      baseXp: Number.isFinite(parsedBase) ? parsedBase : 150,
+    });
+  }
+
   @Get(':battleId/sabotage/:userId')
   @ApiOperation({ summary: 'Get player battle sabotage state, active effects, and powerup points' })
   getPlayerSabotageState(

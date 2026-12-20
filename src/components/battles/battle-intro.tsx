@@ -4,12 +4,15 @@ import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { Bot, Crown } from "lucide-react";
+import { Bot, Crown, Sparkles } from "lucide-react";
 import { DeveloperAvatar } from "@/components/leaderboard/developer-avatar";
+import { evaluatePreBattleUnderdogPreview } from "@/lib/battles/underdog-bonus";
 
 interface BattleIntroProps {
   p1Username: string;
   p2Username: string;
+  p1Level?: number;
+  p2Level?: number;
   selectedBot?: { name: string; avatar: string; banter: string[]; difficulty: string; color: string } | null;
   isBotBattle?: boolean;
   onIntroComplete: () => void;
@@ -27,6 +30,8 @@ const STEPS = [
 export function BattleIntro({
   p1Username,
   p2Username,
+  p1Level,
+  p2Level,
   selectedBot,
   isBotBattle = false,
   onIntroComplete,
@@ -64,6 +69,16 @@ export function BattleIntro({
   }, [stepIndex, initialCountdown, onIntroComplete]);
 
   const trashTalk = selectedBot?.banter?.[stepIndex % selectedBot.banter.length];
+  const underdogPreview =
+    typeof p1Level === "number" && typeof p2Level === "number"
+      ? evaluatePreBattleUnderdogPreview({ player1Level: p1Level, player2Level: p2Level })
+      : null;
+  const underdogHandle =
+    underdogPreview?.underdogSide === "player1"
+      ? p1Username
+      : underdogPreview?.underdogSide === "player2"
+        ? p2Username
+        : null;
 
   return (
     <motion.div
@@ -197,6 +212,22 @@ export function BattleIntro({
             className="h-full bg-primary"
           />
         </div>
+
+        {underdogPreview?.eligible && underdogHandle && (
+          <div
+            data-testid="underdog-bonus-preview"
+            className="mt-6 max-w-md mx-auto rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 flex items-center justify-center gap-2"
+          >
+            <Sparkles className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+            <span>
+              <strong className="font-semibold text-amber-300">Underdog Bonus Active:</strong>{" "}
+              @{underdogHandle} (Lv {Math.min(underdogPreview.player1Level, underdogPreview.player2Level)} vs Lv{" "}
+              {Math.max(underdogPreview.player1Level, underdogPreview.player2Level)}) earns{" "}
+              <strong className="font-semibold text-amber-300">×{underdogPreview.multiplier} XP</strong>{" "}
+              (+{underdogPreview.potentialBonusXp} bonus XP{underdogPreview.capped ? ", capped" : ""}) on victory!
+            </span>
+          </div>
+        )}
       </div>
     </motion.div>
   );

@@ -15,11 +15,12 @@ import { useCurrentUser } from "@/hooks/api/use-auth";
 import { Button } from "@/components/ui/button";
 import { BotSelector } from "@/components/battles/bot-selector";
 import { type BotArchetype, type BotDevData, botToDevData } from "@/lib/bot-archetypes";
+import { resolveBattlePlayerLevel } from "@/lib/battles/underdog-bonus";
 
 type BattlePhase = "SETUP" | "INTRO" | "ROUNDS" | "REPORT";
 
 type BattlePlayerStats = BotDevData["stats"];
-type BattlePlayerData = BotDevData;
+type BattlePlayerData = BotDevData & { level?: number };
 
 function readInitialUrlBattleParams(): { p1: string; opponent: string; battleType: string } {
   if (typeof window === "undefined") {
@@ -275,6 +276,8 @@ export default function BattlesPage() {
               onStart={startGhostBattle}
               initialPlayer1={initialP1}
               initialPlayer2={initialP2}
+              player1Level={currentUser?.rating?.level ?? (currentUser?.rating?.overall ? resolveBattlePlayerLevel({ score: currentUser.rating.overall }) : undefined)}
+              player2Level={selectedBot ? Math.max(2, selectedBot.difficultyRating * 2) : undefined}
               focusFirstInput={focusSetupOnReturn}
             />
 
@@ -302,6 +305,18 @@ export default function BattlesPage() {
             key="intro"
             p1Username={setupUsernames.p1}
             p2Username={setupUsernames.p2}
+            p1Level={
+              ghostBattleData
+                ? resolveBattlePlayerLevel(ghostBattleData.p1)
+                : currentUser?.rating?.level
+            }
+            p2Level={
+              ghostBattleData
+                ? resolveBattlePlayerLevel(ghostBattleData.p2)
+                : selectedBot
+                  ? Math.max(2, selectedBot.difficultyRating * 2)
+                  : undefined
+            }
             selectedBot={selectedBot}
             isBotBattle={setupUsernames.battleType === "AI Battle"}
             onIntroComplete={handleIntroComplete}

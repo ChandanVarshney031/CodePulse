@@ -105,4 +105,46 @@ describe('BattleReport Component Flow', () => {
       'true'
     );
   });
+
+  it('shows underdog victory bonus breakdown only when lower-level winner exceeds level threshold (#8720)', () => {
+    const underdog = {
+      ...mockPlayer1,
+      level: 3,
+      score: 100,
+      stats: { totalCommits: 100 },
+    };
+    const titan = {
+      ...mockPlayer2,
+      level: 14,
+      score: 50,
+      stats: { totalCommits: 40 },
+    };
+
+    const { rerender } = render(
+      <BattleReport
+        player1={underdog}
+        player2={titan}
+        battleType="Overall Battle"
+        onRematch={onRematchMock}
+      />,
+    );
+
+    const resultBanner = screen.getByTestId('underdog-bonus-result');
+    expect(resultBanner).toHaveTextContent('Underdog Victory Bonus');
+    expect(resultBanner).toHaveTextContent('×1.5 XP');
+    expect(resultBanner).toHaveTextContent('+150 XP');
+    expect(resultBanner).toHaveTextContent('+75 XP');
+    expect(resultBanner).toHaveTextContent('+225 XP');
+
+    // Equal or higher-level winner does not receive underdog bonus banner
+    rerender(
+      <BattleReport
+        player1={{ ...underdog, level: 16 }}
+        player2={{ ...titan, level: 10 }}
+        battleType="Overall Battle"
+        onRematch={onRematchMock}
+      />,
+    );
+    expect(screen.queryByTestId('underdog-bonus-result')).not.toBeInTheDocument();
+  });
 });

@@ -52,4 +52,34 @@ describe("BattleIntro", () => {
     expect(onIntroComplete).toHaveBeenCalledTimes(1);
     expect(countdown.textContent).not.toContain("-");
   });
+
+  it("displays underdog XP bonus preview on pre-battle screen only when level gap exceeds threshold (#8720)", () => {
+    const { rerender } = render(
+      <BattleIntro
+        p1Username="rookie"
+        p2Username="titan"
+        p1Level={3}
+        p2Level={14}
+        onIntroComplete={vi.fn()}
+      />,
+    );
+
+    const preview = screen.getByTestId("underdog-bonus-preview");
+    expect(preview).toHaveTextContent(/Underdog Bonus Active/i);
+    expect(preview).toHaveTextContent("@rookie");
+    expect(preview).toHaveTextContent("×1.5 XP");
+    expect(preview).toHaveTextContent("+75 bonus XP");
+
+    rerender(
+      <BattleIntro
+        p1Username="rookie"
+        p2Username="peer"
+        p1Level={8}
+        p2Level={12}
+        onIntroComplete={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId("underdog-bonus-preview")).not.toBeInTheDocument();
+  });
 });

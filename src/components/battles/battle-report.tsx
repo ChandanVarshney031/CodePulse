@@ -32,6 +32,12 @@ import {
   TabsTrigger,
   TabsContent,
 } from "@/components/ui/tabs";
+import {
+  DEFAULT_BATTLE_BASE_WIN_XP,
+  calculateUnderdogBonus,
+  resolveBattlePlayerLevel,
+  type UnderdogBonusResult,
+} from "@/lib/battles/underdog-bonus";
 
 export interface BattleStatsSummary {
   totalCommits: number;
@@ -48,6 +54,7 @@ interface DevData {
   name: string;
   avatar: string;
   score: number;
+  level?: number;
   stats: BattleStatsSummary;
   topLanguages: { name: string; count: number }[];
 }
@@ -71,6 +78,8 @@ interface BattleReportProps {
   onToggleMute?: () => void;
   selectedBot?: { name: string; difficulty: string; color: string; xpMultiplier: number } | null;
   solutionDiff?: CodeSolutionData;
+  baseXp?: number;
+  underdogBonus?: UnderdogBonusResult;
 }
 
 const DEFAULT_SOLUTION_DIFF: CodeSolutionData = {
@@ -338,6 +347,8 @@ export function BattleReport({
   onToggleMute,
   selectedBot = null,
   solutionDiff,
+  baseXp = DEFAULT_BATTLE_BASE_WIN_XP,
+  underdogBonus: explicitUnderdogBonus,
 }: BattleReportProps) {
   const [muteOverride, setMuteOverride] = useState<{
     baseMuted: boolean;
@@ -374,6 +385,16 @@ export function BattleReport({
   const scoreDiff = winnerScore - loserScore;
   const totalPoints = winnerScore + loserScore;
   const winPercent = totalPoints > 0 ? ((winnerScore / totalPoints) * 100).toFixed(1) : "50.0";
+
+  const winnerLevel = resolveBattlePlayerLevel(winner);
+  const loserLevel = resolveBattlePlayerLevel(loser);
+  const underdogBonus =
+    explicitUnderdogBonus ??
+    calculateUnderdogBonus({
+      baseXp,
+      winnerLevel,
+      loserLevel,
+    });
 
   // Trigger celebration on mount
   useEffect(() => {
@@ -606,6 +627,58 @@ export function BattleReport({
           </div>
 
           {/* 5. Summary Cards */}
+          {underdogBonus.applied && (
+            <div
+              data-testid="underdog-bonus-result"
+              className="bg-amber-500/10 border border-amber-500/30 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                  <Sparkles className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-bold text-foreground">
+                      Underdog Victory Bonus
+                    </h3>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-bold">
+                      ×{underdogBonus.multiplier} XP
+                    </span>
+                    {underdogBonus.capped && (
+                      <span className="px-2 py-0.5 rounded-full bg-white/10 text-xs text-muted-foreground">
+                        Max Bonus Capped
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {winner.name} (Lv {underdogBonus.winnerLevel}) defeated Lv {underdogBonus.loserLevel} opponent (gap +{underdogBonus.levelGap}, threshold {underdogBonus.threshold}).
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-4 text-xs shrink-0">
+                <div>
+                  <div className="text-muted-foreground">Base XP</div>
+                  <div className="font-bold text-foreground tabular-nums">
+                    +{underdogBonus.baseXp} XP
+                  </div>
+                </div>
+                <div>
+                  <div className="text-amber-400">Underdog Bonus</div>
+                  <div className="font-bold text-amber-400 tabular-nums">
+                    +{underdogBonus.bonusXp} XP
+                  </div>
+                </div>
+                <div>
+                  <div className="text-emerald-400">Total Earned</div>
+                  <div className="font-bold text-emerald-400 tabular-nums">
+                    +{underdogBonus.totalXp} XP
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {selectedBot && battleType === "AI Battle" && (
             <div className="bg-card/50 backdrop-blur-xl border border-border rounded-3xl p-6 flex items-center gap-4 shadow-2xl">
               <div className="w-14 h-14 rounded-2xl bg-background flex items-center justify-center shadow-lg border border-border overflow-hidden">

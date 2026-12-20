@@ -1,11 +1,5 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-  Optional,
-} from '@nestjs/common';
-import { Inject } from '@nestjs/common';
+import { Injectable, BadRequestException, ForbiddenException, NotFoundException, Optional, Inject } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import type {
@@ -45,6 +39,7 @@ interface BattlesPrismaAdapter {
   userBadge: BattlesPrismaDelegate;
   activity: BattlesPrismaDelegate;
   notification: BattlesPrismaDelegate;
+  xpTransaction?: BattlesPrismaDelegate;
   $transaction: <T>(fn: (tx: BattlesPrismaAdapter) => Promise<T>) => Promise<T>;
 }
 import { CreateBattleDto, UpdateBattleStatusDto } from './dto/battles.dto';
@@ -62,6 +57,12 @@ import { PlagiarismService } from './plagiarism.service';
 import { RedlockService } from '../../common/redis/redlock.service';
 import { RedisService } from '../../common/redis/redis.service';
 import type { MatchResultTelemetryDto } from './dto/match-result.dto';
+import {
+  calculateUnderdogBonus,
+  evaluatePreBattleUnderdogPreview,
+  resolveUnderdogBonusConfig,
+  type UnderdogBonusConfig,
+} from './underdog-bonus';
 
 export interface EloOutcome {
   winnerRating: number;
@@ -88,6 +89,7 @@ export class BattlesService {
     @Optional() private readonly plagiarismService?: PlagiarismService,
     @Optional() private readonly redlockService?: RedlockService,
     @Optional() private readonly redisService?: RedisService,
+    @Optional() private readonly configService?: ConfigService,
   ) {
     if (prisma && typeof (prisma as BatchStoreAdapter).writeBatch === 'function') {
       this.storeAdapter = prisma as BatchStoreAdapter;
@@ -99,6 +101,21 @@ export class BattlesService {
 
   private get db(): BattlesPrismaAdapter {
     return this.resolvedPrisma as unknown as BattlesPrismaAdapter;
+  }
+
+  public getUnderdogBonusConfig(overrides?: Partial<UnderdogBonusConfig>) {
+    return resolveUnderdogBonusConfig(this.configService, overrides);
+  }
+
+  public getUnderdogBonusPreview(params: {
+    player1Level: number;
+    player2Level: number;
+    baseXp?: number;
+  }) {
+    return evaluatePreBattleUnderdogPreview({
+      ...params,
+      configLookup: this.configService,
+    });
   }
 
   /**
@@ -607,8 +624,29 @@ export class BattlesService {
           25,
           Math.round(eloOutcome.winnerXpGain * (1 - hintPenaltyRate)),
         );
+        const winnerLevel = winnerRatingRec?.level ?? 1;
+        const loserLevel = loserRatingRec?.level ?? 1;
+        const isPlagiarized = Boolean(
+          battle.flaggedForPlagiarism ||
+            (battle.similarityScore && battle.similarityScore >= 85.0),
+        );
+        const underdogBonus = isPlagiarized
+          ? calculateUnderdogBonus({
+              baseXp: 0,
+              winnerLevel,
+              loserLevel,
+              configLookup: this.configService,
+            })
+          : calculateUnderdogBonus({
+              baseXp: netWinnerXp,
+              winnerLevel,
+              loserLevel,
+              configLookup: this.configService,
+            });
+        const totalWinnerXp = netWinnerXp + underdogBonus.bonusXp;
 
         if (this.xpService) {
+          // Base XP and Underdog Bonus XP are written as separate audit ledger entries (#8720)
           await this.xpService.addXp(
             {
               userId: winnerId,
@@ -618,6 +656,17 @@ export class BattlesService {
             },
             tx as unknown as Prisma.TransactionClient,
           );
+          if (underdogBonus.applied && underdogBonus.bonusXp > 0) {
+            await this.xpService.addXp(
+              {
+                userId: winnerId,
+                amount: underdogBonus.bonusXp,
+                source: 'BATTLE_UNDERDOG_BONUS',
+                reason: `Underdog bonus (×${underdogBonus.multiplier}) for defeating Lv ${loserLevel} opponent as Lv ${winnerLevel} (gap ${underdogBonus.levelGap} > threshold ${underdogBonus.threshold}${underdogBonus.capped ? ', capped' : ''})`,
+              },
+              tx as unknown as Prisma.TransactionClient,
+            );
+          }
           await this.xpService.addXp(
             {
               userId: loserId,
@@ -632,12 +681,12 @@ export class BattlesService {
             where: { userId: winnerId },
             create: {
               userId: winnerId,
-              gamificationXp: netWinnerXp,
-              xp: netWinnerXp,
+              gamificationXp: totalWinnerXp,
+              xp: totalWinnerXp,
             },
             update: {
-              gamificationXp: { increment: netWinnerXp },
-              xp: { increment: netWinnerXp },
+              gamificationXp: { increment: totalWinnerXp },
+              xp: { increment: totalWinnerXp },
             },
           });
           await tx.developerRating.upsert({
@@ -652,6 +701,26 @@ export class BattlesService {
               xp: { increment: eloOutcome.loserXpGain },
             },
           });
+          if (tx.xpTransaction) {
+            await tx.xpTransaction.create({
+              data: {
+                userId: winnerId,
+                amount: netWinnerXp,
+                source: 'BATTLE_WIN',
+                description: `Won DevBattle match against ${loserName}`,
+              },
+            });
+            if (underdogBonus.applied && underdogBonus.bonusXp > 0) {
+              await tx.xpTransaction.create({
+                data: {
+                  userId: winnerId,
+                  amount: underdogBonus.bonusXp,
+                  source: 'BATTLE_UNDERDOG_BONUS',
+                  description: `Underdog bonus (×${underdogBonus.multiplier}) for defeating Lv ${loserLevel} opponent as Lv ${winnerLevel}`,
+                },
+              });
+            }
+          }
         }
 
         await tx.activity.createMany({
@@ -661,7 +730,13 @@ export class BattlesService {
               type: 'BATTLE',
               title: 'Won a DevBattle',
               description: `Defeated ${loserName} in a DevBattle match.`,
-              metadata: { battleId, outcome: 'win' },
+              metadata: {
+                battleId,
+                outcome: 'win',
+                baseXp: netWinnerXp,
+                underdogBonusXp: underdogBonus.bonusXp,
+                totalXp: totalWinnerXp,
+              },
             },
             {
               userId: loserId,
@@ -674,13 +749,17 @@ export class BattlesService {
         });
 
         // 4. Update Battle Status to COMPLETED
-        return tx.battle.update({
+        const updatedBattle = await tx.battle.update({
           where: { id: battleId },
           data: {
             status: dto.status,
             winnerId: dto.winnerId,
           },
         });
+        return {
+          ...updatedBattle,
+          underdogBonus,
+        };
       });
     }
 

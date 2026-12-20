@@ -5,11 +5,14 @@ import { motion, AnimatePresence } from "motion/react";
 import { Search, ChevronDown, Wand2, Swords, Sparkles, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DeveloperAvatar } from "@/components/leaderboard/developer-avatar";
+import { evaluatePreBattleUnderdogPreview } from "@/lib/battles/underdog-bonus";
 
 interface BattleSetupProps {
   onStart: (p1: string, p2: string, battleType: string) => void;
   initialPlayer1?: string;
   initialPlayer2?: string;
+  player1Level?: number;
+  player2Level?: number;
   focusFirstInput?: boolean;
 }
 
@@ -28,6 +31,8 @@ export function BattleSetup({
   onStart,
   initialPlayer1 = "",
   initialPlayer2 = "",
+  player1Level,
+  player2Level,
   focusFirstInput = false,
 }: BattleSetupProps) {
   const [player1, setPlayer1] = useState(initialPlayer1);
@@ -59,6 +64,10 @@ export function BattleSetup({
   const validPlayer1 = GITHUB_USERNAME.test(player1.trim());
   const validPlayer2 = GITHUB_USERNAME.test(player2.trim());
   const canStart = validPlayer1 && validPlayer2;
+  const setupUnderdogPreview =
+    canStart && typeof player1Level === "number" && typeof player2Level === "number"
+      ? evaluatePreBattleUnderdogPreview({ player1Level, player2Level })
+      : null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -310,6 +319,21 @@ export function BattleSetup({
                 </button>
               </div>
             </div>
+
+            {setupUnderdogPreview?.eligible && (
+              <div
+                data-testid="setup-underdog-bonus-preview"
+                className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-300 flex items-center gap-2"
+              >
+                <Sparkles className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+                <span>
+                  Underdog Bonus Eligible: @{setupUnderdogPreview.underdogSide === "player1" ? player1.trim() : player2.trim()} (Lv{" "}
+                  {Math.min(setupUnderdogPreview.player1Level, setupUnderdogPreview.player2Level)} vs Lv{" "}
+                  {Math.max(setupUnderdogPreview.player1Level, setupUnderdogPreview.player2Level)}) receives{" "}
+                  <strong>×{setupUnderdogPreview.multiplier} XP</strong> (+{setupUnderdogPreview.potentialBonusXp} bonus XP) if they win.
+                </span>
+              </div>
+            )}
           </form>
         </div>
       </motion.div>
