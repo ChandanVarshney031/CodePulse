@@ -1,0 +1,22 @@
+{
+  "name": "@codepulse/discord-bot",
+  "version": "1.0.0",
+  "description": "CodePulse Discord Application supporting /rank, /stats, and /battle slash commands via public CodePulse endpoints",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node ./dist/index.js",
+    "deploy-commands": "node ./dist/deploy-commands.js",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@types/node": "^20.14.9",
+    "typescript": "^5.5.2",
+    "vitest": "^4.1.1"
+  }
+}

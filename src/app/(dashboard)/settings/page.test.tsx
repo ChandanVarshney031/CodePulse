@@ -35,6 +35,9 @@ vi.mock("@/components/settings/active-sessions-table", () => ({
 vi.mock("@/components/settings/database-preferences-tab", () => ({
   DatabasePreferencesTab: () => <div />,
 }));
+vi.mock("@/components/settings/discord-integration-card", () => ({
+  DiscordIntegrationCard: () => <div data-testid="discord-integration-card" />,
+}));
 
 vi.mock("@/hooks/api/use-auth", () => ({
   useCurrentUser: () => ({
