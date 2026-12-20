@@ -6,6 +6,7 @@ import { QueuesAdminGuard } from './queues-admin.guard';
 import { QueueStallReconciliationService } from './queue-stall-reconciliation.service';
 import { RETRY_POLICY, ALL_QUEUES, SOURCE_QUEUES } from './queue-policy';
 import { QueueManagerService } from './queue-manager.service';
+import { FailedJobsService } from './failed-jobs.service';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { RedisService } from '../../common/redis/redis.service';
 
@@ -26,6 +27,7 @@ import { RedisService } from '../../common/redis/redis.service';
     QueuesAdminGuard,
     QueueStallReconciliationService,
     QueueManagerService,
+    FailedJobsService,
     RedisService,
   ],
   exports: [
@@ -33,6 +35,7 @@ import { RedisService } from '../../common/redis/redis.service';
     DeadLetterQueueService,
     QueueStallReconciliationService,
     QueueManagerService,
+    FailedJobsService,
   ],
 })
 export class QueuesModule {}

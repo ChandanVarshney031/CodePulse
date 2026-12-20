@@ -15,6 +15,9 @@ discord-bot/node_modules
 # testing
 /coverage
 backend/coverage
+playwright-report/
+playwright-visual-report/
+test-results/
 
 # next.js & nestjs build outputs
 /.next/

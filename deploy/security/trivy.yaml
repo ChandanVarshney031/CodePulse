@@ -12,7 +12,7 @@ vuln-type:
   - os
   - library
 
-# Fail build on CRITICAL vulnerabilities that have vendor fixes
+# Fail build on HIGH or CRITICAL vulnerabilities that have vendor fixes
 exit-code: 1
 ignore-unfixed: true
 
@@ -27,10 +27,4 @@ scan:
 cache:
   backend: fs
 
-# Automated policy enforcement & waivers
-# Justifiable waivers for documented development or low-exploitability false positives
-vulnerability:
-  ignore:
-    # Example justified waivers:
-    # - id: CVE-2023-XXXXX
-    #   statement: "Mitigated by non-root execution and read-only container filesystem."
+# Accepted risks are documented centrally in `.trivyignore` with justification & review dates.

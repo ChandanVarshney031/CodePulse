@@ -1,7 +1,16 @@
 import type { NextConfig } from "next";
+import { getStaticSecurityHeaders } from "./src/lib/security/headers";
 
 const nextConfig: NextConfig = {
   turbopack: {},
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: getStaticSecurityHeaders(),
+      },
+    ];
+  },
   output: process.env.BUILD_STANDALONE === "true" ? "standalone" : undefined,
   productionBrowserSourceMaps: false,
   compiler: {

@@ -1,0 +1,88 @@
+name: 📈 Load Tests — Badge & Developer Endpoints (k6)
+
+on:
+  workflow_dispatch:
+    inputs:
+      badge_peak_vus:
+        description: 'Peak virtual users for /api/badge/[username]'
+        required: false
+        default: '50'
+      developer_peak_vus:
+        description: 'Peak virtual users for /api/github/developer'
+        required: false
+        default: '30'
+  schedule:
+    - cron: '0 3 * * 0' # Weekly Sunday 03:00 UTC (never runs on PRs or pushes)
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  k6-load-test:
+    name: 🚀 Run k6 Burst & Compare Load Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v7
+
+      - name: ⚙️ Setup Node.js (v22)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: 📦 Install Dependencies
+        run: npm ci
+
+      - name: 🚀 Build Frontend for Load Testing
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: 'https://your-project-ref.supabase.co'
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: 'placeholder-anon-key'
+          NEXT_PUBLIC_API_URL: ''
+          NEXT_PUBLIC_GITHUB_CLIENT_ID: 'placeholder-client-id'
+        run: npm run build
+
+      - name: 🧪 Start Mock GitHub Upstream & Frontend Server
+        shell: bash
+        run: |
+          nohup node tests/load/mock-github-upstream.mjs > /tmp/mock-github.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:4010/health > /dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+
+          GITHUB_API_BASE_URL=http://127.0.0.1:4010 \
+          GITHUB_CONTRIBUTIONS_API_URL=http://127.0.0.1:4010 \
+          GITHUB_TOKEN=mock-load-test-token \
+          NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co \
+          NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder-anon-key \
+          NEXT_PUBLIC_API_URL='' \
+          INTERNAL_API_URL='' \
+          nohup npm run start -- -H 127.0.0.1 -p 3000 > /tmp/next-load.log 2>&1 &
+
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3000/api/badge/octocat > /dev/null; then
+              echo "Target server ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/mock-github.log /tmp/next-load.log
+          exit 1
+
+      - name: 📈 Execute k6 Load Suite (Badge & Developer Endpoints)
+        run: |
+          docker run --rm --network host \
+            -v "${{ github.workspace }}/tests/load:/scripts:ro" \
+            -e BASE_URL=http://127.0.0.1:3000 \
+            -e BADGE_PEAK_VUS="${{ inputs.badge_peak_vus || '50' }}" \
+            -e DEV_PEAK_VUS="${{ inputs.developer_peak_vus || '30' }}" \
+            grafana/k6:0.54.0 run /scripts/suite.k6.js
