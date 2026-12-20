@@ -49,6 +49,28 @@ describe('ClientMpcVaultManager & Shamir GF(256) (#547)', () => {
       const recovered = reconstructShamirSecret([share1, shareCorrupted]);
       expect(recovered).not.toBe('HI');
     });
+
+    it('fails closed when fewer than t shares or duplicate indices are provided', () => {
+      const share1 = { index: 1, data: '4b4c', epoch: 2 };
+      const share2 = { index: 2, data: '4e43', epoch: 2 };
+
+      expect(() =>
+        reconstructShamirSecret([share1, share2], { threshold: 3, expectedEpoch: 2 }),
+      ).toThrow('At least 3 shares are required');
+
+      expect(() =>
+        reconstructShamirSecret([share1, share1], { threshold: 2, expectedEpoch: 2 }),
+      ).toThrow('Duplicate share index detected: 1');
+    });
+
+    it('rejects shares with mismatched or stale epochs', () => {
+      const share1 = { index: 1, data: '4b4c', epoch: 2 };
+      const staleShare2 = { index: 2, data: '4e43', epoch: 1 };
+
+      expect(() =>
+        reconstructShamirSecret([share1, staleShare2], { threshold: 2, expectedEpoch: 2 }),
+      ).toThrow('epoch mismatch');
+    });
   });
 
   describe('ClientMpcVaultManager REST Client', () => {

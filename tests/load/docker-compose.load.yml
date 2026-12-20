@@ -1,0 +1,43 @@
+# Compose override for deterministic local k6 load testing without real GitHub tokens.
+# Usage:
+#   docker compose -f docker-compose.dev.yml -f tests/load/docker-compose.load.yml up -d --build
+#   docker compose -f docker-compose.dev.yml -f tests/load/docker-compose.load.yml --profile load run --rm k6 run /scripts/suite.k6.js
+
+services:
+  github-mock:
+    image: node:22-alpine
+    working_dir: /mock
+    command: ['node', 'mock-github-upstream.mjs']
+    volumes:
+      - ./mock-github-upstream.mjs:/mock/mock-github-upstream.mjs:ro
+    ports:
+      - '4010:4010'
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4010/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  frontend:
+    depends_on:
+      github-mock:
+        condition: service_healthy
+    environment:
+      # Route Next.js badge & developer proxy routes to local mock upstream (no real token needed)
+      GITHUB_API_BASE_URL: http://github-mock:4010
+      GITHUB_CONTRIBUTIONS_API_URL: http://github-mock:4010
+      GITHUB_TOKEN: mock-load-test-token
+      INTERNAL_API_URL: ''
+      NEXT_PUBLIC_API_URL: ''
+
+  k6:
+    image: grafana/k6:0.54.0
+    profiles: ['load']
+    depends_on:
+      - frontend
+      - github-mock
+    environment:
+      BASE_URL: http://frontend:3000
+    volumes:
+      - .:/scripts:ro

@@ -5,7 +5,7 @@ import {
   generateFallbackSvg,
   type DeveloperBadgeData,
 } from "@/lib/badge/badge-svg";
-import { GET } from "./route";
+import { GET, resetBadgeCacheForTests } from "./route";
 
 describe("Developer Badge SVG API", () => {
   it("escapeXml should sanitize HTML and XML special characters", () => {
@@ -130,6 +130,58 @@ describe("Developer Badge SVG API", () => {
     } finally {
       fetchSpy.mockRestore();
       warnSpy.mockRestore();
+    }
+  });
+
+  it("caches clean badge payloads across burst requests and honors GITHUB_API_BASE_URL", async () => {
+    resetBadgeCacheForTests();
+    const prevApiBase = process.env.GITHUB_API_BASE_URL;
+    const prevContribBase = process.env.GITHUB_CONTRIBUTIONS_API_URL;
+    process.env.GITHUB_API_BASE_URL = "http://mock-github.local:4010";
+    process.env.GITHUB_CONTRIBUTIONS_API_URL = "http://mock-github.local:4010";
+
+    const fetchSpy = vi.spyOn(global, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === "http://mock-github.local:4010/users/cached-dev") {
+        return new Response(
+          JSON.stringify({ login: "cached-dev", name: "Cached Dev", followers: 12 }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("/repos")) {
+        return new Response(JSON.stringify([{ stargazers_count: 15 }]), { status: 200 });
+      }
+      if (url.includes("/search/")) {
+        return new Response(JSON.stringify({ total_count: 20 }), { status: 200 });
+      }
+      if (url.endsWith("/cached-dev.json")) {
+        return new Response(JSON.stringify({ contributions: [] }), { status: 200 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    try {
+      const first = await GET(new Request("http://localhost:3000/api/badge/cached-dev"), {
+        params: Promise.resolve({ username: "cached-dev" }),
+      });
+      expect(first.status).toBe(200);
+      expect(first.headers.get("X-Badge-Cache")).toBe("MISS");
+
+      const callsAfterFirst = fetchSpy.mock.calls.length;
+      const second = await GET(
+        new Request("http://localhost:3000/api/badge/cached-dev?theme=light"),
+        { params: Promise.resolve({ username: "cached-dev" }) }
+      );
+      expect(second.status).toBe(200);
+      expect(second.headers.get("X-Badge-Cache")).toBe("HIT");
+      expect(fetchSpy.mock.calls.length).toBe(callsAfterFirst);
+    } finally {
+      fetchSpy.mockRestore();
+      if (prevApiBase === undefined) delete process.env.GITHUB_API_BASE_URL;
+      else process.env.GITHUB_API_BASE_URL = prevApiBase;
+      if (prevContribBase === undefined) delete process.env.GITHUB_CONTRIBUTIONS_API_URL;
+      else process.env.GITHUB_CONTRIBUTIONS_API_URL = prevContribBase;
+      resetBadgeCacheForTests();
     }
   });
 });
