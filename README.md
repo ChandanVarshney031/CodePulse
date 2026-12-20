@@ -156,6 +156,7 @@
 15. [Deployment Architecture](#15-deployment-architecture)
 16. [Development Setup Guide](#16-development-setup-guide)
 17. [Terminal CLI (`codepulse`)](#17-terminal-cli-codepulse)
+18. [Visual Regression Screenshot Tests](#18-visual-regression-screenshot-tests)
 
 ---
 
@@ -1138,6 +1139,22 @@ cd cli
 npm run build
 npm publish --access public
 ```
+
+---
+
+## 18. Visual Regression Screenshot Tests
+
+Playwright visual comparison tests capture deterministic screenshots of `/dashboard`, `/analytics`, `/compare`, `/leaderboard`, and `/profile/[username]` in both **light** and **dark** themes using mocked API responses, frozen timestamps (`2026-12-15T12:00:00.000Z`), and disabled animations. Baselines are stored in `tests/visual/__screenshots__/` and run automatically in CI (`.github/workflows/visual-regression.yml`, 10-minute job budget).
+
+```bash
+# Run screenshot comparisons against committed baselines
+npm run test:visual
+
+# Update committed baselines in one command after intentional UI changes
+npm run test:visual:update
+```
+
+See [`tests/visual/README.md`](./tests/visual/README.md) for fixture details and CI guidance.
 
 ---
 

@@ -52,6 +52,18 @@ export default function DashboardLayout({
 
   useEffect(() => {
     if (!hasToken) {
+      // During SSR hydration, useSyncExternalStore commits getServerSnapshot (false)
+      // before switching to the client snapshot; verify localStorage before redirecting.
+      try {
+        if (
+          localStorage.getItem("devbattle_session_active") === "1" ||
+          Boolean(localStorage.getItem("devbattle_token"))
+        ) {
+          return;
+        }
+      } catch {
+        // Proceed with redirect if storage is inaccessible
+      }
       router.replace("/login");
     }
   }, [hasToken, router]);
