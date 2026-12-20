@@ -5,6 +5,7 @@ import {
   buildGithubCacheKey,
   classifyGithubToken,
 } from "./cache-policy";
+import { clearGithubNegativeCache } from "./negative-cache";
 
 vi.mock("next/cache", () => ({
   revalidateTag: vi.fn(),
@@ -15,9 +16,12 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    clearGithubNegativeCache();
     delete process.env.INTERNAL_API_URL;
     delete process.env.NEXT_PUBLIC_API_URL;
     delete process.env.GITHUB_TOKEN;
+    delete process.env.GITHUB_NEGATIVE_CACHE_TTL_MS;
+    delete process.env.GITHUB_NOT_FOUND_TTL_SEC;
   });
 
   afterEach(() => {
@@ -103,7 +107,7 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
       const url = String(input);
       const headers = (init?.headers ?? {}) as Record<string, string>;
       const auth = headers.Authorization;
-      calls.push({ url, auth, cache: init?.cache, next: (init as any)?.next });
+      calls.push({ url, auth, cache: init?.cache, next: (init as { next?: unknown } | undefined)?.next });
 
       if (url.endsWith("/users/octo-cat")) {
         return new Response(
@@ -243,6 +247,125 @@ describe("GET /api/github/developer (#7435 & #7827)", () => {
     } finally {
       fetchSpy.mockRestore();
       warnSpy.mockRestore();
+    }
+  });
+
+  it("serves confirmed 404s from negative cache for the configured TTL and re-fetches after expiry", async () => {
+    process.env.GITHUB_NEGATIVE_CACHE_TTL_MS = "60000";
+    let clock = 1_700_000_000_000;
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => clock);
+
+    let upstreamCalls = 0;
+    const fetchSpy = vi.spyOn(global, "fetch").mockImplementation(async (input) => {
+      upstreamCalls += 1;
+      const url = String(input);
+      if (upstreamCalls <= 1 && url.endsWith("/users/missing-dev")) {
+        return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+      }
+      if (url.endsWith("/users/missing-dev")) {
+        return new Response(
+          JSON.stringify({ id: 77, login: "missing-dev", name: "Now Registered", followers: 2, public_repos: 1 }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/search/")) {
+        return new Response(JSON.stringify({ total_count: 0 }), { status: 200 });
+      }
+      if (url.includes("github-contributions-api")) {
+        return new Response(JSON.stringify({ contributions: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+
+    try {
+      // 1. First request hits upstream -> 404 recorded in negative cache
+      const res1 = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=missing-dev"),
+      );
+      expect(res1.status).toBe(404);
+      expect(res1.headers.get("X-GitHub-Negative-Cache")).toBe("miss-stored");
+      expect(upstreamCalls).toBe(1);
+
+      // 2. Second request within TTL -> served locally from negative cache with zero upstream calls
+      clock += 30_000;
+      const res2 = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=missing-dev"),
+      );
+      expect(res2.status).toBe(404);
+      expect(res2.headers.get("X-GitHub-Negative-Cache")).toBe("hit");
+      expect(res2.headers.get("X-GitHub-Negative-Cache-TTL")).toBe("30");
+      expect(upstreamCalls).toBe(1);
+
+      // 3. After TTL expires -> re-checks upstream cleanly
+      clock += 31_000;
+      const res3 = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=missing-dev"),
+      );
+      expect(res3.status).toBe(200);
+      expect(upstreamCalls).toBeGreaterThan(1);
+    } finally {
+      fetchSpy.mockRestore();
+      nowSpy.mockRestore();
+    }
+  });
+
+  it("never caches rate-limit, server, or network errors in the negative cache", async () => {
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      // Attempt 1: GitHub primary rate limit (403 with remaining=0)
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: "API rate limit exceeded" }), {
+          status: 403,
+          headers: { "x-ratelimit-remaining": "0" },
+        }),
+      )
+      // Attempt 2: Transient 503 service unavailable
+      .mockResolvedValueOnce(new Response("Service Unavailable", { status: 503 }))
+      // Attempt 3: Network failure
+      .mockRejectedValueOnce(new Error("ECONNRESET"))
+      // Attempt 4: Upstream recovers with 200
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.endsWith("/users/flaky-user")) {
+          return new Response(
+            JSON.stringify({ id: 55, login: "flaky-user", followers: 3, public_repos: 1 }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("/search/")) {
+          return new Response(JSON.stringify({ total_count: 1 }), { status: 200 });
+        }
+        if (url.includes("github-contributions-api")) {
+          return new Response(JSON.stringify({ contributions: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
+      });
+
+    try {
+      const rateLimitRes = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=flaky-user"),
+      );
+      expect(rateLimitRes.status).toBe(429);
+
+      const unavailableRes = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=flaky-user"),
+      );
+      expect(unavailableRes.status).toBe(503);
+
+      const netErrRes = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=flaky-user"),
+      );
+      expect(netErrRes.status).toBe(500);
+
+      // Recovery request must NOT be blocked by a negative cache entry
+      const recoveredRes = await GET(
+        new Request("http://localhost:3000/api/github/developer?username=flaky-user"),
+      );
+      expect(recoveredRes.status).toBe(200);
+      const data = await recoveredRes.json();
+      expect(data.username).toBe("flaky-user");
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 });

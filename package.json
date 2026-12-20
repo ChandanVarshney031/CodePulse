@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:visual": "playwright test --config=playwright.visual.config.ts",
+    "test:visual:update": "playwright test --config=playwright.visual.config.ts --update-snapshots",
     "prepare": "husky",
     "docker:up": "docker compose -f docker-compose.dev.yml up",
     "docker:build": "docker compose -f docker-compose.dev.yml up --build",
