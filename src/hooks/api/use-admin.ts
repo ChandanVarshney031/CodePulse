@@ -39,6 +39,41 @@ export interface MaintenanceResponse {
 
 export const ADMIN_HEALTH_KEY = ["admin", "health"] as const;
 export const ADMIN_CONFIG_KEY = ["admin", "config"] as const;
+export const ADMIN_FAILED_JOBS_KEY = ["admin", "queues", "failed"] as const;
+
+export interface FailedJobItem {
+  id: string;
+  queue: string;
+  category: "sync" | "notifications" | "calculations";
+  name: string;
+  error: string;
+  attempts: number;
+  maxAttempts: number;
+  failedAt: string | null;
+  idempotencyKey: string;
+  payloadSummary: string;
+  payloadTruncated: boolean;
+}
+
+export interface FailedJobsResponse {
+  queues: string[];
+  total: number;
+  jobs: FailedJobItem[];
+}
+
+export interface RetryFailedJobResponse {
+  status: "retried" | "already_retried";
+  queue: string;
+  jobId: string;
+  category: string;
+  idempotencyKey: string;
+}
+
+export interface RemoveFailedJobResponse {
+  removed: boolean;
+  queue: string;
+  jobId: string;
+}
 
 export function useAdminHealth(enabled = true) {
   return useQuery({
@@ -101,6 +136,72 @@ export function useToggleMaintenance() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ADMIN_HEALTH_KEY });
+    },
+  });
+}
+
+export function useAdminFailedJobs(queue?: string, enabled = true) {
+  return useQuery({
+    queryKey: [...ADMIN_FAILED_JOBS_KEY, queue || "all"],
+    queryFn: async () => {
+      const qs = queue ? `?queue=${encodeURIComponent(queue)}` : "";
+      const res = await apiClient.get(`/admin/queues/failed${qs}`);
+      return extractData<FailedJobsResponse>(res);
+    },
+    enabled,
+    retry: false,
+  });
+}
+
+export function useRetryFailedJob() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ queue, jobId }: { queue: string; jobId: string }) => {
+      const res = await apiClient.post(
+        `/admin/queues/${encodeURIComponent(queue)}/failed/${encodeURIComponent(jobId)}/retry`,
+        {},
+      );
+      return extractData<RetryFailedJobResponse>(res);
+    },
+    onSuccess: (data) => {
+      toast.success(
+        data.status === "already_retried"
+          ? `Job ${data.jobId} was already queued for retry.`
+          : `Queued retry for job ${data.jobId}.`,
+      );
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to retry job.",
+      );
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ADMIN_FAILED_JOBS_KEY });
+    },
+  });
+}
+
+export function useRemoveFailedJob() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ queue, jobId }: { queue: string; jobId: string }) => {
+      const res = await apiClient.delete(
+        `/admin/queues/${encodeURIComponent(queue)}/failed/${encodeURIComponent(jobId)}`,
+      );
+      return extractData<RemoveFailedJobResponse>(res);
+    },
+    onSuccess: (data) => {
+      toast.success(`Removed failed job ${data.jobId}.`);
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to remove job.",
+      );
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ADMIN_FAILED_JOBS_KEY });
     },
   });
 }

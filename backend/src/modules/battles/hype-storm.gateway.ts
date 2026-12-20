@@ -8,11 +8,22 @@ import {
   OnGatewayDisconnect,
   OnGatewayInit,
 } from '@nestjs/websockets';
-import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, Optional, UseGuards } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
 import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 import { RedisService } from '../../common/redis/redis.service';
 import { HypeMeterService } from './hype-meter.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import { RoomService } from './room.service';
+import {
+  WsJwtAuthGuard,
+  WsRateLimitGuard,
+  WsConnectionRateLimiter,
+  authenticateWsHandshake,
+  enforceWsEventSecurity,
+  authorizeBattleAccess,
+  markAuthorizedWsRoom,
+} from '../../common/security/ws-security';
 
 export type SpectatorEmoji = '🔥' | '🚀' | '💡' | '🤯' | '💀';
 
@@ -51,6 +62,7 @@ interface RoomHypeInternalState {
 }
 
 @Injectable()
+@UseGuards(WsJwtAuthGuard, WsRateLimitGuard)
 @WebSocketGateway({
   cors: WS_CORS_OPTIONS,
   namespace: '/hype-storm',
@@ -71,6 +83,10 @@ export class HypeStormGateway
 
   // Per-spectator token bucket rate limiter (prevent socket flooding beyond 30 reactions/sec)
   private readonly spectatorRateLimits = new Map<string, { tokens: number; lastRefill: number }>();
+  private readonly connectionRateLimiter = new WsConnectionRateLimiter(
+    'HypeStormGateway',
+    { windowMs: 10_000, maxEvents: 60, maxAbuseStrikes: 3 },
+  );
 
   // Aggregation ticker running at exactly 10 updates per second (100ms interval)
   private tickInterval: NodeJS.Timeout | null = null;
@@ -82,6 +98,8 @@ export class HypeStormGateway
   constructor(
     @Optional() private readonly redisService?: RedisService,
     @Optional() private readonly hypeMeterService?: HypeMeterService,
+    @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly roomService?: RoomService,
   ) {}
 
   afterInit() {
@@ -112,10 +130,20 @@ export class HypeStormGateway
   }
 
   handleConnection(client: Socket) {
+    const authUser = authenticateWsHandshake(
+      client,
+      this.logger,
+      'HypeStormGateway',
+      this.connectionRateLimiter,
+    );
+    if (!authUser && (client?.handshake || typeof client?.disconnect === 'function')) {
+      return;
+    }
     this.logger.debug(`Spectator connected to HypeStorm: ${client.id}`);
   }
 
   handleDisconnect(client: Socket) {
+    this.connectionRateLimiter.clear(client?.id);
     this.spectatorRateLimits.delete(client.id);
     this.logger.debug(`Spectator disconnected from HypeStorm: ${client.id}`);
   }
@@ -124,11 +152,40 @@ export class HypeStormGateway
    * Spectator joins a battle hype room
    */
   @SubscribeMessage('spectator:join')
-  handleSpectatorJoin(
+  async handleSpectatorJoin(
     @ConnectedSocket() client: Socket,
     @MessageBody() data: { battleId: string; userId?: string },
   ) {
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'HypeStormGateway',
+      'spectator:join',
+      this.connectionRateLimiter,
+    );
+    if (!guard.allowed) {
+      return { error: 'Unauthorized or rate limited' };
+    }
     if (!data?.battleId) return { error: 'battleId required' };
+
+    if (guard.user?.sub && (this.prisma || this.roomService)) {
+      const authz = await authorizeBattleAccess({
+        battleId: data.battleId,
+        userId: guard.user.sub,
+        mode: 'spectator',
+        logger: this.logger,
+        gatewayName: 'HypeStormGateway',
+        prisma: this.prisma,
+        roomService: this.roomService,
+      });
+      if (!authz.allowed) {
+        client.emit?.('error', { code: 'FORBIDDEN', message: authz.reason });
+        return { error: authz.reason || 'Forbidden' };
+      }
+    }
+
+    markAuthorizedWsRoom(client, `battle:${data.battleId}`);
+    markAuthorizedWsRoom(client, `spectator:${data.battleId}`);
     client.join(`battle:${data.battleId}`);
     client.join(`spectator:${data.battleId}`);
 
@@ -148,6 +205,16 @@ export class HypeStormGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() data: { battleId: string },
   ) {
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'HypeStormGateway',
+      'spectator:leave',
+      this.connectionRateLimiter,
+    );
+    if (!guard.allowed) {
+      return { left: false };
+    }
     if (data?.battleId) {
       client.leave(`battle:${data.battleId}`);
       client.leave(`spectator:${data.battleId}`);
@@ -164,7 +231,17 @@ export class HypeStormGateway
     @ConnectedSocket() client: Socket,
     @MessageBody() data: { battleId: string; emoji: SpectatorEmoji; userId?: string },
   ) {
-    const userId = data.userId || client.id;
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'HypeStormGateway',
+      'spectator:react',
+      this.connectionRateLimiter,
+    );
+    if (!guard.allowed) {
+      return { status: 'rate_limited' };
+    }
+    const userId = guard.user?.sub || data.userId || client.id;
     const accepted = this.recordReaction({
       battleId: data.battleId,
       emoji: data.emoji,

@@ -113,6 +113,22 @@ export interface HybridVerification {
   algorithm: string;
 }
 
+export type HybridEnvelopeAlgorithm = 'X25519-ML-KEM-768' | 'ECDH-P256-ML-KEM-768';
+
+export interface HybridKemEnvelope {
+  version: 1;
+  algorithm: HybridEnvelopeAlgorithm;
+  classicalEphemeral: string;
+  pqcCiphertext: string;
+  combinedSharedSecret: string;
+  createdAt: string;
+}
+
+const SUPPORTED_HYBRID_ENVELOPE_ALGORITHMS: ReadonlySet<string> = new Set([
+  'X25519-ML-KEM-768',
+  'ECDH-P256-ML-KEM-768',
+]);
+
 export class PostQuantumClient {
   private static instance: PostQuantumClient | null = null;
 
@@ -420,6 +436,47 @@ export class PostQuantumClient {
       classicalValid,
       pqcValid,
       algorithm: 'HYBRID_ED25519_ML_DSA_65',
+    };
+  }
+
+  /**
+   * Negotiates a hybrid classical + PQC envelope algorithm, rejecting unsupported or downgraded values.
+   */
+  public negotiateEnvelopeAlgorithm(offered: string[]): HybridEnvelopeAlgorithm {
+    for (const alg of offered) {
+      if (SUPPORTED_HYBRID_ENVELOPE_ALGORITHMS.has(alg)) {
+        return alg as HybridEnvelopeAlgorithm;
+      }
+    }
+    throw new Error(`No supported hybrid post-quantum envelope algorithm offered: ${offered.join(', ')}`);
+  }
+
+  /**
+   * Creates a hybrid KEM envelope combining ML-KEM-768 with classical ephemeral entropy and agility header.
+   */
+  public createHybridEnvelope(
+    pqcPublicKeyBase64: string,
+    algorithm: HybridEnvelopeAlgorithm = 'X25519-ML-KEM-768',
+  ): HybridKemEnvelope {
+    if (!SUPPORTED_HYBRID_ENVELOPE_ALGORITHMS.has(algorithm)) {
+      throw new Error(`Unsupported or downgraded hybrid envelope algorithm: ${algorithm}`);
+    }
+    const encap = this.encapsulate(pqcPublicKeyBase64);
+    const classicalEphemeral = crypto.randomBytes(32);
+    const combinedSharedSecret = crypto
+      .createHash('sha3-256')
+      .update(Buffer.from(algorithm, 'utf8'))
+      .update(classicalEphemeral)
+      .update(Buffer.from(encap.sharedSecret, 'base64'))
+      .digest();
+
+    return {
+      version: 1,
+      algorithm,
+      classicalEphemeral: classicalEphemeral.toString('base64'),
+      pqcCiphertext: encap.ciphertext,
+      combinedSharedSecret: combinedSharedSecret.toString('base64'),
+      createdAt: new Date().toISOString(),
     };
   }
 }

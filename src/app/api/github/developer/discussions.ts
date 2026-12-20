@@ -39,7 +39,8 @@ export interface FetchDiscussionsResult {
   warning?: string;
 }
 
-const GITHUB_GRAPHQL_ENDPOINT = 'https://api.github.com/graphql';
+import { getGithubApiBaseUrl } from './cache-policy';
+
 const TREND_MONTH_COUNT = 6;
 
 export const GITHUB_DISCUSSIONS_QUERY = `
@@ -208,7 +209,7 @@ export async function fetchGithubDiscussions(
   }
 
   try {
-    const res = await fetchFn(GITHUB_GRAPHQL_ENDPOINT, {
+    const res = await fetchFn(`${getGithubApiBaseUrl()}/graphql`, {
       ...fetchOptions,
       method: 'POST',
       headers: {
