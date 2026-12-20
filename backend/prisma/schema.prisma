@@ -71,6 +71,7 @@ model User {
   anonymizedAt        DateTime?
   gdprCertificates    GdprDeletionCertificate[]
   weeklyDigestDeliveries WeeklyDigestDelivery[]
+  metricSnapshots     UserMetricSnapshot[]
 
   @@map("users")
 }
@@ -224,6 +225,32 @@ model DeveloperProfileHistory {
   @@index([userId, validFrom, validTo])
   @@index([userId, recordedAt, supersededAt])
   @@map("developer_profile_history")
+}
+
+model UserMetricSnapshot {
+  id           String   @id @default(uuid())
+  userId       String
+  snapshotDay  String
+  version      Int      @default(1)
+  score        Float    @default(0)
+  totalCommits Int      @default(0)
+  totalPRs     Int      @default(0)
+  totalIssues  Int      @default(0)
+  totalReviews Int      @default(0)
+  totalStars   Int      @default(0)
+  totalRepos   Int      @default(0)
+  followers    Int      @default(0)
+  streak       Int      @default(0)
+  peakStreak   Int      @default(0)
+  xp           Int      @default(0)
+  rank         Int      @default(0)
+  capturedAt   DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, snapshotDay])
+  @@index([userId, capturedAt(sort: Desc)])
+  @@map("user_metric_snapshots")
 }
 
 model Repository {
@@ -1095,10 +1122,12 @@ model UserSettings {
   soundEffectsEnabled  Boolean  @default(true)
   battleChallenges     Boolean  @default(true)
   weeklyDigest         Boolean  @default(false)
+  metricSnapshotsEnabled Boolean @default(false)
   achievementUnlocks   Boolean  @default(true)
   leaderboardUpdates   Boolean  @default(true)
   challengeReminders   Boolean  @default(true)
   productUpdates       Boolean  @default(false)
+  trendingOptOut       Boolean  @default(false)
   privacy              String   @default("public")
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt

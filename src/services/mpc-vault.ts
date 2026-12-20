@@ -88,9 +88,28 @@ export function clientGfDiv(a: number, b: number): number {
 /**
  * Reconstructs secret from K shares over GF(256) via Lagrange interpolation
  */
-export function reconstructShamirSecret(shares: Array<{ index: number; data: string }>): string {
-  if (!shares || shares.length < 2) {
-    throw new Error('At least 2 shares are required to reconstruct secret');
+export function reconstructShamirSecret(
+  shares: Array<{ index: number; data: string; epoch?: number }>,
+  options?: { threshold?: number; expectedEpoch?: number },
+): string {
+  const minRequired = options?.threshold ?? 2;
+  if (!shares || shares.length < Math.max(2, minRequired)) {
+    throw new Error(
+      `At least ${Math.max(2, minRequired)} shares are required to reconstruct secret`,
+    );
+  }
+
+  const seenIndices = new Set<number>();
+  for (const s of shares) {
+    if (seenIndices.has(s.index)) {
+      throw new Error(`Duplicate share index detected: ${s.index}`);
+    }
+    seenIndices.add(s.index);
+    if (options?.expectedEpoch !== undefined && s.epoch !== options.expectedEpoch) {
+      throw new Error(
+        `Share ${s.index} epoch mismatch: expected ${options.expectedEpoch}, received ${s.epoch}`,
+      );
+    }
   }
 
   ensureGfTables();
