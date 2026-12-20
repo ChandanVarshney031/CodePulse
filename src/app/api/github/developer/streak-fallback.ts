@@ -50,11 +50,19 @@ export function computeStreaksFromDays(days: StreakDay[]): {
   return { currentStreak, peakStreak };
 }
 
-export async function fetchGraphqlStreakFallback(
+export function computeCalendarTotal(days: StreakDay[]): number {
+  if (!Array.isArray(days) || days.length === 0) return 0;
+  return days.reduce(
+    (sum, day) => sum + (Number.isFinite(day?.contributionCount) && day.contributionCount > 0 ? day.contributionCount : 0),
+    0,
+  );
+}
+
+export async function fetchGraphqlContributionDays(
   username: string,
   token: string | undefined,
   fetchFn: typeof fetch = fetch,
-): Promise<{ currentStreak: number; peakStreak: number } | null> {
+): Promise<StreakDay[] | null> {
   if (!token) return null;
 
   const query = `query($login: String!) {
@@ -101,8 +109,18 @@ export async function fetchGraphqlStreakFallback(
     const days = weeks.flatMap((w) => w.contributionDays ?? []);
     if (days.length === 0) return null;
 
-    return computeStreaksFromDays(days);
+    return days;
   } catch {
     return null;
   }
+}
+
+export async function fetchGraphqlStreakFallback(
+  username: string,
+  token: string | undefined,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ currentStreak: number; peakStreak: number } | null> {
+  const days = await fetchGraphqlContributionDays(username, token, fetchFn);
+  if (!days) return null;
+  return computeStreaksFromDays(days);
 }
