@@ -20,8 +20,11 @@ import {
 import { fetchStatsWithRetry } from './stats-retry';
 import { detectCodingHabit, resolveDeveloperTimeZone } from './habit';
 import { fetchGithubDiscussions } from './discussions';
-
-const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
+import {
+  getNegativeCacheEntry,
+  recordConfirmedNotFound,
+  validateGithubUsername,
+} from './negative-cache';
 
 interface GitHubUserResponse {
   id: number;
@@ -81,15 +84,15 @@ export async function GET(request: Request) {
   const force = searchParams.get('force') === 'true';
   const explicitTz = searchParams.get('tz') ?? searchParams.get('timezone');
 
-  if (!rawUsername || !rawUsername.trim()) {
-    return NextResponse.json({ error: 'Username is required' }, { status: 400 });
+  const validation = validateGithubUsername(rawUsername);
+  if (!validation.valid) {
+    return NextResponse.json(
+      { error: validation.error },
+      { status: validation.status },
+    );
   }
 
-  const username = rawUsername.trim();
-  if (!GITHUB_USERNAME_REGEX.test(username)) {
-    return NextResponse.json({ error: 'Invalid GitHub username format' }, { status: 400 });
-  }
-
+  const username = validation.username;
   const encodedUsername = encodeURIComponent(username);
   const authHeader = request.headers.get('Authorization');
   const tokenCtx = classifyGithubToken(
@@ -98,6 +101,25 @@ export async function GET(request: Request) {
     username,
   );
   const responseHeaders = buildProxyResponseHeaders(tokenCtx.tokenClass);
+
+  const negativeHit = getNegativeCacheEntry(tokenCtx.cacheKey);
+  if (negativeHit) {
+    const remainingSec = Math.max(
+      1,
+      Math.ceil((negativeHit.expiresAt - Date.now()) / 1000),
+    );
+    return NextResponse.json(
+      { error: negativeHit.message },
+      {
+        status: 404,
+        headers: {
+          ...responseHeaders,
+          'X-GitHub-Negative-Cache': 'hit',
+          'X-GitHub-Negative-Cache-TTL': String(remainingSec),
+        },
+      },
+    );
+  }
 
   // Only server/anonymous callers may invalidate the shared server cache tag
   if (force) {
@@ -171,7 +193,39 @@ export async function GET(request: Request) {
     const contributionsApiBase = getContributionsApiBaseUrl();
     const userRes = await fetch(`${githubApiBase}/users/${encodedUsername}`, fetchOptions);
     if (!userRes.ok) {
-      return NextResponse.json({ error: "Not found" }, { status: userRes.status });
+      if (userRes.status === 404) {
+        const entry = recordConfirmedNotFound({
+          cacheKey: tokenCtx.cacheKey,
+          username,
+          status: 404,
+        });
+        return NextResponse.json(
+          { error: entry?.message ?? `GitHub user "${username}" not found` },
+          {
+            status: 404,
+            headers: {
+              ...responseHeaders,
+              'X-GitHub-Negative-Cache': entry ? 'miss-stored' : 'miss',
+            },
+          },
+        );
+      }
+
+      const isRateLimited =
+        userRes.status === 429 ||
+        (userRes.status === 403 &&
+          userRes.headers.get('x-ratelimit-remaining') === '0');
+      if (isRateLimited) {
+        return NextResponse.json(
+          { error: 'GitHub API rate limit exceeded. Please wait before retrying.' },
+          { status: 429, headers: responseHeaders },
+        );
+      }
+
+      return NextResponse.json(
+        { error: `GitHub upstream error (${userRes.status})` },
+        { status: userRes.status, headers: responseHeaders },
+      );
     }
     const data = (await userRes.json()) as GitHubUserResponse;
     const warnings: string[] = [];
