@@ -16,6 +16,7 @@ import { StaggerContainer, StaggerItem } from "@/components/animations/page-tran
 import { AnimatedCounter } from "@/components/animations/animated-counter";
 import { AnalyticsExportModal } from "@/components/analytics/analytics-export-modal";
 import { GistsAnalyticsCard } from "@/components/analytics/gists-analytics-card";
+import { RepositoryConcentrationCard } from "@/components/analytics/repository-concentration-card";
 import { WakaTimeAnalyticsCard } from "@/components/analytics/wakatime-analytics-card";
 import { ProductivityGauge } from "@/components/analytics/productivity-gauge";
 import { CustomQueryConsole } from "@/components/analytics/custom-query-console";
@@ -248,6 +249,11 @@ export default function AnalyticsPage() {
         {/* Repository Bubble Chart (Span 8) */}
         <StaggerItem className="md:col-span-8 min-h-[400px]">
           <RepositoryBubbleChart repos={repos} owner={currentUser.username} />
+        </StaggerItem>
+
+        {/* Repository Contribution Concentration (Span 12) */}
+        <StaggerItem className="md:col-span-12">
+          <RepositoryConcentrationCard repos={repos} />
         </StaggerItem>
 
         {/* Language Distribution (Span 4) */}
