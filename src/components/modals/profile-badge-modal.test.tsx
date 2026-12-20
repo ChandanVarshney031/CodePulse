@@ -105,4 +105,17 @@ describe("ProfileBadgeModal", () => {
 
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("normalizes mixed-case usernames in generated badge URLs", () => {
+    render(
+      <ProfileBadgeModal
+        isOpen={true}
+        onClose={vi.fn()}
+        user={{ ...mockUser, username: "  OctoCat " }}
+      />
+    );
+
+    const img = screen.getByRole("img", { name: /OctoCat 's CodePulse developer badge/i });
+    expect(img).toHaveAttribute("src", expect.stringContaining("/api/badge/octocat?theme=dark"));
+  });
 });

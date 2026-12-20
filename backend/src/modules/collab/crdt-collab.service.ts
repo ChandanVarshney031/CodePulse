@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@ne
 import { PrismaService } from '../../prisma/prisma.service';
 import * as zlib from 'zlib';
 import Redis from 'ioredis';
+import { RedisKeys } from '../../common/redis/redis-keys';
 
 export type CollabRole = 'pair_programmer' | 'spectator' | 'editor';
 export type CollabPermissionMode = 'read-write' | 'read-only';
@@ -354,7 +355,7 @@ export class CrdtCollabService implements OnModuleInit, OnModuleDestroy {
         if (this.redisClient && this.redisClient.status === 'ready') {
           try {
             await this.redisClient.set(
-              `crdt:checkpoint:${docId}`,
+              RedisKeys.crdtCheckpoint(docId),
               JSON.stringify({
                 docId,
                 stateVector: session.stateVector,
@@ -386,7 +387,7 @@ export class CrdtCollabService implements OnModuleInit, OnModuleDestroy {
   public async getLatestCheckpoint(docId: string): Promise<string | null> {
     if (this.redisClient && this.redisClient.status === 'ready') {
       try {
-        const data = await this.redisClient.get(`crdt:checkpoint:${docId}`);
+        const data = await this.redisClient.get(RedisKeys.crdtCheckpoint(docId));
         if (data) {
           const parsed = JSON.parse(data);
           return parsed.snapshot || null;

@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import {
+  buildGithubCacheTag,
   buildGithubFetchOptions,
   buildProxyResponseHeaders,
   classifyGithubToken,
+  normalizeGithubUsername,
 } from '@/app/api/github/developer/cache-policy';
 import {
   checkForceRefreshPolicy,
@@ -32,14 +34,15 @@ export async function GET(request: Request) {
     );
   }
 
-  const username = rawUsername.trim();
-  if (!GITHUB_USERNAME_REGEX.test(username)) {
+  const rawTrimmed = rawUsername.trim();
+  if (!GITHUB_USERNAME_REGEX.test(rawTrimmed)) {
     return NextResponse.json(
       { error: 'Invalid GitHub username format' },
       { status: 400 },
     );
   }
 
+  const username = normalizeGithubUsername(rawTrimmed);
   const encodedUsername = encodeURIComponent(username);
   const authHeader = request.headers.get('Authorization');
   const tokenCtx = classifyGithubToken(
@@ -74,7 +77,7 @@ export async function GET(request: Request) {
       );
     }
     if (tokenCtx.tokenClass !== 'user') {
-      revalidateTag(`github-${username}`, { expire: 0 });
+      revalidateTag(buildGithubCacheTag(username), { expire: 0 });
     }
   }
 

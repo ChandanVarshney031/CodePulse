@@ -6,6 +6,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { RedisKeys } from '../redis/redis-keys';
 
 interface RateLimitBucket {
   timestamps: number[];
@@ -26,7 +27,7 @@ export class TokenBucketRateLimiterGuard implements CanActivate {
 
     const ip = req.ip || req.socket.remoteAddress || 'unknown-client';
     const endpoint = req.path || '/auth/login';
-    const key = `ratelimit:${ip}:${endpoint}`;
+    const key = RedisKeys.rateLimitIpEndpoint(ip, endpoint);
 
     const now = Date.now();
     const windowStart = now - this.windowMs;

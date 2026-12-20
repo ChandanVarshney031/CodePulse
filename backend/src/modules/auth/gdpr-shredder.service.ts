@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional, NotFoundException } from '@nestjs/common'
 import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../common/redis/redis.service';
+import { RedisKeys } from '../../common/redis/redis-keys';
 
 export interface DeletionCertificate {
   certificateId: string;
@@ -118,7 +119,11 @@ export class GdprShredderService {
         if (keys.length > 0) {
           await client.del(...keys);
         }
-        await client.del(`session:user:${userId}`, `auth:token:${userId}`, `user:${userId}:cache`);
+        await client.del(
+          RedisKeys.sessionUser(userId),
+          RedisKeys.authToken(userId),
+          RedisKeys.userCache(userId),
+        );
         redisPurged = true;
       }
     } catch (err: unknown) {

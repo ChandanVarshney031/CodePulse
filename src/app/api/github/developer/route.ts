@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import {
   buildGithubFetchOptions,
   buildProxyResponseHeaders,
   classifyGithubToken,
-  getContributionsApiBaseUrl,
-  getGithubApiBaseUrl,
+  resolveCachedDeveloperProfile,
+  type GithubTokenContext,
 } from './cache-policy';
 import { queuedSearchFetch } from './search-queue';
 import {
@@ -32,6 +31,8 @@ const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38
   validateGithubUsername,
 } from './negative-cache';
 
+const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
+
 interface GitHubUserResponse {
   id: number;
   login: string;
@@ -50,6 +51,7 @@ interface GitHubRepoItem {
   fork?: boolean;
   archived?: boolean;
   is_template?: boolean;
+  private?: boolean;
   stargazers_count?: number;
   language?: string | null;
   description?: string | null;
@@ -98,15 +100,15 @@ export async function GET(request: Request) {
   const explicitTz = searchParams.get('tz') ?? searchParams.get('timezone');
   const repoFilterOptions = parseRepoFilterOptions(searchParams);
 
-  const validation = validateGithubUsername(rawUsername);
-  if (!validation.valid) {
-    return NextResponse.json(
-      { error: validation.error },
-      { status: validation.status },
-    );
+  if (!rawUsername || !rawUsername.trim()) {
+    return NextResponse.json({ error: 'Username is required' }, { status: 400 });
   }
 
-  const username = validation.username;
+  const username = rawUsername.trim();
+  if (!GITHUB_USERNAME_REGEX.test(username)) {
+    return NextResponse.json({ error: 'Invalid GitHub username format' }, { status: 400 });
+  }
+
   const encodedUsername = encodeURIComponent(username);
   const authHeader = request.headers.get('Authorization');
   const tokenCtx = classifyGithubToken(
@@ -114,28 +116,16 @@ export async function GET(request: Request) {
     process.env.GITHUB_TOKEN,
     username,
   );
-  const responseHeaders = buildProxyResponseHeaders(tokenCtx.tokenClass);
+  const effectiveCacheKey =
+    explicitTz && tokenCtx.tokenClass !== 'user'
+      ? `${tokenCtx.cacheKey}:tz=${explicitTz.trim().toLowerCase()}`
+      : tokenCtx.cacheKey;
+  const scopedTokenCtx: GithubTokenContext = {
+    ...tokenCtx,
+    cacheKey: effectiveCacheKey,
+  };
 
-  const negativeHit = getNegativeCacheEntry(tokenCtx.cacheKey);
-  if (negativeHit) {
-    const remainingSec = Math.max(
-      1,
-      Math.ceil((negativeHit.expiresAt - Date.now()) / 1000),
-    );
-    return NextResponse.json(
-      { error: negativeHit.message },
-      {
-        status: 404,
-        headers: {
-          ...responseHeaders,
-          'X-GitHub-Negative-Cache': 'hit',
-          'X-GitHub-Negative-Cache-TTL': String(remainingSec),
-        },
-      },
-    );
-  }
-
-  // Only server/anonymous callers may invalidate the shared server cache tag
+  // Validate force-refresh rate-limit & auth policy before invalidating shared server cache
   if (force) {
     const hasAuthOrSession = Boolean(
       authHeader || request.headers.get('cookie'),
@@ -152,7 +142,7 @@ export async function GET(request: Request) {
         {
           status: guardResult.status,
           headers: {
-            ...responseHeaders,
+            ...buildProxyResponseHeaders(tokenCtx.tokenClass, 'BYPASS'),
             ...(guardResult.retryAfterSec
               ? { 'Retry-After': String(guardResult.retryAfterSec) }
               : {}),
@@ -160,16 +150,68 @@ export async function GET(request: Request) {
         },
       );
     }
-    if (tokenCtx.tokenClass !== 'user') {
-      revalidateTag(`github-${username}`, { expire: 0 });
-    }
   }
 
+  try {
+    const resolved = await resolveCachedDeveloperProfile<Record<string, unknown>>({
+      username,
+      tokenCtx: scopedTokenCtx,
+      force,
+      compute: async () =>
+        fetchDeveloperProfilePayload({
+          username,
+          encodedUsername,
+          authHeader,
+          explicitTz,
+          force,
+          tokenCtx: scopedTokenCtx,
+        }),
+    });
+
+    const responseHeaders = buildProxyResponseHeaders(
+      tokenCtx.tokenClass,
+      resolved.cacheStatus,
+    );
+
+    if (resolved.status === 429) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Please wait a moment before trying again.' },
+        { status: 429, headers: responseHeaders },
+      );
+    }
+
+    if (resolved.status !== 200 || !resolved.payload) {
+      return NextResponse.json(
+        { error: 'Not found' },
+        { status: resolved.status },
+      );
+    }
+
+    return NextResponse.json(resolved.payload, { headers: responseHeaders });
+  } catch (e: unknown) {
+    console.error('API Route Error:', e);
+    const message = e instanceof Error ? e.message : 'Failed to fetch data';
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+async function fetchDeveloperProfilePayload(params: {
+  username: string;
+  encodedUsername: string;
+  authHeader: string | null;
+  explicitTz: string | null;
+  force: boolean;
+  tokenCtx: GithubTokenContext;
+}): Promise<{ status: number; payload: Record<string, unknown> | null }> {
+  const { username, encodedUsername, authHeader, explicitTz, force, tokenCtx } =
+    params;
+
   // Attempt to delegate to NestJS backend proxy if available
-  const backendBase = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL;
+  const backendBase =
+    process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL;
   if (backendBase) {
     try {
-      const backendUrl = `${backendBase.replace(/\/$/, '')}/github/developer?username=${encodeURIComponent(username)}${force ? '&force=true' : ''}`;
+      const backendUrl = `${backendBase.replace(/\/$/, '')}/github/developer?username=${encodedUsername}${force ? '&force=true' : ''}`;
       const backendFetchOpts = buildGithubFetchOptions(username, tokenCtx, {
         includeAuthHeader: false,
         extraHeaders: authHeader ? { Authorization: authHeader } : {},
@@ -180,71 +222,36 @@ export async function GET(request: Request) {
       });
 
       if (backendRes.status === 429) {
-        return NextResponse.json(
-          { error: 'Rate limit exceeded. Please wait a moment before trying again.' },
-          { status: 429, headers: responseHeaders },
-        );
+        return { status: 429, payload: null };
       }
 
       if (backendRes.ok) {
-        const payload = await backendRes.json();
-        const data = payload && payload.data ? payload.data : payload;
-        return NextResponse.json(data, { headers: responseHeaders });
+        const rawPayload = await backendRes.json();
+        const data =
+          rawPayload && rawPayload.data
+            ? (rawPayload.data as Record<string, unknown>)
+            : (rawPayload as Record<string, unknown>);
+        return { status: 200, payload: data };
       }
     } catch {
       // Fallback to local fetching below
     }
   }
 
-  // Server-token requests use 1-hour shared cache; user-token requests bypass shared cache
+  // Server-token requests use centralized cache lifetime; user-token requests bypass shared cache
   const fetchOptions = buildGithubFetchOptions(username, tokenCtx);
   const publicStreakFetchOptions = buildGithubFetchOptions(username, tokenCtx, {
     includeAuthHeader: false,
   });
 
-  try {
-    const githubApiBase = getGithubApiBaseUrl();
-    const contributionsApiBase = getContributionsApiBaseUrl();
-    const userRes = await fetch(`${githubApiBase}/users/${encodedUsername}`, fetchOptions);
-    if (!userRes.ok) {
-      if (userRes.status === 404) {
-        const entry = recordConfirmedNotFound({
-          cacheKey: tokenCtx.cacheKey,
-          username,
-          status: 404,
-        });
-        return NextResponse.json(
-          { error: entry?.message ?? `GitHub user "${username}" not found` },
-          {
-            status: 404,
-            headers: {
-              ...responseHeaders,
-              'X-GitHub-Negative-Cache': entry ? 'miss-stored' : 'miss',
-            },
-          },
-        );
-      }
+  const userRes = await fetch(`https://api.github.com/users/${encodedUsername}`, fetchOptions);
+  if (!userRes.ok) {
+    return { status: userRes.status, payload: null };
+  }
+  const data = (await userRes.json()) as GitHubUserResponse;
+  const warnings: string[] = [];
 
-      const isRateLimited =
-        userRes.status === 429 ||
-        (userRes.status === 403 &&
-          userRes.headers.get('x-ratelimit-remaining') === '0');
-      if (isRateLimited) {
-        return NextResponse.json(
-          { error: 'GitHub API rate limit exceeded. Please wait before retrying.' },
-          { status: 429, headers: responseHeaders },
-        );
-      }
-
-      return NextResponse.json(
-        { error: `GitHub upstream error (${userRes.status})` },
-        { status: userRes.status, headers: responseHeaders },
-      );
-    }
-    const data = (await userRes.json()) as GitHubUserResponse;
-    const warnings: string[] = [];
-
-    const KNOWN_FRAMEWORKS = ['react', 'nextjs', 'vue', 'angular', 'svelte', 'nodejs', 'express', 'django', 'flask', 'spring', 'laravel', 'tailwindcss', 'docker', 'kubernetes', 'tensorflow', 'pytorch', 'graphql', 'mongodb', 'postgresql', 'redis', 'firebase', 'supabase', 'aws', 'gcp', 'azure'];
+  const KNOWN_FRAMEWORKS = ['react', 'nextjs', 'vue', 'angular', 'svelte', 'nodejs', 'express', 'django', 'flask', 'spring', 'laravel', 'tailwindcss', 'docker', 'kubernetes', 'tensorflow', 'pytorch', 'graphql', 'mongodb', 'postgresql', 'redis', 'firebase', 'supabase', 'aws', 'gcp', 'azure'];
 
     let totalStars = 0;
     let totalRepos = data.public_repos || 0;
@@ -258,7 +265,7 @@ export async function GET(request: Request) {
     const frameworksMap: Record<string, number> = {};
 
     try {
-      const reposRes = await fetch(`${githubApiBase}/users/${encodedUsername}/repos?per_page=100`, fetchOptions);
+      const reposRes = await fetch(`https://api.github.com/users/${encodedUsername}/repos?per_page=100`, fetchOptions);
       if (reposRes.ok) {
         const rawRepos = await reposRes.json();
         const filtered = filterDeveloperRepositories(
@@ -300,7 +307,7 @@ export async function GET(request: Request) {
     let totalPRs = 0;
     try {
       const prsQuery = encodeURIComponent(`type:pr author:${username}`);
-      const prsRes = await queuedSearchFetch(`${githubApiBase}/search/issues?q=${prsQuery}`, fetchOptions);
+      const prsRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${prsQuery}`, fetchOptions);
       if (prsRes.ok) totalPRs = ((await prsRes.json()) as GitHubSearchResponse).total_count || 0;
       else warnings.push(`prs:${prsRes.status}`);
     } catch (e) {
@@ -310,7 +317,7 @@ export async function GET(request: Request) {
     let totalReviews = 0;
     try {
       const query = encodeURIComponent(`type:pr reviewed-by:${data.login}`);
-      const reviewsRes = await queuedSearchFetch(`${githubApiBase}/search/issues?q=${query}&per_page=1`, fetchOptions);
+      const reviewsRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${query}&per_page=1`, fetchOptions);
       if (reviewsRes.ok) totalReviews = ((await reviewsRes.json()) as GitHubSearchResponse).total_count ?? 0;
       else warnings.push(`reviews:${reviewsRes.status}`);
     } catch (e) {
@@ -320,7 +327,7 @@ export async function GET(request: Request) {
     let totalIssues = 0;
     try {
       const issuesQuery = encodeURIComponent(`type:issue author:${username}`);
-      const issuesRes = await queuedSearchFetch(`${githubApiBase}/search/issues?q=${issuesQuery}`, fetchOptions);
+      const issuesRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${issuesQuery}`, fetchOptions);
       if (issuesRes.ok) totalIssues = ((await issuesRes.json()) as GitHubSearchResponse).total_count || 0;
       else warnings.push(`issues:${issuesRes.status}`);
     } catch (e) {
@@ -331,7 +338,7 @@ export async function GET(request: Request) {
     try {
       const commitsQuery = encodeURIComponent(`author:${username}`);
       const commitsRes = await queuedSearchFetch(
-        `${githubApiBase}/search/commits?q=${commitsQuery}`,
+        `https://api.github.com/search/commits?q=${commitsQuery}`,
         buildGithubFetchOptions(username, tokenCtx, {
           extraHeaders: { Accept: 'application/vnd.github.cloak-preview' },
         }),
@@ -347,7 +354,7 @@ export async function GET(request: Request) {
     let statsCalculating = false;
 
     try {
-      const reposRes = await fetch(`${githubApiBase}/users/${encodedUsername}/repos?per_page=3&sort=updated`, fetchOptions);
+      const reposRes = await fetch(`https://api.github.com/users/${encodedUsername}/repos?per_page=3&sort=updated`, fetchOptions);
       if (reposRes.ok) {
         const rawRecent = await reposRes.json();
         const recentRepos = filterDeveloperRepositories(
@@ -360,7 +367,7 @@ export async function GET(request: Request) {
 
         for (const repo of recentRepos) {
           const { response: statsRes, calculating } = await fetchStatsWithRetry(
-            `${githubApiBase}/repos/${encodedUsername}/${encodeURIComponent(repo.name)}/stats/contributors`,
+            `https://api.github.com/repos/${encodedUsername}/${encodeURIComponent(repo.name)}/stats/contributors`,
             fetchOptions
           );
           if (calculating) {
@@ -397,7 +404,7 @@ export async function GET(request: Request) {
     let habit = { title: "Unknown", iconName: "HelpCircle" };
     let recentActivityCount = 0;
     try {
-      const eventsRes = await fetch(`${githubApiBase}/users/${encodedUsername}/events/public?per_page=50`, fetchOptions);
+      const eventsRes = await fetch(`https://api.github.com/users/${encodedUsername}/events/public?per_page=50`, fetchOptions);
       if (eventsRes.ok) {
         const events = (await eventsRes.json()) as GitHubEventItem[];
         const humanEvents = filterHumanEvents(Array.isArray(events) ? events : []);
@@ -416,7 +423,7 @@ export async function GET(request: Request) {
     let streakSource: StreakSource = 'none';
     try {
       const streakRes = await fetch(
-        `${contributionsApiBase}/${encodedUsername}.json`,
+        `https://github-contributions-api.deno.dev/${encodedUsername}.json`,
         publicStreakFetchOptions,
       );
       if (streakRes.ok) {
@@ -516,10 +523,5 @@ export async function GET(request: Request) {
       },
       ...(warnings.length > 0 ? { warnings } : {}),
     };
-    return NextResponse.json(devData, { headers: responseHeaders });
-  } catch (e: unknown) {
-    console.error("API Route Error:", e);
-    const message = e instanceof Error ? e.message : "Failed to fetch data";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
+    return { status: 200, payload: devData };
 }

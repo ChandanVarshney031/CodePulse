@@ -132,7 +132,11 @@
 
 # 📖 CodePulse (DevBattle) — Complete Project Architecture Document
 
+<<<<<<< HEAD
+> **Version:** 2.0 | **Last Updated:** December 2026  
+=======
 > **Version:** 1.1 | **Last Updated:** December 2026  
+>>>>>>> origin/main
 > **Author:** code-with-abhi-i5 | **Repository:** [CodePulse on GitHub](https://github.com/code-with-abhi-i5/CodePulse)
 
 ---
@@ -156,7 +160,7 @@
 15. [Deployment Architecture](#15-deployment-architecture)
 16. [Development Setup Guide](#16-development-setup-guide)
 17. [Terminal CLI (`codepulse`)](#17-terminal-cli-codepulse)
-18. [Visual Regression Screenshot Tests](#18-visual-regression-screenshot-tests)
+18. [Discord Bot Integration](#18-discord-bot-integration)
 
 ---
 
@@ -1057,13 +1061,21 @@ cd backend
 docker compose up -d
 ```
 
+<<<<<<< HEAD
+### Step 6: Apply Database Migrations & Seed Data
+=======
 ### Step 6: Apply Migrations and Seed the Database
 Run the exact same Prisma sequence used by the Docker dev entrypoint so your local database matches the Docker setup (`migrate deploy` only applies pending SQL migrations, and `prisma db seed` uses `upsert` operations, so both steps are idempotent and safe to re-run without duplicating data):
+>>>>>>> origin/main
 ```bash
 cd backend
 npx prisma generate
 npx prisma migrate deploy
+<<<<<<< HEAD
+npx prisma db seed
+=======
 npx prisma db seed       # Idempotent: uses upserts, safe to re-run
+>>>>>>> origin/main
 ```
 > Both `prisma migrate deploy` and `prisma db seed` are idempotent and match the Docker startup flow. Only use `npx prisma db push` when iterating on an unmigrated local schema draft before creating a migration.
 
@@ -1142,19 +1154,15 @@ npm publish --access public
 
 ---
 
-## 18. Visual Regression Screenshot Tests
+## 18. Discord Bot Integration
 
-Playwright visual comparison tests capture deterministic screenshots of `/dashboard`, `/analytics`, `/compare`, `/leaderboard`, and `/profile/[username]` in both **light** and **dark** themes using mocked API responses, frozen timestamps (`2026-12-15T12:00:00.000Z`), and disabled animations. Baselines are stored in `tests/visual/__screenshots__/` and run automatically in CI (`.github/workflows/visual-regression.yml`, 10-minute job budget).
+CodePulse includes an official Discord application in [`discord-bot/`](./discord-bot/README.md) with `/rank`, `/stats`, and `/battle` slash commands backed by public CodePulse endpoints (`GET /api/v1/integrations/discord/lookup/:discordUserId` and `GET /api/v1/battles/head-to-head`).
 
-```bash
-# Run screenshot comparisons against committed baselines
-npm run test:visual
+- **OAuth Linking & Revocation**: Users connect or disconnect their Discord account in **Settings → Integrations → Discord** via a CSRF-protected Discord OAuth2 flow (`GET /api/v1/integrations/discord/oauth/url` and `DELETE /api/v1/integrations/discord`).
+- **Rich Embeds**: Linked developers receive Discord embeds displaying **Level**, **XP progress**, **Global Rank**, **Tier**, coding stats, and head-to-head battle links; unlinked users receive an ephemeral setup prompt.
+- **Per-User Rate Limiting & Ed25519 Verification**: Requests verify Discord's `X-Signature-Ed25519` header and enforce a configurable per-user sliding-window rate limit.
 
-# Update committed baselines in one command after intentional UI changes
-npm run test:visual:update
-```
-
-See [`tests/visual/README.md`](./tests/visual/README.md) for fixture details and CI guidance.
+See [`discord-bot/README.md`](./discord-bot/README.md) for full Discord Developer Portal setup, environment variables, slash command deployment, and test instructions.
 
 ---
 

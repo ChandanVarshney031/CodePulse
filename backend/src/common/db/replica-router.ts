@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { RedisService } from '../redis/redis.service';
+import { RedisKeys } from '../redis/redis-keys';
 
 export interface RouteContext {
   userId?: string;
@@ -92,7 +93,7 @@ export class ReplicaRouter implements OnModuleDestroy {
     try {
       const client = this.redis?.getClient();
       if (client) {
-        const key = `user:recent_write:${userId}`;
+        const key = RedisKeys.userRecentWrite(userId);
         const val = JSON.stringify({ timestamp: now, lsn: lsn || 'auto' });
         await client.set(key, val, 'EX', Math.ceil(ReplicaRouter.STICKY_WINDOW_MS / 1000));
         return;
@@ -115,7 +116,7 @@ export class ReplicaRouter implements OnModuleDestroy {
     try {
       const client = this.redis?.getClient();
       if (client) {
-        const val = await client.get(`user:recent_write:${userId}`);
+        const val = await client.get(RedisKeys.userRecentWrite(userId));
         if (val) return true;
       }
     } catch {

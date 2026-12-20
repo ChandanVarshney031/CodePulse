@@ -4,46 +4,9 @@ import {
   generateFallbackSvg,
 } from "@/lib/badge/badge-svg";
 import {
-  getContributionsApiBaseUrl,
-  getGithubApiBaseUrl,
+  buildGithubCacheTag,
+  normalizeGithubUsername,
 } from "@/app/api/github/developer/cache-policy";
-
-const BADGE_CACHE_TTL_MS = 5 * 60 * 1000;
-const BADGE_CACHE_MAX_ENTRIES = 500;
-
-interface BadgeCacheEntry {
-  data: DeveloperBadgeData;
-  expiresAt: number;
-}
-
-const badgeDataCache = new Map<string, BadgeCacheEntry>();
-
-export function resetBadgeCacheForTests(): void {
-  badgeDataCache.clear();
-}
-
-function getCachedBadgeData(username: string): DeveloperBadgeData | null {
-  const key = username.toLowerCase();
-  const entry = badgeDataCache.get(key);
-  if (!entry) return null;
-  if (entry.expiresAt <= Date.now()) {
-    badgeDataCache.delete(key);
-    return null;
-  }
-  return entry.data;
-}
-
-function setCachedBadgeData(username: string, data: DeveloperBadgeData): void {
-  const key = username.toLowerCase();
-  if (badgeDataCache.size >= BADGE_CACHE_MAX_ENTRIES && !badgeDataCache.has(key)) {
-    const oldestKey = badgeDataCache.keys().next().value;
-    if (oldestKey) badgeDataCache.delete(oldestKey);
-  }
-  badgeDataCache.set(key, {
-    data,
-    expiresAt: Date.now() + BADGE_CACHE_TTL_MS,
-  });
-}
 
 interface GitHubBadgeUser {
   login: string;
@@ -84,6 +47,7 @@ function recordBadgeFetchWarning(
 // ==========================================
 
 async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
+  const normalizedUsername = normalizeGithubUsername(username);
   const warnings: string[] = [];
   const githubToken = process.env.GITHUB_TOKEN || "";
   const backendBase = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL;
@@ -91,7 +55,7 @@ async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
   // 1. Try fetching from NestJS backend if available
   if (backendBase) {
     try {
-      const backendUrl = `${backendBase.replace(/\/$/, "")}/github/developer?username=${encodeURIComponent(username)}`;
+      const backendUrl = `${backendBase.replace(/\/$/, "")}/github/developer?username=${encodeURIComponent(normalizedUsername)}`;
       const res = await fetch(backendUrl, {
         headers: githubToken ? { Authorization: `Bearer ${githubToken}` } : {},
         signal: AbortSignal.timeout(5000),
@@ -131,20 +95,18 @@ async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
     }
   }
 
-  // 2. Fetch directly from GitHub API (or configured mock upstream)
+  // 2. Fetch directly from GitHub API
   try {
-    const githubApiBase = getGithubApiBaseUrl();
-    const contributionsApiBase = getContributionsApiBaseUrl();
     const fetchOptions: RequestInit = {
       headers: {
         Accept: "application/vnd.github.v3+json",
         ...(githubToken ? { Authorization: `Bearer ${githubToken}` } : {}),
       },
-      next: { revalidate: 3600 },
+      next: { revalidate: 3600, tags: [buildGithubCacheTag(normalizedUsername)] },
     };
 
     const userRes = await fetch(
-      `${githubApiBase}/users/${encodeURIComponent(username)}`,
+      `https://api.github.com/users/${encodeURIComponent(normalizedUsername)}`,
       fetchOptions
     );
 
@@ -158,7 +120,7 @@ async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
     let totalStars = 0;
     try {
       const reposRes = await fetch(
-        `${githubApiBase}/users/${encodeURIComponent(username)}/repos?per_page=100`,
+        `https://api.github.com/users/${encodeURIComponent(normalizedUsername)}/repos?per_page=100`,
         fetchOptions
       );
       if (reposRes.ok) {
@@ -180,7 +142,7 @@ async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
     let totalPRs = 0;
     try {
       const prsRes = await fetch(
-        `${githubApiBase}/search/issues?q=type:pr+author:${encodeURIComponent(username)}`,
+        `https://api.github.com/search/issues?q=type:pr+author:${encodeURIComponent(normalizedUsername)}`,
         fetchOptions
       );
       if (prsRes.ok) {
@@ -197,7 +159,7 @@ async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
     let totalCommits = 0;
     try {
       const commitsRes = await fetch(
-        `${githubApiBase}/search/commits?q=author:${encodeURIComponent(username)}`,
+        `https://api.github.com/search/commits?q=author:${encodeURIComponent(normalizedUsername)}`,
         {
           ...fetchOptions,
           headers: {
@@ -220,7 +182,7 @@ async function fetchDeveloperData(username: string): Promise<BadgeFetchResult> {
     let streak = 0;
     try {
       const streakRes = await fetch(
-        `${contributionsApiBase}/${encodeURIComponent(username)}.json`,
+        `https://github-contributions-api.deno.dev/${encodeURIComponent(normalizedUsername)}.json`,
         { signal: AbortSignal.timeout(3000) }
       );
       if (streakRes.ok) {
@@ -330,42 +292,23 @@ export async function GET(
   const { searchParams } = new URL(request.url);
   const theme = searchParams.get("theme") || "dark";
 
-  const cachedData = getCachedBadgeData(decodedUsername);
-  if (cachedData) {
-    const svgBadge = generateBadgeSvg(cachedData, theme);
-    return new Response(svgBadge, {
-      status: 200,
-      headers: {
-        "Content-Type": "image/svg+xml; charset=utf-8",
-        "Cache-Control": "public, max-age=3600, s-maxage=7200",
-        "Vary": "Accept-Encoding",
-        "X-Badge-Cache": "HIT",
-      },
-    });
-  }
-
   const { data: devData, warnings } = await fetchDeveloperData(decodedUsername);
 
   // If user is not found, return elegant fallback SVG badge
   if (!devData) {
     const fallbackSvg = generateFallbackSvg(decodedUsername);
-    return new Response(svgBadgeOrFallback(fallbackSvg), {
+    return new Response(fallbackSvg, {
       status: 200,
       headers: {
         "Content-Type": "image/svg+xml; charset=utf-8",
         "Cache-Control": "public, max-age=300, s-maxage=600",
         "Vary": "Accept-Encoding",
-        "X-Badge-Cache": "MISS",
         ...(warnings.length > 0 ? { "X-Badge-Warnings": warnings.join(",") } : {}),
       },
     });
   }
 
-  if (warnings.length === 0) {
-    setCachedBadgeData(decodedUsername, devData);
-  }
-
-  // Generate dynamic SVG badge
+  // Generate dynamic dark-themed SVG badge
   const svgBadge = generateBadgeSvg(devData, theme);
 
   return new Response(svgBadge, {
@@ -377,12 +320,7 @@ export async function GET(
           ? "public, max-age=300, s-maxage=600"
           : "public, max-age=3600, s-maxage=7200",
       "Vary": "Accept-Encoding",
-      "X-Badge-Cache": "MISS",
       ...(warnings.length > 0 ? { "X-Badge-Warnings": warnings.join(",") } : {}),
     },
   });
-}
-
-function svgBadgeOrFallback(svg: string): string {
-  return svg;
 }

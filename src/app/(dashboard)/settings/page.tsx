@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { motion } from "motion/react";
@@ -49,6 +49,7 @@ import { WebhookDashboardSection } from "@/components/settings/webhook-dashboard
 import { StackOverflowLinkSection } from "@/components/settings/stackoverflow-link-card";
 import { ActiveSessionsTable } from "@/components/settings/active-sessions-table";
 import { DatabasePreferencesTab } from "@/components/settings/database-preferences-tab";
+import { DiscordIntegrationCard } from "@/components/settings/discord-integration-card";
 import { useCurrentUser, type UserRatingSummary } from "@/hooks/api/use-auth";
 import type { DeveloperRating, DeveloperStats } from "@/types";
 import { toggleBecomeMentor } from "@/services/mentorship";
@@ -153,6 +154,22 @@ export default function SettingsPage() {
   const [activeSection, setActiveSection] = useState("profile");
   const [isExporting, setIsExporting] = useState(false);
   const [accentDraft, setAccentDraft] = useState("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get("tab");
+    if (tab && sections.some((section) => section.id === tab)) {
+      setActiveSection(tab);
+    }
+    const discordState = params.get("discord");
+    if (discordState === "linked") {
+      toast.success("Discord account linked to CodePulse!");
+    } else if (discordState === "error") {
+      const reason = params.get("reason") || "Discord account linking failed.";
+      toast.error(reason);
+    }
+  }, []);
 
   const { theme, resolvedTheme, setTheme } = useTheme();
   const { data: user, isLoading: isUserLoading } = useCurrentUser();
@@ -1180,12 +1197,6 @@ export default function SettingsPage() {
                     connected: true,
                   },
                   {
-                    name: "Discord",
-                    desc: "Receive notifications and battle alerts via Discord",
-                    icon: Globe,
-                    connected: false,
-                  },
-                  {
                     name: "Slack",
                     desc: "Post battle victory reports to Slack channels",
                     icon: Globe,
@@ -1225,6 +1236,7 @@ export default function SettingsPage() {
                   );
                 })}
                 <StackOverflowLinkSection />
+                <DiscordIntegrationCard />
               </div>
 
               {/* Developer Webhook Dispatcher & DLQ Telemetry */}
