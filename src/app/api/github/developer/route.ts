@@ -4,6 +4,8 @@ import {
   buildGithubFetchOptions,
   buildProxyResponseHeaders,
   classifyGithubToken,
+  getContributionsApiBaseUrl,
+  getGithubApiBaseUrl,
 } from './cache-policy';
 import { queuedSearchFetch } from './search-queue';
 import {
@@ -165,7 +167,9 @@ export async function GET(request: Request) {
   });
 
   try {
-    const userRes = await fetch(`https://api.github.com/users/${encodedUsername}`, fetchOptions);
+    const githubApiBase = getGithubApiBaseUrl();
+    const contributionsApiBase = getContributionsApiBaseUrl();
+    const userRes = await fetch(`${githubApiBase}/users/${encodedUsername}`, fetchOptions);
     if (!userRes.ok) {
       return NextResponse.json({ error: "Not found" }, { status: userRes.status });
     }
@@ -180,7 +184,7 @@ export async function GET(request: Request) {
     const frameworksMap: Record<string, number> = {};
 
     try {
-      const reposRes = await fetch(`https://api.github.com/users/${encodedUsername}/repos?per_page=100`, fetchOptions);
+      const reposRes = await fetch(`${githubApiBase}/users/${encodedUsername}/repos?per_page=100`, fetchOptions);
       if (reposRes.ok) {
         const rawRepos = await reposRes.json();
         const repos: GitHubRepoItem[] = Array.isArray(rawRepos)
@@ -214,7 +218,7 @@ export async function GET(request: Request) {
     let totalPRs = 0;
     try {
       const prsQuery = encodeURIComponent(`type:pr author:${username}`);
-      const prsRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${prsQuery}`, fetchOptions);
+      const prsRes = await queuedSearchFetch(`${githubApiBase}/search/issues?q=${prsQuery}`, fetchOptions);
       if (prsRes.ok) totalPRs = ((await prsRes.json()) as GitHubSearchResponse).total_count || 0;
       else warnings.push(`prs:${prsRes.status}`);
     } catch (e) {
@@ -224,7 +228,7 @@ export async function GET(request: Request) {
     let totalReviews = 0;
     try {
       const query = encodeURIComponent(`type:pr reviewed-by:${data.login}`);
-      const reviewsRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${query}&per_page=1`, fetchOptions);
+      const reviewsRes = await queuedSearchFetch(`${githubApiBase}/search/issues?q=${query}&per_page=1`, fetchOptions);
       if (reviewsRes.ok) totalReviews = ((await reviewsRes.json()) as GitHubSearchResponse).total_count ?? 0;
       else warnings.push(`reviews:${reviewsRes.status}`);
     } catch (e) {
@@ -234,7 +238,7 @@ export async function GET(request: Request) {
     let totalIssues = 0;
     try {
       const issuesQuery = encodeURIComponent(`type:issue author:${username}`);
-      const issuesRes = await queuedSearchFetch(`https://api.github.com/search/issues?q=${issuesQuery}`, fetchOptions);
+      const issuesRes = await queuedSearchFetch(`${githubApiBase}/search/issues?q=${issuesQuery}`, fetchOptions);
       if (issuesRes.ok) totalIssues = ((await issuesRes.json()) as GitHubSearchResponse).total_count || 0;
       else warnings.push(`issues:${issuesRes.status}`);
     } catch (e) {
@@ -245,7 +249,7 @@ export async function GET(request: Request) {
     try {
       const commitsQuery = encodeURIComponent(`author:${username}`);
       const commitsRes = await queuedSearchFetch(
-        `https://api.github.com/search/commits?q=${commitsQuery}`,
+        `${githubApiBase}/search/commits?q=${commitsQuery}`,
         buildGithubFetchOptions(username, tokenCtx, {
           extraHeaders: { Accept: 'application/vnd.github.cloak-preview' },
         }),
@@ -261,7 +265,7 @@ export async function GET(request: Request) {
     let statsCalculating = false;
 
     try {
-      const reposRes = await fetch(`https://api.github.com/users/${encodedUsername}/repos?per_page=3&sort=updated`, fetchOptions);
+      const reposRes = await fetch(`${githubApiBase}/users/${encodedUsername}/repos?per_page=3&sort=updated`, fetchOptions);
       if (reposRes.ok) {
         const recentRepos = (await reposRes.json()) as GitHubRepoItem[];
         let sampleCommits = 0;
@@ -271,7 +275,7 @@ export async function GET(request: Request) {
         for (const repo of recentRepos) {
           if (repo.fork || repo.private) continue;
           const { response: statsRes, calculating } = await fetchStatsWithRetry(
-            `https://api.github.com/repos/${encodedUsername}/${encodeURIComponent(repo.name)}/stats/contributors`,
+            `${githubApiBase}/repos/${encodedUsername}/${encodeURIComponent(repo.name)}/stats/contributors`,
             fetchOptions
           );
           if (calculating) {
@@ -307,7 +311,7 @@ export async function GET(request: Request) {
 
     let habit = { title: "Unknown", iconName: "HelpCircle" };
     try {
-      const eventsRes = await fetch(`https://api.github.com/users/${encodedUsername}/events/public?per_page=50`, fetchOptions);
+      const eventsRes = await fetch(`${githubApiBase}/users/${encodedUsername}/events/public?per_page=50`, fetchOptions);
       if (eventsRes.ok) {
         const events = (await eventsRes.json()) as GitHubEventItem[];
         const timeZone = resolveDeveloperTimeZone(explicitTz, data.location);
@@ -324,7 +328,7 @@ export async function GET(request: Request) {
     let streakSource: StreakSource = 'none';
     try {
       const streakRes = await fetch(
-        `https://github-contributions-api.deno.dev/${encodedUsername}.json`,
+        `${contributionsApiBase}/${encodedUsername}.json`,
         publicStreakFetchOptions,
       );
       if (streakRes.ok) {
