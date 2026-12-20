@@ -194,5 +194,33 @@ describe('ClientHsmStorageManager (HSM Storage Client #550)', () => {
       expect(client.isRestorationRequired('HOT')).toBe(false);
     });
   });
+
+  describe('Atomic HSM Slot Failover & Health Probing', () => {
+    it('atomically fails over to a healthy standby slot using opaque key handles', async () => {
+      client.registerSlot('slot-a', 'handle-primary-v1', 'PRIMARY');
+      client.registerSlot('slot-b', 'handle-standby-v2', 'STANDBY');
+
+      globalThis.fetch = vi.fn().mockResolvedValue({ ok: true } as unknown as Response);
+
+      const result = await client.failoverSlot();
+
+      expect(result.previousSlotId).toBe('slot-a');
+      expect(result.activeSlotId).toBe('slot-b');
+      expect(result.activeKeyHandle).toBe('handle-standby-v2');
+      expect(client.getActiveSlotId()).toBe('slot-b');
+    });
+
+    it('fails closed when no healthy standby slot is available', async () => {
+      client.registerSlot('slot-a', 'handle-primary-v1', 'PRIMARY');
+      client.registerSlot('slot-b', 'handle-standby-v2', 'STANDBY');
+
+      globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, status: 503 } as unknown as Response);
+
+      await expect(client.failoverSlot()).rejects.toThrow(
+        'No healthy standby HSM slot available for failover',
+      );
+      expect(client.getActiveSlotId()).toBe('slot-a');
+    });
+  });
 });
 

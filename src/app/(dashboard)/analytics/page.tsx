@@ -16,6 +16,7 @@ import { StaggerContainer, StaggerItem } from "@/components/animations/page-tran
 import { AnimatedCounter } from "@/components/animations/animated-counter";
 import { AnalyticsExportModal } from "@/components/analytics/analytics-export-modal";
 import { GistsAnalyticsCard } from "@/components/analytics/gists-analytics-card";
+import { WakaTimeAnalyticsCard } from "@/components/analytics/wakatime-analytics-card";
 import { ProductivityGauge } from "@/components/analytics/productivity-gauge";
 import { CustomQueryConsole } from "@/components/analytics/custom-query-console";
 import { calculateProductivity, type ProductivityBattle } from "@/lib/productivity-calculator";
@@ -278,6 +279,11 @@ export default function AnalyticsPage() {
         {/* GitHub Discussions Impact & Trend (Span 12) */}
         <StaggerItem className="md:col-span-12">
           <DiscussionsImpactCard discussions={stats.discussions} />
+        </StaggerItem>
+
+        {/* WakaTime Coding Activity (Span 12) */}
+        <StaggerItem className="md:col-span-12">
+          <WakaTimeAnalyticsCard />
         </StaggerItem>
 
         {/* In-Browser DuckDB Analytical Query Console (Span 12) */}

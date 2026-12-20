@@ -19,6 +19,12 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import * as jwt from 'jsonwebtoken';
 import { Server, Socket } from 'socket.io';
 import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
+import {
+  WsJwtAuthGuard,
+  WsRateLimitGuard,
+  WsConnectionRateLimiter,
+  authenticateWsHandshake,
+} from '../../common/security/ws-security';
 
 interface TerminalSession {
   sessionId: string;
@@ -116,22 +122,29 @@ export class PtyStreamGateway
 {
   private readonly logger = new Logger(PtyStreamGateway.name);
   private sessions: Map<string, TerminalSession> = new Map();
+  private readonly rateLimiter = new WsConnectionRateLimiter(
+    'PtyStreamGateway',
+    { windowMs: 10_000, maxEvents: 120, maxAbuseStrikes: 3 },
+  );
 
   @WebSocketServer()
   server!: Server;
 
   handleConnection(client: Socket) {
-    const user = verifySocketJwt(client);
+    const user = authenticateWsHandshake(
+      client,
+      this.logger,
+      'PtyStreamGateway',
+      this.rateLimiter,
+    );
     if (!user) {
-      this.logger.warn(`Rejected unauthenticated PTY client: ${client.id}`);
-      client.disconnect(true);
       return;
     }
-    client.data = { ...(client.data as Record<string, unknown>), user };
     this.logger.log(`PTY Client connected: ${client.id} (user: ${user.sub})`);
   }
 
   handleDisconnect(client: Socket) {
+    this.rateLimiter.clear(client?.id);
     this.logger.log(`PTY Client disconnected: ${client.id}`);
     const session = Array.from(this.sessions.values()).find(
       (s) => s.socketId === client.id,
@@ -144,7 +157,7 @@ export class PtyStreamGateway
     }
   }
 
-  @UseGuards(PtyWsJwtGuard)
+  @UseGuards(PtyWsJwtGuard, WsRateLimitGuard)
   @SubscribeMessage('pty:init')
   handleInit(
     @ConnectedSocket() client: Socket,
@@ -174,7 +187,7 @@ export class PtyStreamGateway
     });
   }
 
-  @UseGuards(PtyWsJwtGuard)
+  @UseGuards(PtyWsJwtGuard, WsRateLimitGuard)
   @SubscribeMessage('pty:input')
   handleInput(
     @ConnectedSocket() client: Socket,
@@ -198,7 +211,7 @@ export class PtyStreamGateway
     }
   }
 
-  @UseGuards(PtyWsJwtGuard)
+  @UseGuards(PtyWsJwtGuard, WsRateLimitGuard)
   @SubscribeMessage('pty:resize')
   handleResize(
     @ConnectedSocket() client: Socket,

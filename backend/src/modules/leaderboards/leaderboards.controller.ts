@@ -1,5 +1,6 @@
-import { Controller, Get, Post, Query, Req, UseGuards, Param, ParseIntPipe, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Query, Req, UseGuards, Param, Optional } from '@nestjs/common';
 import { LeaderboardsService } from './leaderboards.service';
+import { TrendingLeaderboardService } from './trending-leaderboard.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PowChallengeGuard } from '../../common/guards/pow-challenge.guard';
 import { ApiTags, ApiOperation, ApiQuery, ApiResponse } from '@nestjs/swagger';
@@ -11,6 +12,7 @@ export class LeaderboardsController {
   constructor(
     private readonly leaderboardsService: LeaderboardsService,
     private readonly mvRefreshService: MaterializedViewRefreshService,
+    @Optional() private readonly trendingLeaderboardService?: TrendingLeaderboardService,
   ) { }
 
   @Get('global')
@@ -49,6 +51,21 @@ export class LeaderboardsController {
   ) {
     const parsedLimit = limit ? parseInt(limit, 10) : 20;
     return this.leaderboardsService.getFriendsLeaderboard(req.user.id, cursor, parsedLimit);
+  }
+
+  @Get('trending')
+  @ApiOperation({ summary: 'Get weekly trending developers by XP gain and rank climb' })
+  @ApiQuery({ name: 'cursor', required: false, type: String })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  async getTrendingLeaderboard(
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const parsedLimit = limit ? parseInt(limit, 10) : 20;
+    if (!this.trendingLeaderboardService) {
+      return { data: [], nextCursor: null };
+    }
+    return this.trendingLeaderboardService.getTrendingLeaderboard(cursor, parsedLimit);
   }
 
   @Get('user/:username')
