@@ -8,10 +8,23 @@ import {
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { Logger } from '@nestjs/common';
+import { Logger, Optional, UseGuards } from '@nestjs/common';
 import { WS_CORS_OPTIONS } from '../../common/config/ws-cors';
 import { WhiteboardService, VectorShape } from './whiteboard.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import {
+  WsJwtAuthGuard,
+  WsRateLimitGuard,
+  WsConnectionRateLimiter,
+  authenticateWsHandshake,
+  enforceWsEventSecurity,
+  assertWsActorMatchesUser,
+  authorizeBattleAccess,
+  isAuthorizedForWsRoom,
+  markAuthorizedWsRoom,
+} from '../../common/security/ws-security';
 
+@UseGuards(WsJwtAuthGuard, WsRateLimitGuard)
 @WebSocketGateway({
   cors: WS_CORS_OPTIONS,
   namespace: '/whiteboard',
@@ -21,14 +34,31 @@ export class WhiteboardGateway implements OnGatewayConnection, OnGatewayDisconne
   server: Server;
 
   private readonly logger = new Logger(WhiteboardGateway.name);
+  private readonly rateLimiter = new WsConnectionRateLimiter(
+    'WhiteboardGateway',
+    { windowMs: 10_000, maxEvents: 60, maxAbuseStrikes: 3 },
+  );
 
-  constructor(private readonly whiteboardService: WhiteboardService) {}
+  constructor(
+    private readonly whiteboardService: WhiteboardService,
+    @Optional() private readonly prisma?: PrismaService,
+  ) {}
 
   handleConnection(client: Socket) {
+    const authUser = authenticateWsHandshake(
+      client,
+      this.logger,
+      'WhiteboardGateway',
+      this.rateLimiter,
+    );
+    if (!authUser && (client?.handshake || typeof client?.disconnect === 'function')) {
+      return;
+    }
     this.logger.log(`Whiteboard client connected: ${client.id}`);
   }
 
   handleDisconnect(client: Socket) {
+    this.rateLimiter.clear(client?.id);
     this.logger.log(`Whiteboard client disconnected: ${client.id}`);
     const battleId = client.data?.battleId;
     if (battleId) {
@@ -46,10 +76,50 @@ export class WhiteboardGateway implements OnGatewayConnection, OnGatewayDisconne
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: { battleId: string; userId: string },
   ) {
-    const { battleId, userId } = payload;
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'WhiteboardGateway',
+      'whiteboard:join',
+      this.rateLimiter,
+    );
+    if (!guard.allowed) {
+      return { event: 'auth_error', data: { message: 'Unauthorized or rate limited' } } as any;
+    }
+    if (!assertWsActorMatchesUser(client, payload?.userId, this.logger, 'WhiteboardGateway')) {
+      return { event: 'auth_error', data: { message: 'Forbidden' } } as any;
+    }
+
+    const { battleId } = payload;
+    const userId = guard.user?.sub || payload.userId;
+
+    if (guard.user?.sub && this.prisma) {
+      return authorizeBattleAccess({
+        battleId,
+        userId: guard.user.sub,
+        mode: 'player',
+        logger: this.logger,
+        gatewayName: 'WhiteboardGateway',
+        prisma: this.prisma,
+      }).then((authz) => {
+        if (!authz.allowed) {
+          client.emit?.('auth_error', { code: 'FORBIDDEN', message: authz.reason });
+          return { event: 'auth_error', data: { message: authz.reason } } as any;
+        }
+        return this.completeWhiteboardJoin(client, battleId, userId);
+      });
+    }
+
+    return this.completeWhiteboardJoin(client, battleId, userId);
+  }
+
+  private completeWhiteboardJoin(client: Socket, battleId: string, userId: string) {
+    client.data = client.data || {};
     client.data.battleId = battleId;
     client.data.userId = userId;
-    client.join(`whiteboard:${battleId}`);
+    const roomKey = `whiteboard:${battleId}`;
+    markAuthorizedWsRoom(client, roomKey);
+    client.join(roomKey);
 
     const board = this.whiteboardService.getOrCreateWhiteboard(battleId);
 
@@ -71,7 +141,20 @@ export class WhiteboardGateway implements OnGatewayConnection, OnGatewayDisconne
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: { battleId: string; shape: VectorShape },
   ) {
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'WhiteboardGateway',
+      'whiteboard:shape_update',
+      this.rateLimiter,
+    );
+    if (!guard.allowed) {
+      return { status: 'rate_limited' };
+    }
     const { battleId, shape } = payload;
+    if (guard.user?.sub && !isAuthorizedForWsRoom(client, `whiteboard:${battleId}`)) {
+      return { status: 'forbidden', error: 'Join whiteboard room first' };
+    }
     const { shape: updatedShape, snapshotVersion } = this.whiteboardService.applyShapeUpdate(
       battleId,
       shape,
@@ -95,7 +178,20 @@ export class WhiteboardGateway implements OnGatewayConnection, OnGatewayDisconne
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: { battleId: string; shapeId: string },
   ) {
+    const guard = enforceWsEventSecurity(
+      client,
+      this.logger,
+      'WhiteboardGateway',
+      'whiteboard:shape_delete',
+      this.rateLimiter,
+    );
+    if (!guard.allowed) {
+      return { status: 'rate_limited' };
+    }
     const { battleId, shapeId } = payload;
+    if (guard.user?.sub && !isAuthorizedForWsRoom(client, `whiteboard:${battleId}`)) {
+      return { status: 'forbidden', error: 'Join whiteboard room first' };
+    }
     const deleted = this.whiteboardService.deleteShape(battleId, shapeId);
 
     if (deleted) {

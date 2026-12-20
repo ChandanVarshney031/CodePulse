@@ -1,19 +1,25 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
   Param,
   Post,
+  Query,
   Res,
   UseGuards,
   Optional,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { QueuesAdminGuard } from './queues-admin.guard';
 import { DeadLetterQueueService } from './dlq.service';
 import { QueueManagerService } from './queue-manager.service';
+import { FailedJobsService } from './failed-jobs.service';
 
 @ApiTags('admin-queues')
 @ApiBearerAuth()
@@ -23,7 +29,64 @@ export class QueuesController {
   constructor(
     private readonly dlq: DeadLetterQueueService,
     @Optional() private readonly queueManager?: QueueManagerService,
+    @Optional() private readonly failedJobs?: FailedJobsService,
   ) {}
+
+  @Get('failed')
+  @ApiOperation({
+    summary: 'List failed jobs across background queues with masked payload summaries',
+  })
+  @ApiQuery({ name: 'queue', required: false, type: String })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({ name: 'offset', required: false, type: Number })
+  async listFailedJobs(
+    @Query('queue') queue?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    if (!this.failedJobs) {
+      return { queues: [], total: 0, jobs: [] };
+    }
+    return this.failedJobs.listFailedJobs({
+      queue,
+      limit: limit ? parseInt(limit, 10) : undefined,
+      offset: offset ? parseInt(offset, 10) : undefined,
+    });
+  }
+
+  @Post(':queueName/failed/:jobId/retry')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Idempotently retry a failed background job by queue and job ID',
+  })
+  @ApiParam({ name: 'queueName', description: 'BullMQ queue name' })
+  @ApiParam({ name: 'jobId', description: 'Failed job identifier' })
+  async retryFailedJob(
+    @Param('queueName') queueName: string,
+    @Param('jobId') jobId: string,
+  ) {
+    if (!this.failedJobs) {
+      throw new NotFoundException('FailedJobsService is unavailable');
+    }
+    return this.failedJobs.retryFailedJob(queueName, jobId);
+  }
+
+  @Delete(':queueName/failed/:jobId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Remove a failed background job permanently from a queue',
+  })
+  @ApiParam({ name: 'queueName', description: 'BullMQ queue name' })
+  @ApiParam({ name: 'jobId', description: 'Failed job identifier' })
+  async removeFailedJob(
+    @Param('queueName') queueName: string,
+    @Param('jobId') jobId: string,
+  ) {
+    if (!this.failedJobs) {
+      throw new NotFoundException('FailedJobsService is unavailable');
+    }
+    return this.failedJobs.removeFailedJob(queueName, jobId);
+  }
 
   @Post('dlq/replay')
   @ApiOperation({ summary: 'Replay dead letter queue messages' })
