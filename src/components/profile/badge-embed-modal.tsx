@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import { Copy, Check, ShieldCheck, X, Download, QrCode } from 'lucide-react';
+import { normalizeGithubUsername } from '@/app/api/github/developer/cache-policy';
 
 interface BadgeEmbedModalProps {
   isOpen: boolean;
@@ -21,8 +22,9 @@ export const BadgeEmbedModal: React.FC<BadgeEmbedModalProps> = ({
 
   if (!isOpen) return null;
 
-  const badgeUrl = `https://codepulse.dev/api/badge/${username}?theme=${theme}`;
-  const markdownSnippet = `[![CodePulse Stats](${badgeUrl})](https://codepulse.dev/u/${username})`;
+  const normalizedUsername = normalizeGithubUsername(username);
+  const badgeUrl = `https://codepulse.dev/api/badge/${normalizedUsername}?theme=${theme}`;
+  const markdownSnippet = `[![CodePulse Stats](${badgeUrl})](https://codepulse.dev/u/${normalizedUsername})`;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(markdownSnippet);
@@ -49,7 +51,7 @@ export const BadgeEmbedModal: React.FC<BadgeEmbedModalProps> = ({
             Live Preview
           </div>
           <Image
-            src={`/api/badge/${username}?theme=${theme}`}
+            src={`/api/badge/${normalizedUsername}?theme=${theme}`}
             alt="CodePulse Developer Badge"
             width={400}
             height={120}
